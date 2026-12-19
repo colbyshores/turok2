@@ -7,6 +7,8 @@ permission:
   read: allow
   glob: allow
   grep: allow
+  todowrite: allow
+  todoread: allow
   task:
     "*": deny
     t2-qwen-builder: allow
