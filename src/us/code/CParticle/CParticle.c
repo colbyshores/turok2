@@ -1781,6 +1781,7 @@ void CParticle__Attach(CParticle *actor, CVector3 *outPosition, CVector3 *outHea
 #include "structs/list.h"
 #include "gfx.h"
 #include "gbi_t2.h"
+#include "t2native.h"
 #include "structs/frame.h"
 #include "globals/render.h"
 #include "globals/math.h"
@@ -2291,11 +2292,9 @@ void CParticle__DrawShadow(ShadowActor *actor, void *view) { /* view: unused (CP
     CMtxF__ScaleAxes(&mtx, size, 1.0f, size);
     CMtxF__Translate(&mtx, pos.x, pos.y, pos.z);
     CMtxF__ToMtxAffine(&mtx, gmtx);
-    { Gfx *_g = (Gfx *) (gDList++); _g->w0 = 0xE7000000; _g->w1 = 0; }
-    { Gfx *_g = (Gfx *) (gDList++); _g->w0 = 0xE3000A01; _g->w1 = 0x100000; }
+    T2R_SetCycleType(1);
     Render_DrawShadowQuad(gmtx, 1, (u8) alpha);
-    { Gfx *_g = (Gfx *) (gDList++); _g->w0 = 0xE7000000; _g->w1 = 0; }
-    { Gfx *_g = (Gfx *) (gDList++); _g->w0 = 0xE3000A01; _g->w1 = 0; }
+    T2R_SetCycleType(0);
 }
 
 /* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/8027A0F4_6.CPP, Particle_DrawSprite, with Turok 2's layouts. */
@@ -2519,9 +2518,6 @@ void CParticle__DrawSprite(Particle *particle, ParticleView *view) {
     u8 *envFrom;
     u8 *primFrom;
 
-    if (gDisplayListSize - ((uptr)gDList - (uptr)gEngineApp_m_pCurrentFrameData->m_pDisplayList) / sizeof(Gfx) < 3000) {
-        return;
-    }
     if (particle->time < 0.0f) {
         return;
     }
@@ -2627,7 +2623,7 @@ void CParticle__DrawSprite(Particle *particle, ParticleView *view) {
         dist = -dist;
     }
     if (gEngineApp_m_Game_m_CameraPool_m_ActiveList_m_nCount == 1) {
-        GFX_CMD(0xDA380003, GBI_ADDR(&particle->mtx[gEvenOdd]))
+        T2R_LoadMatrix(&particle->mtx[gEvenOdd]);
     } else {
         mtx = MtxPool_Alloc(gScene.m_Heap, 1);
         if (mtx == 0) {
@@ -2635,7 +2631,7 @@ void CParticle__DrawSprite(Particle *particle, ParticleView *view) {
             return;
         }
         CParticle__BuildMatrix(particle, mtx, view, dist);
-        GFX_CMD(0xDA380003, GBI_ADDR(mtx))
+        T2R_LoadMatrix(mtx);
     }
 
     textured = particle->flags & 0x800000;
@@ -2653,7 +2649,6 @@ void CParticle__DrawSprite(Particle *particle, ParticleView *view) {
     }
     if (textured) {
         Render_SetRenderMode(0xF);
-        GFX_CMD(0xD7FF0002, (shiftS << 16) | (shiftT & 0xFFFF))
     } else if ((desc->flags & 0x400) && desc->fade->unkE != 4) {
         Render_SetRenderMode(0xF);
     } else if (desc->flags & 0x4000) {
@@ -2699,35 +2694,44 @@ void CParticle__DrawSprite(Particle *particle, ParticleView *view) {
         switch (mode) {
             case 0:
             default:
-                GFX_CMD(0xFB000000, (env[0] << 24) | (env[1] << 16) | (env[2] << 8) | 0xFF)
+                T2R_SetEnvColor(env[0], env[1], env[2], 255);
                 break;
             case 2:
-                GFX_CMD(0xFB000000, (env[0] << 24) | (env[0] << 16) | (env[2] << 8) | 0xFF)
+                T2R_SetEnvColor(env[0], env[0], env[2], 255);
                 break;
             case 1:
-                GFX_CMD(0xFB000000, (env[1] << 24) | (env[0] << 16) | (env[2] << 8) | 0xFF)
+                T2R_SetEnvColor(env[1], env[0], env[2], 255);
                 break;
         }
     }
     alpha = (alpha > 255 ? 255 : alpha) < 0 ? 0 : (alpha > 255 ? 255 : alpha);
-    GFX_CMD(0x01004008, GBI_ADDR(gParticleSpriteVtx))
-    if (textured) {
-        GFX_CMD(0xD7FF0002, (shiftS << 16) | (shiftT & 0xFFFF))
-    }
     particle->alpha = (alpha * particle->opacity) >> 8;
     switch (mode) {
         case 0:
         default:
-            GFX_CMD(0xFA000000, (prim[0] << 24) | (prim[1] << 16) | (prim[2] << 8) | ((u32)particle->alpha & 0xFF))
+            T2R_SetPrimColor(0, prim[0], prim[1], prim[2], (int) ((u32) particle->alpha & 0xFF));
             break;
         case 2:
-            GFX_CMD(0xFA000000, (prim[0] << 24) | (prim[0] << 16) | (prim[2] << 8) | ((u32)particle->alpha & 0xFF))
+            T2R_SetPrimColor(0, prim[0], prim[0], prim[2], (int) ((u32) particle->alpha & 0xFF));
             break;
         case 1:
-            GFX_CMD(0xFA000000, (prim[1] << 24) | (prim[0] << 16) | (prim[2] << 8) | ((u32)particle->alpha & 0xFF))
+            T2R_SetPrimColor(0, prim[1], prim[0], prim[2], (int) ((u32) particle->alpha & 0xFF));
             break;
     }
-    GFX_CMD(0x06000204, 0x00040600)
+    {
+        Vtx_t *src = (Vtx_t *) gParticleSpriteVtx;
+        T2RVtx tv[6];
+        int k;
+        static const int idx[6] = {0, 1, 2, 2, 3, 0};
+        for (k = 0; k < 6; k++) {
+            Vtx_t *v = &src[idx[k]];
+            tv[k].x = v->ob[0]; tv[k].y = v->ob[1]; tv[k].z = v->ob[2];
+            tv[k].u = v->tc[0]; tv[k].v = v->tc[1];
+            tv[k].rgba[0] = v->cn[0]; tv[k].rgba[1] = v->cn[1];
+            tv[k].rgba[2] = v->cn[2]; tv[k].rgba[3] = v->cn[3];
+        }
+        T2R_DrawTris(tv, 6, 0);
+    }
     CCache__Unlock(0, model);
 }
 
@@ -3897,11 +3901,9 @@ void CParticleSystem__Draw(CParticleSystem *world, CCamera *view) {
     u32 builtFlag;
 
     if (world->m_DrawList.m_pHead != 0) {
-        GFX_CMD(0xE7000000, 0)
-        GFX_CMD(0xE3001A01, 0x20)
-        GFX_CMD(0xE3001801, 0x80)
-        GFX_CMD(0xE3000A01, 0)
-        GFX_CMD(0xD9F9FBFF, 0)
+        T2R_SetCycleType(0);
+        T2R_SetGeometryMode(0x060400u, 0);
+        T2R_SetGeometryMode(0, 0x200004u);
         node = world->m_DrawList.m_pHead;
         mask = view->m_ViewParams.m_VisBits;
         builtFlag = 0x100000;
@@ -3986,10 +3988,7 @@ void CParticleSystem__Draw(CParticleSystem *world, CCamera *view) {
             node = node->m_pDrawNext;
             if (node != 0) goto next;
         }
-        GFX_CMD(0xE7000000, 0)
-        GFX_CMD(0xE3000A01, 0x100000)
-        GFX_CMD(0xE3001801, 0)
-        GFX_CMD(0xE3001A01, 0x10)
+        T2R_SetCycleType(1);
     }
 }
 

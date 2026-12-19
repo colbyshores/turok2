@@ -5,6 +5,7 @@
 #include "gfx.h"
 #include "gbi_t2.h"
 #include "globals/render.h"
+#include "t2native.h"
 
 struct LightData;
 struct LightData {
@@ -51,12 +52,11 @@ void DLights_Load(char *view) {
     s32 x;
     node = CDLightSet__GetFirst((char *) &gScene.m_DLightSet);
     if (node == 0) {
-        Gfx *g = gDList++;
-        { Gfx *_gbi = (Gfx *)(g); _gbi->w0 = ((((unsigned int)(0xD9) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(~(0x80)) & (0xFFFFFFFFU >> (32 - (24)))) << (0))); _gbi->w1 = ((unsigned int)(0)); };
+        T2R_SetGeometryMode(0x80, 0);
         gDLightBufferIndex += 8;
         return;
     }
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xD9) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(~(0)) & (0xFFFFFFFFU >> (32 - (24)))) << (0))); _gbi->w1 = ((unsigned int)(0x80)); };
+    T2R_SetGeometryMode(0, 0x80);
     for (i = 0; i < 8; i++) {
         if (node != 0 && ((CDLight *) node)->m_bEnabled != 0) {
             /* the host CDLight and the camera's view matrix by member */
@@ -82,10 +82,7 @@ void DLights_Load(char *view) {
         if (node != 0) {
             node = CDLightSet__GetNext((char *) &gScene.m_DLightSet, node);
         }
-        {
-            Gfx *g = gDList++;
-            { Gfx *_gbi = (Gfx *)(g); _gbi->w0 = ((((unsigned int)(0xDC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(((16) - 1) / 8) & (0xFFFFFFFFU >> (32 - (5)))) << (19)) | (((unsigned int)((((i + 1) * 2 + 10) * 8) / 8) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(10) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = (GBI_ADDR(&gDLightBuffer[i + gDLightBufferIndex])); };
-        }
+
     }
     gDLightBufferIndex += 8;
 }

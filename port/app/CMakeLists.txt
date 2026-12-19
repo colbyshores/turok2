@@ -26,7 +26,7 @@ set_target_properties(turok2 PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
 # The game's GBI family: F3DEX2 (F3DEX.NoN fifo 2.05 + L3DEX 2.05, include/globals/ucode.h).
 # Must match libultraship's GBI_UCODE so macros encode what the interpreter decodes.
 target_compile_definitions(turok2 PRIVATE ${GBI_UCODE})
-target_link_libraries(turok2 PRIVATE libultraship t2asset)
+target_link_libraries(turok2 PRIVATE libultraship t2asset t2_native)
 # offscreen_gl.cpp sees LUS's OpenGL renderer on every OpenGL host: --offscreen-gl (macOS) and
 # T2_SHOT's 8-bit readback (T2Gl_ReadRGB8, macOS and Linux)
 if(NOT WIN32)

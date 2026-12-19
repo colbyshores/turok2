@@ -2,6 +2,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
+#include "t2native.h"
 #include "ultra_types.h"
 #include "structs/list.h"
 #include "globals/cache.h"
@@ -947,11 +948,8 @@ extern void Render_SetRenderMode(s32);
 /* gDPFillRectangle with ulx masked as a shift pair ((x << 22) >> 22): combine folds it back to the
  * `andi 0x3FF`, but at loop.c time it is two movables, which keeps left's (x & 0x3FF) << 14 inside the
  * pass loop as in the ROM (Rage Wars FINDINGS s703 no. 11). */
-#define RECTA(pkt, ulx, uly, lrx, lry) \
-    GFX_W(pkt, _SHIFTL(G_FILLRECT, 24, 8) | _SHIFTL(lrx, 14, 10) | _SHIFTL(lry, 2, 10), \
-          ((((unsigned int) (ulx) << 22) >> 22) << 14) | _SHIFTL(uly, 2, 10))
-/* gDPSetPrimColor with the colour word given as one expression. */
-#define PRIMC(pkt, wd) GFX_W(pkt, _SHIFTL(G_SETPRIMCOLOR, 24, 8), wd)
+#define RECTA(pkt, ulx, uly, lrx, lry) T2R_DrawFillPixels((int)(ulx), (int)(uly), (int)(lrx), (int)(lry), 0xFF000000u)
+#define PRIMC(pkt, wd) ((void) (wd))
 /* Half of a colour component, clamped to 0xFF. */
 #define HALF(c) ((((s32) ((c) >> 1)) < 0x100) ? ((s32) ((c) >> 1)) : 0xFF)
 
@@ -975,15 +973,12 @@ void CCache__DrawDebug(s32 unused, s32 left, s32 top, s32 right, s32 bottom) {
     u32 rg;
     s32 select;
 
-    gDPPipeSync(gDList++);
-    gDPSetCycleType1Cycle(gDList++);
+    T2R_SetCycleType(0);
     Render_SetCombineMode(0x19);
     Render_SetRenderMode(0x15);
-    gDPSetPrimColor(gDList++, 0, 0, 0xA0, 0xA0, 0xA0, 0x00);
-    gDPFillRectangle(gDList++, left - 1, top - 1, right + 1, bottom + 1);
+    T2R_DrawFillPixels(left - 1, top - 1, right + 1, bottom + 1, 0xFFA0A0A0u);
     Render_SetRenderMode(0x1B);
-    gDPSetPrimColor(gDList++, 0, 0, 0xA0, 0xA0, 0xA0, 0xFF);
-    gDPFillRectangle(gDList++, left, top, right, bottom);
+    T2R_DrawFillPixels(left, top, right, bottom, 0xFFA0A0A0u);
 
     mask = __osDisableInt();
     if (++gCache_mutex_count != 1) {
@@ -1000,10 +995,10 @@ void CCache__DrawDebug(s32 unused, s32 left, s32 top, s32 right, s32 bottom) {
         total += span->size + span->free;
     }
 
-    gDPSetPrimColor(gDList++, 0, 0, 0x64, 0x64, 0x00, 0xFF);
+    T2R_SetPrimColor(0, 0x64, 0x64, 0x00, 0xFF);
     upper = (bottom - (u32) (((uptr) gHeap_usedHead[0] - base) * (bottom - top)) / total) - 1;
     height = bottom - top;
-    RECTA(gDList++, left, upper, right, bottom + 1);
+    T2R_DrawFillPixels(left, upper, right, bottom + 1, 0xFF006464u);
 
     for (pass = 0; pass < 2; pass++) {
         for (node = (HeapNode *)gCache_memLockedList.m_pHead; node != 0; node = node->next) {
@@ -1018,33 +1013,32 @@ void CCache__DrawDebug(s32 unused, s32 left, s32 top, s32 right, s32 bottom) {
                 else if (node->flags & 0x600) { r = 0; g = 0; b = 0xFF; }
                 else { r = 0; g = 0xFF; b = 0; }
 
-                gDPSetPrimColor(gDList++, 0, 0, r, g, b, 0xFF);
+                T2R_SetPrimColor(0, r, g, b, 0xFF);
                 upper = (bottom - (u32) (((node->start + node->size) - base) * height) / total) - 1;
                 lower = (bottom - (u32) (((node->start - base) - 0x20) * height) / total) - 1;
                 if (upper < lower) {
-                    RECTA(gDList++, left, upper, right, lower);
+                    T2R_DrawFillPixels(left, upper, right, lower, 0xFF000000u);
                 }
-                gDPSetPrimColor(gDList++, 0, 0, HALF(r), HALF(g), HALF(b), 0xFF);
-                RECTA(gDList++, left, lower - 1, right, lower);
+                T2R_SetPrimColor(0, HALF(r), HALF(g), HALF(b), 0xFF);
+                T2R_DrawFillPixels(left, lower - 1, right, lower, 0xFF000000u);
 
                 if (!(node->flags & 0x702)) {
                     b = 0xFF;
                     if (gCache_ageCount - node->stamp >= 5) {
-                        gDPSetPrimColor(gDList++, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF);
+                        T2R_SetPrimColor(0, 0xFF, 0xFF, 0xFF, 0xFF);
                         if (upper < lower) {
-                            gDPFillRectangle(gDList++, left + 8, upper, right, lower);
+                            T2R_DrawFillPixels(left + 8, upper, right, lower, 0xFF000000u);
                         } else {
                             upper = lower;
                         }
                         /* 1.5 times the highlight colour, clamped; rg in a variable keeps fold from merging
                          * its constant with the 0xFF (the ROM has lui 0xFFFF / or / ori 0xFF). */
                         rg = 0xFFFF0000;
-                        PRIMC(gDList++, ({
-                            s32 bright = ((s32) b * 3) >> 1;
-                            bright < 0x100 ? (rg | ((bright & 0xFF) << 8)) | 0xFF : 0xFFFFFFFF;
-                        }));
+                        { s32 bright = ((s32) b * 3) >> 1;
+                          bright = bright < 0x100 ? bright : 0xFF;
+                          T2R_SetPrimColor(0, 0xFF, bright, 0xFF, 0xFF); }
                         do { } while (0); /* sched1 barrier: keeps the colour store before the next lw */
-                        gDPFillRectangle(gDList++, left + 8, lower - 1, right, lower);
+                        T2R_DrawFillPixels(left + 8, lower - 1, right, lower, 0xFF000000u);
                     }
                 }
             }

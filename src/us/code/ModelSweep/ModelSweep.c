@@ -261,6 +261,9 @@ void ModelSweep_TestTriangle(ModelSweep *ms, ProjVertex **v) {
 
 #include "gfx.h"
 #include "gbi_t2.h"
+#include "t2model.h"
+#include <stdio.h>
+#include "structs/gbi.h"
 #include "structs/vector.h"
 /* One command of a model part's display list (Model_Decompress's output). The port's Gfx
  * has host-sized words in host byte order, and Model_Decompress marks segment addresses
@@ -288,13 +291,14 @@ void ModelSweep_TestGroup(ModelSweep *ms, s32 *group) {
     u8 op;
     Sweep *sweep;
     u32 *header;
-    DLCmd *cmd;
+    T2ModelPart *part;
+    const u8 *p;
+    const Vtx_t *base;
+    unsigned int /* - */ cursor;
+    unsigned int vtx_cursor;
     ProjVertex *v;
     ProjVertex *swap;
-    s16 *src;
-    s32 n;
-    s32 flags;
-    f32 z;
+    int i;
 
     header = (u32 *)CISet__GetBlock(group, 0);
     if (ms->special == 0 && (*header & 0x280)) {
@@ -302,75 +306,85 @@ void ModelSweep_TestGroup(ModelSweep *ms, s32 *group) {
     }
     doubleSided = *header & 4;
     sweep = ms->sweep;
-    cmd = (DLCmd *)CISet__GetBlock(group, 1);
-    do {
-        if (sweep->stop != 0) {
-            return;
-        }
-        op = DLCMD_OP(cmd);
-        switch (op) {
-            case G_TRI1:
-            case G_TRI2:
-                tri[0] = &verts[(cmd->w0 & 0xFE0000) >> 17];
-                tri[1] = &verts[(cmd->w0 & 0xFE00) >> 9];
-                tri[2] = &verts[(cmd->w0 & 0xFF) >> 1];
+    part = (T2ModelPart *)CISet__GetBlock(group, 1);
+    if (part == NULL || part->packed_len == 0) return;
+    p = (const unsigned char *) part + sizeof(T2ModelPart);
+    base = (const Vtx_t *) ((const unsigned char *) part + part->frame_rel + part->vtx_rel);
+    vtx_cursor = 0;
+    {
+        const u8 *end = (const u8 *) part + sizeof(T2ModelPart) + part->packed_len;
+        u8 c = *p;
+        while (c != 0) {
+            if (p >= end) {
+                static int warned;
+                if (!warned) { warned = 1; fprintf(stderr, "ModelSweep past end part=%p len=%u\n", (void*)part, part->packed_len); }
+                return;
+            }
+            if (sweep->stop != 0) return;
+            if (c & 0x80) {
+                unsigned int w = ((unsigned int) p[0] << 8) | p[1];
+                int a = (int) ((w >> 10) & 31), b = (int) ((w >> 5) & 31), d = (int) (w & 31);
+                p += 2;
+                tri[0] = &verts[a]; tri[1] = &verts[b]; tri[2] = &verts[d];
                 if (!(tri[0]->flags & tri[1]->flags & tri[2]->flags)) {
                     ModelSweep_TestTriangle(ms, tri);
                     if (doubleSided) {
-                        swap = tri[0];
-                        tri[0] = tri[2];
-                        tri[2] = swap;
+                        swap = tri[0]; tri[0] = tri[2]; tri[2] = swap;
                         ModelSweep_TestTriangle(ms, tri);
                     }
                 }
-                if (op == G_TRI2) {
-                    tri[0] = &verts[(cmd->w1 & 0xFE0000) >> 17];
-                    tri[1] = &verts[(cmd->w1 & 0xFE00) >> 9];
-                    tri[2] = &verts[(cmd->w1 & 0xFF) >> 1];
+                if (*p & 0x80) {
+                    w = ((unsigned int) p[0] << 8) | p[1];
+                    a = (int) ((w >> 10) & 31); b = (int) ((w >> 5) & 31); d = (int) (w & 31);
+                    p += 2;
+                    tri[0] = &verts[a]; tri[1] = &verts[b]; tri[2] = &verts[d];
                     if (!(tri[0]->flags & tri[1]->flags & tri[2]->flags)) {
                         ModelSweep_TestTriangle(ms, tri);
                         if (doubleSided) {
-                            swap = tri[0];
-                            tri[0] = tri[2];
-                            tri[2] = swap;
+                            swap = tri[0]; tri[0] = tri[2]; tri[2] = swap;
                             ModelSweep_TestTriangle(ms, tri);
                         }
                     }
                 }
-                break;
-            case G_VTX:
-                src = (s16 *)(DLCMD_SEGOFF(cmd) + GBI_ADDR(ms->meshes));
-                n = (cmd->w0 >> 12) & 0xFF;
-                v = &verts[((cmd->w0 & 0xFE) >> 1) - n];
-                do {
-                    v->pos = src;
-                    pos.x = src[0];
-                    pos.y = src[1];
-                    pos.z = src[2];
-                    CMtxF__TransformPoint(ms->inverse, &pos, (CVector3 *) v);
-                    flags = 2;
-                    if (v->x < 0.0f) {
-                        flags = 1;
+            } else {
+                switch (c & 0x60) {
+                case 0x20: {
+                    unsigned int w = ((unsigned int) p[0] << 8) | p[1];
+                    int first = (int) ((w >> 5) & 31);
+                    int cnt = (int) (w & 31);
+                    int flags;
+                    f32 z;
+                    if (cnt == 0) cnt = 32;
+                    p += 2;
+                    for (i = 0; i < cnt; i++) {
+                        const Vtx_t *src;
+                        if (vtx_cursor >= part->vtx_count) break;
+                        src = &base[vtx_cursor++];
+                        v = &verts[first + i];
+                        v->pos = (s16 *) src;
+                        pos.x = (f32) src->ob[0];
+                        pos.y = (f32) src->ob[1];
+                        pos.z = (f32) src->ob[2];
+                        CMtxF__TransformPoint(ms->inverse, &pos, (CVector3 *) v);
+                        flags = 2;
+                        if (v->x < 0.0f) flags = 1;
+                        if (v->y < 0.0f) flags |= 8;
+                        else flags |= 4;
+                        z = v->z;
+                        v->flags = flags;
+                        if (z >= 0.0f) v->flags = flags | 0x10;
+                        else if (z < ms->hitDist) v->flags = flags | 0x20;
                     }
-                    if (v->y < 0.0f) {
-                        flags |= 8;
-                    } else {
-                        flags |= 4;
-                    }
-                    z = v->z;
-                    v->flags = flags;
-                    if (z >= 0.0f) {
-                        v->flags = flags | 0x10;
-                    } else if (z < ms->hitDist) {
-                        v->flags = flags | 0x20;
-                    }
-                    src += 8;
-                    v++;
-                } while (--n != 0);
-                break;
+                    break;
+                }
+                case 0x40: p += 2; break;
+                case 0x60: p += 5; break;
+                default: p += 1; break;
+                }
+            }
+            c = (p < end) ? *p : 0;
         }
-        cmd++;
-    } while (op != G_ENDDL);
+    }
 }
 
 void Collision_SortSwap(HitSortRecord *left, HitSortRecord *right) {

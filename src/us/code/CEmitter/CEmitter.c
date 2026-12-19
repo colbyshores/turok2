@@ -9,6 +9,7 @@
 #include "protos/cache.h"
 
 #include "structs/texture.h"
+#include "t2native.h"
 extern void *Texture_Request(void *texture);
 extern void Texture_GetInfo(void *resource, TextureInfo *info);
 extern void Texture_Load(void *texture, void *resource, s32 frame, s32, s32 scaleS, s32 scaleT, s32, s32, s32);
@@ -49,11 +50,6 @@ void CEmitter__Draw(CEmitter *object, CCamera *view) {
             scale = descriptor->m_TextureScale * (object->m_TextureScale * 768.0f);
             scaleS = (s32)((1 << frame->shiftS) * scale);
             scaleT = (s32)((1 << frame->shiftT) * scale);
-            {
-                Gfx *g = gDList++;
-                g->w0 = 0xE7000000;     /* gDPPipeSync */
-                g->w1 = 0;
-            }
             frameIndex = (s32)phase % animation.count;
             Texture_Load(object->m_Texture, resource, frameIndex, 0, scaleS, scaleT, 0, 0, 15);
             texturePeriod = 5120.0f;
@@ -64,11 +60,7 @@ void CEmitter__Draw(CEmitter *object, CCamera *view) {
             case 2:
             default:
                 Render_SetCombineMode(32);
-                {
-                    Gfx *g = gDList++;
-                    g->w0 = 0xFB000000;     /* gDPSetEnvColor */
-                    g->w1 = (descriptor->m_EnvRed << 24) | (descriptor->m_EnvGreen << 16) | (descriptor->m_EnvBlue << 8) | 0xFF;
-                }
+                T2R_SetEnvColor(descriptor->m_EnvRed, descriptor->m_EnvGreen, descriptor->m_EnvBlue, 255);
                 center[0] = descriptor->m_Red;
                 center[1] = descriptor->m_Green;
                 center[2] = descriptor->m_Blue;
@@ -222,14 +214,16 @@ void CEmitter__Draw(CEmitter *object, CCamera *view) {
                             vertex->a = (u32)triAlpha[i];
                         }
                         {
-                            Gfx *g = gDList++;
-                            g->w0 = 0x01003006;     /* gSPVertex(v, 3, 0) */
-                            g->w1 = GBI_ADDR(&object->m_Vertices[gEvenOdd][face * 3]);
-                        }
-                        {
-                            Gfx *g = gDList++;
-                            g->w0 = 0x05000204;     /* gSP1Triangle(0, 1, 2, 0) */
-                            g->w1 = 0;
+                            T2RVtx tv[3];
+                            int k;
+                            for (k = 0; k < 3; k++) {
+                                UnitVtx *uv = &object->m_Vertices[gEvenOdd][face * 3 + k];
+                                tv[k].x = uv->x; tv[k].y = uv->y; tv[k].z = uv->z;
+                                tv[k].u = uv->s; tv[k].v = uv->t;
+                                tv[k].rgba[0] = uv->r; tv[k].rgba[1] = uv->g;
+                                tv[k].rgba[2] = uv->b; tv[k].rgba[3] = uv->a;
+                            }
+                            T2R_DrawTris(tv, 3, 0);
                         }
                     }
                 }
@@ -416,19 +410,14 @@ void CEmitterPool__Draw(CEmitterPool *owner, CCamera *view) {
     if (owner->m_ActiveList.m_nCount == 0) {
         return;
     }
-    GFX_CMD(0xE7000000, 0)
-    GFX_CMD(0xDA380003, GBI_ADDR(&gIdentityMtx))
-    GFX_CMD(0xDB040004, 2)
-    GFX_CMD(0xDB04000C, 2)
-    GFX_CMD(0xDB040014, 0xFFFE)
-    GFX_CMD(0xDB04001C, 0xFFFE)
-    GFX_CMD(0xD9FEFFFF, 0)
-    GFX_CMD(0xE3000A01, 0)
+    T2R_LoadMatrix(&gIdentityMtx);
+    T2R_SetGeometryMode(0x00010000u, 0);   /* clear G_FOG only; keep inherited G_ZBUFFER (see todo-15) */
+    T2R_SetCycleType(0);
     Render_SetRenderMode(0xD);
-    GFX_CMD(0xD9F9FBFF, 0)
-    GFX_CMD(0xD9FFFFFF, 0x200004)
-    GFX_CMD(0xE3000C00, 0x80000)
-    GFX_CMD(0xE3001201, 0x2000)
+    T2R_SetGeometryMode(0x00060400u, 0);
+    T2R_SetGeometryMode(0, 0x200004u);
+    T2R_SetTextureLOD(1 << 16);
+    T2R_SetTextureFilter(0x2000);
     nearCount = 0;
     farCount = 0;
     for (e = owner->m_ActiveList.m_pHead; e != NULL; e = e->m_pNext) {

@@ -70,6 +70,7 @@ void T2Port_DebugSwitches(int skipPak, int startMode);
 #include "offscreen_gl.h"
 #include "t2display.h"
 #include "t2audiodev.h"
+#include "t2native_app.h"
 
 // the game's screen size (render.h; Video_SetMode writes it)
 extern "C" int32_t gScreenWidth, gScreenHeight;
@@ -688,6 +689,13 @@ void T2Audio_TestVolumes(void);
 }
 
 int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameArgs& args) {
+    const bool nativeGfx = getenv("T2_NATIVE_GBI") == nullptr;
+    if (nativeGfx && args.draw) {
+        const char* wenv = getenv("T2_WINDOW_SIZE");
+        int nw = 640, nh = 480;
+        if (wenv != nullptr) sscanf(wenv, "%dx%d", &nw, &nh);
+        T2NativeApp_Init(nw, nh);
+    }
     // Debug only (audio bring-up, docs/port/AUDIO.md section 9): T2_TEST_SFX=<id> plays the
     // game's sound <id> through Sound__Play2D at frame 30, T2_TEST_SONG=<n> starts music
     // track <n> through Music_SetTrack at frame 60 (both between frames, when every game thread
@@ -829,6 +837,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
         if (scribble != nullptr) {
             T2Port_ScribbleStack((unsigned)strtoul(scribble, nullptr, 0));
         }
+        if (nativeGfx) T2NativeApp_ReleaseGL();
         T2Port_Frame();
         bt1 = BenchClock::now();
         static const bool menuLog = getenv("T2_MENU_LOG") != nullptr;
@@ -1060,12 +1069,39 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             drawNow = range ? (f + 1 >= a && f + 1 <= atoi(dash + 1)) : f + 1 >= a;
             d = semi != nullptr ? semi + 1 : nullptr;
         }
-        if (drawDL != nullptr && drawNow && (window || T2Offscreen_Interpreter())) {
-            // Only with --draw: the game's display lists are not host-correct yet (GBI words
-            // hold 32-bit addresses; docs/port/BUILD.md "GBI").
-            // Fast3D maps RDP coordinates from its native size (320x240 by default) to the
-            // window: the game draws at the size Video_SetMode chose (gScreenWidth x
-            // gScreenHeight, 480x360 in mode 0), so tell it before every frame.
+        if (nativeGfx) {
+            // Two-task frame join for the native renderer, mirroring the interpreter branch below
+            // (sHeldDL / T2Sched_TaskEndsFrame). With the automap open the engine submits TWO gfx
+            // tasks into one framebuffer per game frame - the world list (flags 3) then the L3DEX
+            // line list (flags 0x23 = OS_SC_LAST_TASK): CEngineApp__SubmitGfxTask
+            // (src/us/code/CEngineApp/CEngineApp_engine.c:476-486, gated by m_bLines :744-754).
+            // Only the LAST_TASK task ends and presents the frame (KB pattern
+            // n64-scheduler-present-and-notify-only-on-the-last-task; docs/port/FIDELITY.md 13.3,
+            // docs/port/RUNTIME.md 4). The non-ending task's staged records stay in the HAL staging
+            // list - tgfx_native_end_frame, which rewinds it, runs only on the ending task - so the
+            // ending task's tgfx_native_replay_all draws world + lines as ONE frame (the staged draw
+            // record is replayed by value, PD render-api 5.12, so it survives to the ending task).
+            // Running the frame lifecycle per task (the old code) made the line task open a fresh
+            // cleared frame and replay an empty staging list: the map frame went black.
+            const bool endsFrame = !hadTask || T2Sched_TaskEndsFrame(task.task);
+            if (drawNow && (got || hadTask) && endsFrame) {
+                T2NativeApp_FrameStart();
+                T2NativeApp_FrameDraw();
+                std::string shotPath;
+                const char* shot = getenv("T2_SHOT");
+                if (shot != nullptr) {
+                    if (shotEvery > 0 && f + 1 >= nextShot) {
+                        nextShot = (f + 1) / shotEvery * shotEvery + shotEvery;
+                        shotPath = std::string(shot) + "." + std::to_string(f + 1) + ".ppm";
+                    } else if (shotEvery <= 0) {
+                        shotPath = shot;
+                    }
+                }
+                T2NativeApp_FrameEnd(shotPath.empty() ? nullptr : shotPath.c_str());
+                drawn++;
+                drewThis = true;
+            }
+        } else if (drawDL != nullptr && drawNow && (window || T2Offscreen_Interpreter())) {
             if (auto interp = DrawInterpreter(window);
                 interp && gScreenWidth > 0 && gScreenHeight > 0 &&
                 (interp->mNativeDimensions.width != (uint32_t)gScreenWidth ||
@@ -1077,22 +1113,20 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             if (dlCheck) {
                 int budget = 200000;
                 badWords = CheckDL((const uintptr_t*)drawDL, 0, &budget, f + 1);
-                if (badWords > 0) {
-                    skippedBad++; // Fast3D would dereference a truncated pointer: not drawn
-                }
+                if (badWords > 0) skippedBad++;
             }
             if (badWords == 0 && window) {
-                T2Display_UpdateWindow(window, args.renderScale); // retina: the frame at pixel resolution
+                T2Display_UpdateWindow(window, args.renderScale);
             }
             if (badWords == 0 &&
                 (window ? window->DrawAndRunGraphicsCommands((Gfx*)drawDL, {}) : T2Offscreen_Draw(const_cast<void*>(drawDL)))) {
                 drawn++;
                 drewThis = true;
                 if (bench && !window) {
-                    T2Offscreen_Finish(); // the GPU's part of the frame too
+                    T2Offscreen_Finish();
                 }
                 if (const char* shot = getenv("T2_SHOT"); shot != nullptr && shotEvery > 0 && f + 1 >= nextShot) {
-                    nextShot = (f + 1) / shotEvery * shotEvery + shotEvery; // the first drawn frame of each period
+                    nextShot = (f + 1) / shotEvery * shotEvery + shotEvery;
                     std::string name = std::string(shot) + "." + std::to_string(f + 1) + ".ppm";
                     WriteShot(window, name.c_str());
                 }
@@ -1179,8 +1213,10 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
         int budget = 4000;
         DumpDL((const uintptr_t*)lastDL, 0, &budget);
     }
+    // Native renderer already wrote T2_SHOT on its last drawn frame.
+    if (nativeGfx) { T2NativeApp_Shutdown(); }
     // T2_SHOT=<file.ppm>: the last frame Fast3D drew, read back (bring-up screenshots).
-    if (const char* shot = getenv("T2_SHOT"); shot != nullptr && drawn > 0) {
+    if (const char* shot = getenv("T2_SHOT"); shot != nullptr && drawn > 0 && !nativeGfx) {
         WriteShot(window, shot);
     }
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

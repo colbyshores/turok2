@@ -14,6 +14,7 @@
  * after the calls reads it; unpinned, opt lands in a temporary and every
  * access to it differs. */
 #include "common.h"
+#include "t2native.h"
 #include "structs/player.h"
 #include "globals/engine.h"
 #include "globals/player.h"
@@ -550,21 +551,9 @@ void CPlayer__DrawScope(CPlayerOverlay *m, CCamera *view) {
     }
     gPrimAlphaOverride = 1;
     gPrimAlphaOverrideValue = 0x20;
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3001801;
-        g->w1 = 0xC0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000C00;
-        g->w1 = 0x80000;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3001201;
-        g->w1 = 0x2000;
-    }
+    T2R_SetAlphaCompare(1);
+    T2R_SetTextureLOD(1 << 16);
+    T2R_SetTextureFilter(0x2000);
     Render_ResetBatches();
     CEngineApp__ClearDepthRect(&gEngineApp, view->m_Viewport.m_ScreenPosX, view->m_Viewport.m_Width + view->m_Viewport.m_ScreenPosX, view->m_Viewport.m_ScreenPosY, view->m_Viewport.m_Height + view->m_Viewport.m_ScreenPosY);
     CMtxF__SetScale(&mf[0][0], m->m_vScale.x, m->m_vScale.y, m->m_vScale.z);
@@ -581,11 +570,7 @@ void CPlayer__DrawScope(CPlayerOverlay *m, CCamera *view) {
     Render_QueueModelByKey(m->m_rpObject, &m->m_mOrient[gEvenOdd], &gSceneLights, 0, -1);
     Render_FlushBatches();
     gPrimAlphaOverride = 0;
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3001801;
-        g->w1 = 0;
-    }
+    T2R_SetAlphaCompare(0);
 }
 
 /* The scope model raised to the view (see CPlayer__AnimateScope). */
@@ -2098,7 +2083,6 @@ void CGameObjectInstance__Draw(void *, void *);
    character), then sets up the render state before CGameObjectInstance__Draw. */
 void CPlayer__DrawCharacter(CPlayer *player, sptr arg1) {
     s32 model;
-    Gfx *g;
 
     if (gEngineApp_m_Settings.multiplayer == 0) {
         model = 0x66;
@@ -2108,27 +2092,8 @@ void CPlayer__DrawCharacter(CPlayer *player, sptr arg1) {
         model = gCharacterModels[player->m_CharacterActor.header.m_pIntelligence->m_Id];
     }
     CScene__SetInstanceObjectType(&gScene, player, model, player->m_CharAnim);
-    g = gDList++;
-    g->w0 = 0xE7000000;
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xE3000A01;
-    g->w1 = 0x100000;
-    g = gDList++;
-    g->w0 = 0xD9FFFFFF;
-    g->w1 = 0x10000;
-    g = gDList++;
-    g->w0 = 0xDB040004;
-    g->w1 = 2;
-    g = gDList++;
-    g->w0 = 0xDB04000C;
-    g->w1 = 2;
-    g = gDList++;
-    g->w0 = 0xDB040014;
-    g->w1 = 0xFFFE;
-    g = gDList++;
-    g->w0 = 0xDB04001C;
-    g->w1 = 0xFFFE;
+    T2R_SetCycleType(1);
+    T2R_SetGeometryMode(0, 0x10000);
     CGameObjectInstance__Draw(player, arg1);
 }
 
@@ -2143,8 +2108,8 @@ void CPlayer__DrawWeaponOverlay(CPlayer *player, CCamera *view) {
     if (player->m_Data.m_CurrentWeapon == -1 || player->m_Data.m_Lives == 0) {
         return;
     }
-    GFX_CMD(0xE3001201, 0x2000)
-    GFX_CMD(0xE3000C00, 0x80000)
+    T2R_SetTextureFilter(0x2000);
+    T2R_SetTextureLOD(1 << 16);
     Render_InvalidateModeCache();
     def = gWeaponInfoTable[player->m_Data.m_CurrentWeapon];
     vp = &view->m_Viewport;
@@ -2155,11 +2120,7 @@ void CPlayer__DrawWeaponOverlay(CPlayer *player, CCamera *view) {
                   def->scopeRight * sx + vp->m_ScreenPosX,
                   def->scopeTop * sy + vp->m_ScreenPosY,
                   def->scopeBottom * sy + vp->m_ScreenPosY);
-    GFX_CMD(0xD9FFFFFF, 0x10000)
-    GFX_CMD(0xDB040004, 1)
-    GFX_CMD(0xDB04000C, 1)
-    GFX_CMD(0xDB040014, 0xFFFF)
-    GFX_CMD(0xDB04001C, 0xFFFF)
+    T2R_SetGeometryMode(0, 0x10000);
     Render_ResetBatches();
     CGameObjectInstance__Draw(&player->m_WeaponActor, view);
     Render_FlushBatches();
@@ -2917,12 +2878,8 @@ void CBarrel__DrawIcons(CBarrel *menu, CBarrelIcon *items, s32 count, CPlayer *p
                     blue = green = red = 200;
                 }
             }
-            {
-                Gfx *_g = gDList++;
-                _g->w0 = 0xFB000000;
-                _g->w1 = (red << 24) | ((green & 0xFF) << 16) | ((blue & 0xFF) << 8) |
-                         ((u32)(alpha * fade) & 0xFF);
-            }
+            T2R_SetEnvColor((int)(red & 0xFF), (int)(green & 0xFF), (int)(blue & 0xFF),
+                            (int)((u32)(alpha * fade) & 0xFF));
             Hud_DrawSprite(item->m_Icon, 0, x - width * item->m_Size * scaleX * 0.5f,
                           y - height * item->m_Size * scaleY * 0.5f, scaleX * item->m_Size,
                           scaleY * item->m_Size, 1);
@@ -3536,9 +3493,7 @@ void CPlayer__DrawSightIcon(void *, void *);
 /* The next display list command. Through this helper, as in the ROM, the
  * head is loaded and stored by symbol; a post-increment written in place
  * keeps the address of the head in a register instead. */
-static __inline__ Gfx *dl_next(void) {
-    return gDList++;
-}
+/* display-list cursor helper removed with the native renderer */
 
 /* Draw a player's HUD: tick the item animations, the crosshair and strokes,
  * then the ammo (with the charge gauge of weapon 0xDD), the health, the
@@ -3573,12 +3528,7 @@ void CPlayer__DrawHud(CPlayer *player, CCamera *view) {
     }
     strokes = &player->m_Barrel;
     Hud_SetupTextureMode(0xFF);
-    {   /* gDPSetTextureFilter(G_TF_BILERP) */
-        Gfx *g = dl_next();
-
-        g->w0 = 0xE3001201;
-        g->w1 = 0x2000;
-    }
+    T2R_SetTextureFilter(0x2000);
     if (strokes->m_bStickWheel) {
         CBarrel__DrawEight(strokes, view, player);
     } else {
@@ -8239,12 +8189,8 @@ typedef struct {
 } Unk254CC0;
 
 void CBarrel__Draw(Unk254CC0 *arg0, s32 arg1, s32 arg2) {
-    Gfx *g;
-
     Hud_SetupTextureMode(0xFF);
-    g = gDList++;
-    g->w0 = 0xE3001201; /* gDPSetTextureFilter(G_TF_BILERP) */
-    g->w1 = 0x2000;
+    T2R_SetTextureFilter(0x2000);
     if (arg0->field380) {
         CBarrel__DrawEight(arg0, arg1, arg2);
     } else {

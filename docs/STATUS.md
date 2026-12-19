@@ -1,0 +1,76 @@
+# Native renderer migration status
+
+Paused: 2026-12-17
+Phase: 1 (native renderer imported and running on PC; visual parity in progress)
+Branch: native-renderer (baseline tag: pre-native-baseline, no commits yet — all work in working tree)
+Reference: ../turok (read-only) at f31efd7
+Baseline parity capture: /tmp/t2out/base.ppm (600-frame headless run, frame 301 legal screen)
+Current golden (native, frame 13201, manifest recipe): sha256 ee370dfb978013404067cb898d8196af0d718125fb877b9eb3d550692236e27c
+  (/tmp/t2out/verify_p1j.ppm.13201.ppm == verify_p1g3 == p1j_game == p1k_noenv == p1k_env == p1k_ns; MAE 0.9883 vs base_game).
+  The older verify_uvfix* goldens (sha ff244026..., MAE 6.3732) are SUPERSEDED by verify_p1g3/verify_p1j (owner-ledger,
+  skin and nearclip work landed after them) - do not diff new captures against verify_uvfix.
+
+## Environment
+- Build dir: /tmp/t2build (target: turok2), local toolchain: /tmp/t2sys
+- Build env:
+  - PATH=/tmp/t2sys/bin:/tmp/t2sys/root/usr/bin:$PATH
+  - CPATH=/tmp/t2sys/root/usr/include
+  - LIBRARY_PATH=/tmp/t2sys/root/usr/lib/x86_64-linux-gnu:/usr/lib/gcc/x86_64-linux-gnu/13
+  - LD_LIBRARY_PATH=/tmp/t2sys/root/usr/lib/x86_64-linux-gnu:/tmp/t2sys/root/usr/lib/llvm-18/lib:/usr/lib/gcc/x86_64-linux-gnu/13
+  - ninja -C /tmp/t2build -j8 turok2
+- Headless captures: `DISPLAY=:601 T2_NO_SWAP=1 T2_DRAW_FROM=13198 T2_SHOT=... T2_SHOT_EVERY=13201 ... --frames 13205`
+- Baseline build: /tmp/t2base_build/app/turok2
+- Never use DISPLAY=:1 (see AGENTS.md)
+
+## Completed
+- Imported renderer into port/include, port/src, port/src/gl, port/fast3d; port/cmake/native.cmake target t2_native linked into turok2.
+- Patched port/fast3d/gfx_opengl.cpp and SDL3 window backend port/fast3d/t2_window_sdl2.cpp.
+- Added native bridge/app: port/game/t2native_render.c, port/native/t2native_app.c, port/native/t2_render_globals.c, port/include/t2model.h, t2native.h, t2native_app.h.
+- Implemented frame begin/end, matrices, projection, lights, fog, viewport/scissor, fill/clear, texture decode (CI8, CI4+RGBA16, CI4+IA16, RGBA32, RGBA16 mip, I4 mip, HUD I4/RGBA16+I4 mask/I8), HUD tile/fill, decals, dynamic tris/fills, model packed-stream decode, static mesh cache, skinned bone transform, CPU lighting/shade.
+- Converted game rendering paths to native bridge across Render, Texture, CCamera, CScene, CGameObjectInstance, DLightsLoad, ModelSweep, Hud, CEngineApp_engine, CPlayer, CParticle, CEmitter, Trail, AutomapDraw, Video, MenuItem, Cinema, CCache (partial debug paths).
+- Fixed GL thread context switching; native captures render (previous issue: black frames).
+- Fixed ASAN cache[32] overflow via relative-offset T2ModelPart descriptors and 64-entry caches.
+- Fixed ModelSweep missing v->pos assignment.
+- 42-row combiner table port/src/t2_cc_selectors.c (TGFX_CC_T2_36..41), render modes TGFX_RM_T2_27..30.
+- Todo 13 (texture parity): CI4+IA16 baseline LoadBlock clamp is DEFAULT-ON and generalized to every fmt-3 bank
+  (h_eff = min(h, 2048/w): 64x64->32, 128x32->16, 32x128->64); opt out with T2_FULL_IA16=1 or T2_BASELINE_IA16=0
+  (T2_BASELINE_IA16=1 keeps its old meaning). HUD kind-1 NULL-mask hole closed (decode fails instead of uploading
+  uninitialized mask bytes). Kinds 4/5 mip chains: documented DEFER (zero US ROM assets, baseline forces base mip,
+  HAL has no mip API). Selftest TUROK_SELFTEST=tex (35 checks). See docs/decisions.md todo-13.
+- Phase 0 docs created: AGENTS.md, docs/decisions.md, docs/migration-switches.md, docs/inventory/*, docs/reviews/.
+- Captures: /tmp/t2out/nat600.ppm, /tmp/t2out/nat_game.ppm.13201.ppm; baseline title /tmp/t2out/base600.ppm, gameplay /tmp/t2out/base_game.ppm.13201.ppm.
+
+## Active investigation (resume here)
+1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
+   env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants
+   [1.76, 1.93, 14.09, 15.24]; with T2_NOSHADOW=1 T2_NODECAL=1 mean ~7.38,
+   quadrants [1.76, 1.93, 10.16, 15.66].
+   Combine row 4: cycle1 RGB=(PRIM-ENV)*TEX0+ENV, alpha=TEX0.a*PRIM.a.
+   Check TextureInfo format/frame/palette against ROM decoder and render-mode blending.
+2. Skinned weapon/hand right side wrong (dark/white-gray vs baseline brown glove);
+   T2_SKIN_NOTEXGEN produced byte-identical output. Positions truncated to s16,
+   normals not transformed in all paths, pose hash re-decodes per draw.
+3. T2R_DrawShadowQuad uses I8 16x16 shadow texture + T2R_DrawDecalQuad but currently worsens
+   parity; keep T2_NOSHADOW until fixed.
+4. Toggle findings: T2_NOHUD negligible; T2_NOSKIN worse bottom-right; T2_NODECAL no change;
+   T2_NOMESHCACHE no change; T2_NODYN slight top-left gain; T2_NOTEXGEN no change;
+   T2_NOFOG worse; T2_NOCULL no change; T2_NOLITVERT huge regression; T2_NOTRANS black translucent pixels.
+
+## Open switches
+- See docs/migration-switches.md (temporary debug toggles in t2native_render.c still need cleanup).
+
+## Blockers
+- SDL_GL_SwapWindow blocks under Xvfb/Mesa/llvmpipe without T2_NO_SWAP=1; real display/swap validation pending.
+- Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op; no per-record viewport capture.
+- Deferred alpha/shadow parity unimplemented (T2R_BeginDeferredAlpha stub).
+- ASAN not rerun after descriptor/cache fixes; last working build T2_ASAN=OFF.
+- 3DS backend not started (Citro3D backend, shaders, Mandarine runbook; libctru lacks pthreads).
+
+## Next actions
+1. Finish translucent floor/water fix (format/palette/combine/blend validation, then re-diff).
+2. Fix skinned weapon/hand texture/UV/frame selection; correct CPU shade/T2R_DrawTris paths.
+3. Remove temporary debug toggles/logging; finish GBI cleanup (gDList, GFX_, _gbi->, gSP*, gDP*, #else branches).
+4. Texture verification gaps left open by todo-13 (see docs/decisions.md todo-13): the 128x32/32x128 fmt-3 clamp
+   shapes and the palette-cycling path (pass % palettes) are unexercised by the current capture harness - a warp
+   that draws model 95 (bank 1665) and a scene that passes a nonzero batch pass to a palettes>1 bank would close them.
+5. Rerun ASAN; update docs; commit on native-renderer.

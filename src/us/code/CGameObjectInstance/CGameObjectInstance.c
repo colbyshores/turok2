@@ -1,5 +1,6 @@
 /* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/CAMERA/80243A80_16.CPP, func_802466A0_de, with Turok 2's layouts. */
 #include "common.h"
+#include "t2native.h"
 #include "structs/player.h"
 #include "structs/game_object.h"
 #include "structs/world.h"
@@ -3125,18 +3126,10 @@ void CGameObjectInstance__SubmitShadowModel(CGameObjectInstance *owner, CDrawArg
             CMtxF__Multiply(mf, arg2, &model->m_mfProjection);
             CMtxF__ClampEntries(mf);
             CMtxF__ToMtx(mf, m);
-            {
-                Gfx *g = gDList++;
-                g->w0 = 0xDA380007;
-                g->w1 = GBI_ADDR(m);
-            }
+            T2R_LoadProjection(m);
             Render_DrawModelFlat((u8)arg3, ref->m_hModel, (sptr) owner->m_pmtDrawMtxs, 1, &owner->m_Lights[gEvenOdd], 0, ref->m_nShadowModel,
                           owner->m_AI.m_nTexture);
-            {
-                Gfx *g = gDList++;
-                g->w0 = 0xDA380007;
-                g->w1 = GBI_ADDR(&model->m_mProjection[gEvenOdd]);
-            }
+            T2R_LoadProjection(&model->m_mProjection[gEvenOdd]);
         }
     }
 }

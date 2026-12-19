@@ -19,6 +19,7 @@
 #include "globals/swoosh.h"
 #include "globals/math.h"
 #include "gfx.h"
+#include "t2native.h"
 /* WRONG CUT: REAL CScene__LoadLightSettings size 0x18C (splat cut it into CScene__LoadLightSettings + func_0042AB2C). */
 #include "common.h"
 #include "structs/light.h"
@@ -764,26 +765,6 @@ void CScene__DrawSortedList(DrawList *list, void *cam) {
     count = list->count;
     if (count == 0) {
         return;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDB040004;
-        g->w1 = 1;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDB04000C;
-        g->w1 = 1;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDB040014;
-        g->w1 = 0xFFFF;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDB04001C;
-        g->w1 = 0xFFFF;
     }
     cx = CCamera__GetViewOrigin(cam).x * -2.0f;
     cy = CCamera__GetViewOrigin(cam).y * -2.0f;
@@ -2605,205 +2586,7 @@ typedef struct {
 extern ViewState_00221D3C gSettingsDifficultyView_00221D3C __asm__("gEngineApp_m_Settings_difficulty"); /* local type: the field's real type (or the member path) changes the ROM's code here */
 
 void CScene__BuildGeometryDisplayList(CScene *w) {
-    s32 r;
-    s32 n;
-    u8 *objs;
-    CCamera *views;
-    s32 mask;
-    s32 vmask;
-    CCamera *v;
-    CSceneSector *regions;
-    CSceneSector *region;
-    CRect *cell;
-    void *grp;
-    StrideTable *t;
-    CStaticObject *o;
-    CLevelActor *actors;
-    CLevelActor *a;
-    s32 k;
-    s32 off;
-    s32 cnt;
-    s32 cnt2;
-    s32 found;
-    s32 c;
-
-    mask = gSettingsDifficultyView_00221D3C.mask;
-    vmask = gCameraVisBits;
-    if (gSceneGeometryDL == NULL) {
-#ifdef TARGET_PORT
-        /* the N64 reads gEngineApp_m_Game_m_CameraPool_m_ActiveList_m_pHead 0x1210 bytes before
-         * the difficulty; on the host the two are 0x1358 apart (round 18 g2, n64viewcheck gptr) */
-        views = (CCamera *) gEngineApp_m_Game_m_CameraPool_m_ActiveList_m_pHead;
-#else
-        views = *(CCamera **)((u8 *)&gSettingsDifficultyView_00221D3C - 0x1210);
-#endif
-        if (views == NULL) {
-            return;
-        }
-        gSceneGeometryDL = gDList;
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDE010000;
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE7000000;
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE3000A01;
-            g->w1 = 0x100000;
-        }
-        Render_ResetBatches();
-        w->m_nDeferred = 0;
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040004;
-            g->w1 = 2;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04000C;
-            g->w1 = 2;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040014;
-            g->w1 = 0xFFFE;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04001C;
-            g->w1 = 0xFFFE;
-        }
-        r = 0;
-        n = w->m_nSectors;
-        regions = w->m_Sectors;
-        if (n > 0) {
-            do {
-                region = regions + r;
-                v = views;
-                found = 0;
-                while (v != NULL) {
-                    cell = region->m_pBounds;
-                    if (cell->maxX > v->m_ViewMin.x && cell->minX < v->m_ViewMax.x
-                        && cell->maxZ > v->m_ViewMin.z && cell->minZ < v->m_ViewMax.z) {
-                        found = 1;
-                        break;
-                    }
-                    v = v->m_pNext;
-                }
-                if (found) {
-                    CCache__LockForDisplayList(0, region->m_hData);
-                    k = 0;
-                    grp = *region->m_hData;
-                    t = CISet__GetBlock(grp, k);
-                    cnt = t->count;
-                    objs = t->entries;
-                    if (cnt > 0) {
-                        off = k;
-                        do {
-                            o = (CStaticObject *)(objs + off);
-                            if (o->header.m_pIntelligence->m_dwFlags & mask) {
-                                if (vmask & o->m_ViewMask) {
-                                    v = views;
-                                    found = 0;
-                                    while (v != NULL) {
-                                        if (v->m_ViewMax.x > o->m_Bounds.m_vMin.x && v->m_ViewMin.x < o->m_Bounds.m_vMax.x
-                                            && v->m_ViewMax.z > o->m_Bounds.m_vMin.z && v->m_ViewMin.z < o->m_Bounds.m_vMax.z
-                                            && v->m_ViewMax.y > o->m_Bounds.m_vMin.y && v->m_ViewMin.y < o->m_Bounds.m_vMax.y
-                                            && Frustum_TestBox(v->m_ViewVolume, &o->m_Bounds)) {
-                                            found = 1;
-                                            break;
-                                        }
-                                        v = v->m_pNext;
-                                    }
-                                    if (found) {
-                                        o->m_pOwner = region->m_hData;
-                                        if (o->m_wFlags & 4) {
-                                            c = w->m_nDeferred;
-                                            if (c != 0x40) {
-                                                w->m_pDeferred[c] = o;
-                                                w->m_nDeferred = c + 1;
-                                            }
-                                        } else {
-                                            CStaticObject__Draw(o, views);
-                                        }
-                                    }
-                                }
-                            }
-                            k++;
-                            off += sizeof(CStaticObject);
-                        } while (k < cnt);
-                    }
-                    t = CISet__GetBlock(grp, 1);
-                    k = 0;
-                    cnt2 = t->count;
-                    actors = (CLevelActor *)t->entries;
-                    if (cnt2 > 0) {
-                        do {
-                            a = &actors[k];
-                            if (!(a->header.m_pIntelligence->m_dwFlags & mask)) {
-                                goto next;
-                            }
-                            if (a->m_wFlags & 1) {
-                                goto next;
-                            }
-                            if (!(a->m_wFlags & 2)) {
-                                goto next;
-                            }
-                            if (vmask & a->m_ViewMask) {
-                                v = views;
-                                found = 0;
-                                while (v != NULL) {
-                                    if (v->m_ViewMax.x > a->m_Bounds.m_vMin.x && v->m_ViewMin.x < a->m_Bounds.m_vMax.x
-                                        && v->m_ViewMax.z > a->m_Bounds.m_vMin.z && v->m_ViewMin.z < a->m_Bounds.m_vMax.z
-                                        && v->m_ViewMax.y > a->m_Bounds.m_vMin.y && v->m_ViewMin.y < a->m_Bounds.m_vMax.y
-                                        && Frustum_TestBox(v->m_ViewVolume, &a->m_Bounds)) {
-                                        found = 1;
-                                        break;
-                                    }
-                                    v = v->m_pNext;
-                                }
-                                if (found) {
-                                    if (a->m_wFlags & 0x20) {
-                                        c = w->m_nDeferred;
-                                        if (c != 0x40) {
-                                            w->m_pDeferred[c] = a;
-                                            w->m_nDeferred = c + 1;
-                                        }
-                                    } else {
-                                        CLevelActor__Draw(a);
-                                    }
-                                }
-                            }
-                        next:
-                            k++;
-                        } while (k < cnt2);
-                    }
-                }
-                r++;
-            } while (r < n);
-        }
-        Render_FlushBatches();
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDF000000;
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gSceneGeometryDL++;
-            g->w0 = 0xDE010000;
-            g->w1 = GBI_ADDR(gDList);
-        }
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDE000000;
-        g->w1 = GBI_ADDR(gSceneGeometryDL);
-    }
+    (void) w;
 }
 
 CPlayer *CCamera__GetPlayer(CCamera *);
@@ -2839,10 +2622,6 @@ void CScene__DrawGeometry(CScene *w, CCamera *v_) {
 
     mask = gEngineApp_m_Settings.difficulty;
     vmask = v->m_ViewParams.m_VisBits;
-    if (gEngineApp_m_Settings.multiplayer != 0) {
-        CScene__BuildGeometryDisplayList(w);
-        return;
-    }
     player = CCamera__GetPlayer(v);
     si = 0;
     tbl = w->m_pObjectTypes;
@@ -2864,60 +2643,11 @@ found:
     } else {
         flag = 0;
     }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;
-        g->w1 = 0x100000;
-    }
+    T2R_SetCycleType(1);
     Render_ResetBatches();
     w->m_nDeferred = 0;
     if (player != NULL && (player->m_ModeFlags & 0x100)) {
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040004;
-            g->w1 = 1;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04000C;
-            g->w1 = 1;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040014;
-            g->w1 = 0xFFFF;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04001C;
-            g->w1 = 0xFFFF;
-        }
     } else {
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040004;
-            g->w1 = 2;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04000C;
-            g->w1 = 2;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB040014;
-            g->w1 = 0xFFFE;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDB04001C;
-            g->w1 = 0xFFFE;
-        }
     }
     do {
         i = 0;
@@ -3734,25 +3464,12 @@ void CScene__DrawRegisteredInstances(CScene *lv, sptr arg);
 void Render_ResetBatches();
 
 void CScene__DrawRegisteredInstances(CScene *lv, sptr arg) {
-    Gfx *g;
     s32 i;
     s32 n;
     s32 c;
     CGameObjectInstance **arr;
     Render_ResetBatches();
     n = lv->m_nRegistered;
-    g = gDList++;
-    g->w0 = 0xDB040004;
-    g->w1 = 5;
-    g = gDList++;
-    g->w0 = 0xDB04000C;
-    g->w1 = 5;
-    g = gDList++;
-    g->w0 = 0xDB040014;
-    g->w1 = 0xFFFB;
-    g = gDList++;
-    g->w0 = 0xDB04001C;
-    g->w1 = 0xFFFB;
     arr = (CGameObjectInstance **)lv->m_pRegistered;
     for (i = 0; i < n; i++) {
         CGameObjectInstance *e = arr[i];
@@ -3776,21 +3493,6 @@ void CScene__DrawParticles(u8 *arg0, sptr arg1);
 void CParticleSystem__Draw(void *, sptr);
 
 void CScene__DrawParticles(u8 *arg0, sptr arg1) {
-    Gfx *g;
-
-    /* gSPClipRatio(FRUSTRATIO_1) */
-    g = gDList++;
-    g->w0 = 0xDB040004;
-    g->w1 = 1;
-    g = gDList++;
-    g->w0 = 0xDB04000C;
-    g->w1 = 1;
-    g = gDList++;
-    g->w0 = 0xDB040014;
-    g->w1 = 0xFFFF;
-    g = gDList++;
-    g->w0 = 0xDB04001C;
-    g->w1 = 0xFFFF;
     Render_ResetBatches();
 #ifdef TARGET_PORT
     CParticleSystem__Draw(&((CScene *) arg0)->m_ParticleSystem, arg1); /* N64 0x18B0 */

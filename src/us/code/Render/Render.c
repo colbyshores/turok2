@@ -4,54 +4,16 @@
 #include "rw/abu_types.h"
 #include "gfx.h"
 #include "globals/render.h"
+#include "t2native.h"
+#include <string.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include "t2model.h"
 
 void Render_SetCombineMode(u32 mode) {
  if (gCurrentCombineMode != mode) {
- gCurrentCombineMode=mode;
- switch(mode) {
- case 0: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 1: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 2: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 3: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 4: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 5: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(13) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 6: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 7: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 8: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(12) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 9: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 10: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 11: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(12) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 12: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(13) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 13: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 14: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 15: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(12) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 16: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 17: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(12) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 18: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 19: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 20: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 21: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(12) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 22: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 23: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 24: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 25: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 26: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 27: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 28: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 29: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 30: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); };
- case 31: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 32: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 33: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 34: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 35: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(13) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 36: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 37: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 38: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 39: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(6) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 40: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- case 41: { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFC) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (15)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (5)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (5)))) << (0))); _gbi->w1 = ((((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (28)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (15)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (12)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (9)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (3)))) << (6)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (3)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (0))); }; break;
- }
+  gCurrentCombineMode = mode;
+  T2R_SetCombineModeId((int) mode);
  }
 }
 
@@ -84,169 +46,164 @@ s32 Render_SetRenderMode(u32 mode) {
     switch (mode) {
     case 0:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0xC1849D8);
+            T2R_SetRenderModeCase((int) mode, (0xC1849D8));
         } else {
-            gDPSetRenderMode(gDList++, 0xC184A50);
+            T2R_SetRenderModeCase((int) mode, (0xC184A50));
         }
         break;
     case 1:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x1049D8);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x1049D8));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104A50);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104A50));
         }
         break;
     case 2:
-        gDPSetRenderMode(gDList++, 0xC184A50);
+        T2R_SetRenderModeCase((int) mode, (0xC184A50));
         break;
     case 3:
-        gDPSetRenderMode(gDList++, 0xC184B50);
+        T2R_SetRenderModeCase((int) mode, (0xC184B50));
         break;
     case 4:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104DD8);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104DD8));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104E50);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104E50));
         }
         break;
     case 5:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x1041F8);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x1041F8));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x1041F0);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x1041F0));
         }
         break;
     case 6:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x113078);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x113078));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x113078);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x113078));
         }
         break;
     case 7:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112E10);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112E10));
         break;
     case 8:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112478);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112478));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112478);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112478));
         }
         break;
     case 9:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112438);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112438));
         break;
     case 10:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112078);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112078));
         } else {
-            gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112230);
+            T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112230));
         }
         break;
     case 11:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x112038);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x112038));
         break;
     case 12:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0x5045D8);
+            T2R_SetRenderModeCase((int) mode, (0x5045D8));
         } else {
-            gDPSetRenderMode(gDList++, 0x4045D0);
+            T2R_SetRenderModeCase((int) mode, (0x4045D0));
         }
         break;
     case 13:
-        gDPSetRenderMode(gDList++, 0x504B50);
+        T2R_SetRenderModeCase((int) mode, (0x504B50));
         break;
     case 14:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0x5049D8);
+            T2R_SetRenderModeCase((int) mode, (0x5049D8));
         } else {
-            gDPSetRenderMode(gDList++, 0x504A50);
+            T2R_SetRenderModeCase((int) mode, (0x504A50));
         }
         break;
     case 15:
-        gDPSetRenderMode(gDList++, 0x504E50);
+        T2R_SetRenderModeCase((int) mode, (0x504E50));
         break;
     case 16:
-        gDPSetRenderMode(gDList++, 0x504B53);
+        T2R_SetRenderModeCase((int) mode, (0x504B53));
         break;
     case 17:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0x553078);
+            T2R_SetRenderModeCase((int) mode, (0x553078));
         } else {
-            gDPSetRenderMode(gDList++, 0x553078);
+            T2R_SetRenderModeCase((int) mode, (0x553078));
         }
         break;
     case 18:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0x553048);
+            T2R_SetRenderModeCase((int) mode, (0x553048));
         } else {
-            gDPSetRenderMode(gDList++, 0xF0A7008);
+            T2R_SetRenderModeCase((int) mode, (0xF0A7008));
         }
         break;
     case 19:
-        gDPSetRenderMode(gDList++, 0x504340);
+        T2R_SetRenderModeCase((int) mode, (0x504340));
         break;
     case 20:
-        gDPSetRenderMode(gDList++, 0);
+        T2R_SetRenderModeCase((int) mode, (0));
         break;
     case 21:
-        gDPSetRenderMode(gDList++, 0x504240);
+        T2R_SetRenderModeCase((int) mode, (0x504240));
         break;
     case 22:
-        gDPSetRenderMode(gDList++, 0xFA54040);
+        T2R_SetRenderModeCase((int) mode, (0xFA54040));
         break;
     case 23:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104B50);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104B50));
         break;
     case 24:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104E50);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104E50));
         break;
     case 25:
-        gDPSetRenderMode(gDList++, 0xC184240);
+        T2R_SetRenderModeCase((int) mode, (0xC184240));
         break;
     case 26:
-        gDPSetRenderMode(gDList++, 0xC184340);
+        T2R_SetRenderModeCase((int) mode, (0xC184340));
         break;
     case 27:
-        gDPSetRenderMode(gDList++, 0xF0A4000);
+        T2R_SetRenderModeCase((int) mode, (0xF0A4000));
         break;
     case 28:
         if (gRenderAntiAlias) {
-            gDPSetRenderMode(gDList++, 0x507048);
+            T2R_SetRenderModeCase((int) mode, (0x507048));
         } else {
-            gDPSetRenderMode(gDList++, 0x507040);
+            T2R_SetRenderModeCase((int) mode, (0x507040));
         }
         break;
     case 29:
-        gDPSetRenderMode(gDList++, gFogRenderModeShadeA | 0x104F50);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeShadeA | 0x104F50));
         break;
     case 30:
-        gDPSetRenderMode(gDList++, gFogRenderModeFogA | 0x104F50);
+        T2R_SetRenderModeCase((int) mode, (gFogRenderModeFogA | 0x104F50));
         break;
     }
     return 1;
 }
 
+s32 Render_SetRenderModeId(s32 id) {
+    /* Port-only helper (not in the HEAD matched-C file). Render_SetRenderMode has no
+     * default case: an id > 30 would set gCurrentRenderMode to the invalid id, stage
+     * no native case, and return 1 as if applied. Reject the whole invalid range. */
+    if (id < 0 || id > 30) return 0;
+    gCurrentRenderMode = -1;
+    return Render_SetRenderMode((u32) id);
+}
+
+
 /* Draws a 16x16 intensity texture (gShadowTexture) with `matrix` and the display
  * list for `pass`, white at `alpha`; then forces the next render and combine
  * modes to be set again. */
 void Render_DrawShadowQuad(void *matrix, s32 pass, u32 alpha) {
-    Gfx *list;
-
-    /* gDPLoadTextureBlock(gShadowTexture, G_IM_FMT_I, G_IM_SIZ_8b, 16, 16, 0, G_TX_CLAMP, G_TX_CLAMP, 0, 0, ...) */
-    gDPSetTextureImage(gDList++, G_IM_FMT_I, G_IM_SIZ_16b, 1, gShadowTexture);
-    gDPSetTile(gDList++, G_IM_FMT_I, G_IM_SIZ_16b, 0, 0, G_TX_LOADTILE, 0, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD,
-               G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD);
-    gDPLoadSync(gDList++);
-    gDPLoadBlockN(gDList++, G_TX_LOADTILE, 0, 0, 127, 1024);
-    gDPPipeSync(gDList++);
-    gDPSetTile(gDList++, G_IM_FMT_I, G_IM_SIZ_8b, 2, 0, G_TX_RENDERTILE, 0, G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD,
-               G_TX_CLAMP, G_TX_NOMASK, G_TX_NOLOD);
-    gDPSetTileSize(gDList++, G_TX_RENDERTILE, 0, 0, 15 << 2, 15 << 2);
-    gDPSetPrimColor(gDList++, 0, 0, 255, 255, 255, alpha);
-    gSPMatrixLoad(gDList++, matrix);
-    list = sShadowQuadDL;
-    gSPDisplayList(gDList++, ({ if (pass != 0) list = sShadowQuadDL2; list; }));
+    T2R_DrawShadowQuad(matrix, (int) pass, (int) alpha);
     gCurrentRenderMode = -1;
     gCurrentCombineMode = -1;
     Texture_InvalidateCache();
@@ -261,296 +218,15 @@ extern void Texture_Load(s32 *, void *, s32, s32, s32, s32, s32, s32, s32);
 /* Sets up the RDP for drawing with `mat`: its texture frame `pass` (or the
  * animated one when negative), colours, combiner, render and geometry modes.
  * Returns 0 when the material is invisible or its texture is not loaded. */
-s32 Render_SetupMaterial(Material *mat, s32 pass) {
-    TextureInfo info;
-    void *node;
-    s32 tailEnum;
-    s32 a;
-    s32 b;
-    u32 maskS;
-    u32 maskT;
-    u32 extra;
-    u32 extra2;
-    u32 mode;
-
-    if ((mat->flags & 0x100) && mat->prim[3] == 0) {
-        return 0;
-    }
-    tailEnum = -1;
-    if (mat->texture != 0 && !(gEngineApp_m_Settings.cheatFlags & 0x400)) {
-        node = Texture_Request(&mat->texture);
-        if (node == 0) {
-            return 0;
-        }
-        Texture_GetInfo(node, &info);
-        if (pass < 0) {
-            pass = gFrameCountGameplay / info.frame->speed;
-        }
-        a = pass % info.count;
-        if (info.palettes != 0) {
-            b = pass % info.palettes;
-        } else {
-            b = 0;
-        }
-        if (mat->flags & 0x10) {
-            maskS = 1 << (info.frame->shiftS + 6);
-            maskT = 1 << (info.frame->shiftT + 6);
-        } else {
-            maskS = mat->scaleS;
-            maskT = mat->scaleT;
-        }
-        if (mat->flags & 0x20) {
-            extra = G_TX_CLAMP;
-            extra2 = G_TX_CLAMP;
-        } else {
-            extra = G_TX_WRAP;
-            extra2 = G_TX_WRAP;
-        }
-        if (mat->flags & 0x800) {
-            extra |= G_TX_MIRROR;
-            extra2 |= G_TX_MIRROR;
-        }
-        Texture_Load(&mat->texture, node, a, b, maskS, maskT, extra, extra2, 0);
-        if (mat->flags & 0x2000) {
-            gDPSetTextureLOD(gDList++, G_TL_LOD);
-        }
-        gDPSetPrimColor(gDList++, info.frame->lod, 0, mat->prim[0], mat->prim[1], mat->prim[2], mat->prim[3]);
-        if (mat->flags & 0x400) {
-            gDPSetEnvColor(gDList++, mat->env[0], mat->env[1], mat->env[2],
-                           gBlendState == 0 ? mat->prim[3] : gBlendState_m_Color[3]);
-            if (mat->flags & 2) {
-                if (!(mat->flags & 0x1000)) {
-                    Render_SetCombineMode(2);
-                } else if (gBlendState == 0) {
-                    Render_SetCombineMode(0);
-                } else {
-                    Render_SetCombineMode(1);
-                }
-            } else if (!(mat->flags & 0x1000)) {
-                Render_SetCombineMode(4);
-            } else {
-                Render_SetCombineMode(3);
-            }
-            CCache__Unlock(0, node);
-        } else if (mat->flags & 2) {
-            if (mat->flags & 0x2000) {
-                switch (info.frame->kind) {
-                case 4:
-                case 5:
-                    gDPSetEnvColor(gDList++, mat->env[0], mat->env[1], mat->env[2], mat->env[3]);
-                    Render_SetCombineMode(0x23);
-                    break;
-                default:
-                    Render_SetCombineMode(5);
-                    break;
-                }
-            } else if (gBlendState == 0) {
-                Render_SetCombineMode(6);
-            } else {
-                gDPSetEnvColor(gDList++, gBlendState_m_Color[0], gBlendState_m_Color[1], gBlendState_m_Color[2],
-                               gBlendState_m_Color[3]);
-                switch (gBlendState) {
-                case 1:
-                case 2:
-                    Render_SetCombineMode(7);
-                    break;
-                case 3:
-                    Render_SetCombineMode(8);
-                    break;
-                case 7:
-                    Render_SetCombineMode(9);
-                    break;
-                case 4:
-                case 5:
-                    Render_SetCombineMode(10);
-                    break;
-                case 6:
-                    gDPSetPrimColor(gDList++, 0, 0, mat->prim[0], mat->prim[1], mat->prim[2], gBlendState_m_Color[4]);
-                    Render_SetCombineMode(0xB);
-                    break;
-                default:
-                    break;
-                }
-            }
-            CCache__Unlock(0, node);
-        } else {
-            if (mat->flags & 0x2000) {
-                switch (info.frame->kind) {
-                case 4:
-                    gDPSetEnvColor(gDList++, mat->env[0], mat->env[1], mat->env[2], mat->env[3]);
-                    Render_SetCombineMode(0x25);
-                    break;
-                case 5:
-                    gDPSetEnvColor(gDList++, mat->env[0], mat->env[1], mat->env[2], mat->env[3]);
-                    Render_SetCombineMode(0x24);
-                    break;
-                default:
-                    Render_SetCombineMode(0xC);
-                    break;
-                }
-            } else if (gBlendState == 0) {
-                Render_SetCombineMode(0xD);
-            } else {
-                gDPSetEnvColor(gDList++, gBlendState_m_Color[0], gBlendState_m_Color[1], gBlendState_m_Color[2],
-                               gBlendState_m_Color[3]);
-                switch (gBlendState) {
-                case 1:
-                case 2:
-                    Render_SetCombineMode(0xE);
-                    break;
-                case 3:
-                    Render_SetCombineMode(0xF);
-                    break;
-                case 7:
-                    Render_SetCombineMode(9);
-                    break;
-                case 4:
-                case 5:
-                    Render_SetCombineMode(0x10);
-                    break;
-                case 6:
-                    gDPSetPrimColor(gDList++, 0, 0, mat->prim[0], mat->prim[1], mat->prim[2], gBlendState_m_Color[4]);
-                    Render_SetCombineMode(0x11);
-                    break;
-                default:
-                    break;
-                }
-            }
-            CCache__Unlock(0, node);
-        }
-    } else {
-        gDPPipeSync(gDList++);
-        if (gPrimColorOverride != 0) {
-            if (gPrimAlphaOverride != 0) {
-                gDPSetPrimColor(gDList++, 0, 0, gPrimColorOverrideR, gPrimColorOverrideG, gPrimColorOverrideB, gPrimAlphaOverrideValue);
-            } else {
-                gDPSetPrimColor(gDList++, 0, 0, gPrimColorOverrideR, gPrimColorOverrideG, gPrimColorOverrideB, mat->prim[3]);
-            }
-        } else if (gPrimAlphaOverride != 0) {
-            gDPSetPrimColor(gDList++, 0, 0, mat->prim[0], mat->prim[1], mat->prim[2], gPrimAlphaOverrideValue);
-        } else {
-            gDPSetPrimColor(gDList++, 0, 0, mat->prim[0], mat->prim[1], mat->prim[2], mat->prim[3]);
-        }
-        gSPTexture(gDList++, 0, 0, 0, 0, 0);
-        if (mat->flags & 2) {
-            Render_SetCombineMode(0x12);
-        } else if (gBlendState == 0) {
-            Render_SetCombineMode(0x13);
-        } else {
-            gDPSetEnvColor(gDList++, gBlendState_m_Color[0], gBlendState_m_Color[1], gBlendState_m_Color[2],
-                           gBlendState_m_Color[3]);
-            switch (gBlendState) {
-            case 1:
-            case 2:
-                Render_SetCombineMode(0x14);
-                break;
-            case 3:
-                Render_SetCombineMode(0x15);
-                break;
-            case 7:
-                Render_SetCombineMode(0x16);
-                break;
-            case 4:
-            case 5:
-                Render_SetCombineMode(0x17);
-                break;
-            case 6:
-                gDPSetPrimColor(gDList++, 0, 0, mat->prim[0], mat->prim[1], mat->prim[2], gBlendState_m_Color[4]);
-                Render_SetCombineMode(0x11);
-                break;
-            default:
-                break;
-            }
-        }
-    }
-    if ((mat->flags & 0x100) || gBlendState == 1 || gBlendState == 4 || gBlendState == 6) {
-        if (gBlendState == 0) {
-            tailEnum = 3;
-            if (!(mat->flags & 0x1000)) {
-                tailEnum = 1;
-                if (mat->flags & 0x200) {
-                    tailEnum = 4;
-                }
-            }
-        } else {
-            tailEnum = 5;
-            if (mat->flags & 0x1000) {
-                tailEnum = 3;
-            }
-        }
-    } else if (mat->flags & 0x80) {
-        Render_SetRenderMode(6);
-    } else {
-        tailEnum = 7;
-        if (!(mat->flags & 0x200)) {
-            if (gRenderZModeInter != 0) {
-                tailEnum = 9;
-                if (gRenderImageRead != 0) {
-                    tailEnum = 8;
-                }
-            } else {
-                tailEnum = 0xB;
-                if (gRenderImageRead != 0) {
-                    tailEnum = 10;
-                }
-            }
-        }
-    }
-    if (tailEnum != -1) {
-        Render_SetRenderMode(tailEnum);
-    }
-    mode = 0x260404;
-    if (mat->flags & 0x1000) {
-        mode |= gFogGeometryMode;
-    }
-    gSPGeometryMode(gDList++, mode, 0);
-    mode = 0;
-    if (!(mat->flags & 0x1000)) {
-        mode = gFogGeometryMode;
-    }
-    if (gBlendState == 7) {
-        mode |= 0x20000;
-    }
-    if (!(mat->flags & 0x42)) {
-        mode |= 0x20000;
-    }
-    mode |= 0x200004;
-    if (!(mat->flags & 4)) {
-        mode |= 0x400;
-    }
-    if (mat->flags & 0x10) {
-        mode |= 0x60000;
-    }
-    gSPGeometryMode(gDList++, 0, mode);
-    return 1;
+s32 Render_SetupMaterial(void *material, s32 pass) {
+    return T2R_SetupMaterial(material, (int) pass);
 }
 
 extern void Texture_InvalidateCache();
 
 void Render_BeginDeferredAlpha(void) {
-    Gfx *cmd;
     Texture_InvalidateCache();
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(sDeferredAlphaTexture)); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(1024) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(5) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(124) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(124) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xD7) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (11)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (8)) | (((unsigned int)(((unsigned int)(1))) & (0xFFFFFFFFU >> (32 - (7)))) << (1))); _gbi->w1 = ((((unsigned int)(2048) & (0xFFFFFFFFU >> (32 - (16)))) << (16)) | (((unsigned int)(2048) & (0xFFFFFFFFU >> (32 - (16)))) << (0))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (14) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x0)) << 14))); };
-    cmd = gDList++;
-    { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xD9) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(~(0)) & (0xFFFFFFFFU >> (32 - (24)))) << (0))); _gbi->w1 = ((unsigned int)(gFogGeometryMode | 0x00260404)); };
-    Render_SetRenderMode(0x1D);
+    T2R_BeginDeferredAlpha();
 }
 
 #include "protos/iset.h"
@@ -659,71 +335,20 @@ static __inline__ s32 TableAppend(s32 *tbl, s32 count, s32 end) {
  * 0x80 one or two triangles (5-bit vertex indices), 0x20 a vertex load from the matching frame,
  * 0x40 a matrix load from segment 1, 0x60 a moveword. withTerminator adds a -1 terminator entry. */
 void Model_Decompress(s32 unused, void ***handle, s32 withExtra, s32 withTerminator) {
-    s32 vtxSize;
-    s32 dataSize;
-    s32 extra3Size;
-    s32 extra4Size;
-    s32 extra5Size;
-    s32 frameSize;
-    s32 lodCount;
-    s32 lodOff;
-    s32 vtxCounter;
-    void *extra3;
-    void *extra4;
-    void *extra5;
-    void *data;
-    s32 *lods;
-    s32 *lodTbl;
-    s32 *parts;
-    s32 *partTbl;
-    u8 *base;
+    s32 vtxSize, dataSize, extra3Size, extra4Size, extra5Size, frameSize;
+    s32 lodCount, lodOff, vtxCounter;
+    void *extra3, *extra4, *extra5, *data, *src, *part;
+    s32 *lods, *lodTbl, *parts, *partTbl, *vtxTbl, *frames, *frameTbl, *dst, *outPart;
+    u8 *base, *p;
     Vtx_t *vtxBase;
     void **block;
-    s32 *vtxTbl;
-    s32 *frames;
-    s32 *frameTbl;
-    s32 vtxCount;
-    s32 count;
-    void *src;
-    s32 size;
-    s32 i;
-    s32 frame;
-    s32 j;
-    s32 partCount;
-    s32 n;
-    u8 *p;
-    u8 c;
-    s32 *dst;
-    s32 off;
-    s32 partOff;
-    s32 partSize;
-    s32 *outPart;
-    void *part;
-    Gfx *start;
-    Gfx *gfx;
-    u32 w;
-    s32 r;
-    s32 g;
-    s32 b;
-    s32 first;
-    s32 segment1;
-    s32 cnt;
-    s32 len;
-    s32 mtx;
-    s32 r2;
-    s32 g2;
-    s32 b2;
+    s32 vtxCount, count, size, i, frame, j, partCount, n, off, partOff, partSize;
+    u32 packedLen;
+    T2ModelPart *desc;
 
-    if (ProPackDecompress(handle, 1) == 0) {
-        return;
-    }
+    if (ProPackDecompress(handle, 1) == 0) return;
     count = 6;
-    if (withExtra == 0) {
-        count = 3;
-        if (withTerminator != 0) {
-            count = 4;
-        }
-    }
+    if (withExtra == 0) { count = 3; if (withTerminator != 0) count = 4; }
     size = TABLE_SIZE(count);
     src = **handle;
     frames = CISet__GetBlockAndSize(src, 0, &vtxSize);
@@ -739,58 +364,24 @@ void Model_Decompress(s32 unused, void ***handle, s32 withExtra, s32 withTermina
         partCount = *parts;
         size += TABLE_SIZE(partCount);
         for (j = 0; j < partCount; j++) {
-            u8 op;
-
-            /* Display list bytes: one command per packed command, plus the end and 8-alignment
-             * (GFX_SIZE: 8 on the N64, 16 with the port's 64-bit Gfx). */
             part = CISet__GetBlock(parts, j);
-            size += 0x30;
-            p = CISet__GetBlock(part, 1);
-            len = 0;
-            op = *p;
-            while (op != 0) {
-                if (op & 0x80) {
-                    p += 2;
-                    len += GFX_SIZE;
-                    if (*p & 0x80) {
-                        p += 2;
-                    }
-                } else {
-                    switch (op & 0x60) {
-                    case 0x20:
-                    case 0x40:
-                        p += 2;
-                        len += GFX_SIZE;
-                        break;
-                    case 0x60:
-                        p += 5;
-                        len += GFX_SIZE;
-                        break;
-                    }
-                }
-                op = *p;
-            }
-            size += (len + GFX_SIZE + 7) & ~7;
+            packedLen = T2Model_PackedLength((const u8 *) CISet__GetBlock(part, 1));
+            size += 0x30 + ((s32) sizeof(T2ModelPart) + 7) / 8 * 8 + ((s32) packedLen + 7) / 8 * 8;
         }
     }
-    if (withTerminator != 0) {
-        size += 8;
-    }
+    if (withTerminator != 0) size += 8;
     if (withExtra != 0) {
-        extra3 = CISet__GetBlockAndSize(src, 3, &extra3Size);
-        size += extra3Size;
-        extra4 = CISet__GetBlockAndSize(src, 4, &extra4Size);
-        size += extra4Size;
-        extra5 = CISet__GetBlockAndSize(src, 5, &extra5Size);
-        size += extra5Size;
+        extra3 = CISet__GetBlockAndSize(src, 3, &extra3Size); size += extra3Size;
+        extra4 = CISet__GetBlockAndSize(src, 4, &extra4Size); size += extra4Size;
+        extra5 = CISet__GetBlockAndSize(src, 5, &extra5Size); size += extra5Size;
     }
     block = CCache__AllocateMemoryForDecompression(0, handle, size);
     if (block != NULL) {
         off = TABLE_SIZE(count);
         dst = *block;
-        base = (u8 *)dst;
+        base = (u8 *) dst;
         n = TABLE_SIZE(vtxCount);
-        vtxTbl = (s32 *)((u8 *)dst + off);
+        vtxTbl = (s32 *) ((u8 *) dst + off);
         TableSet(dst, 0, off);
         TableSet(vtxTbl, 0, n);
         frameTbl = vtxTbl;
@@ -803,82 +394,36 @@ void Model_Decompress(s32 unused, void ***handle, s32 withExtra, s32 withTermina
         func_0029E460(base + off, data, dataSize);
         lodOff = TABLE_SIZE(lodCount);
         TableSet(dst, 2, off += dataSize);
-        lodTbl = (s32 *)(base + off);
+        lodTbl = (s32 *) (base + off);
         TableSet(lodTbl, 0, lodOff);
-        segment1 = 0x01000000;
         for (i = 0; i < lodCount;) {
             parts = CISet__GetBlock(lods, i);
             vtxCounter = 0;
             partCount = *parts;
-            partTbl = (s32 *)(base + off + lodOff);
+            partTbl = (s32 *) (base + off + lodOff);
             partOff = TABLE_SIZE(partCount);
             TableSet(partTbl, 0, partOff);
-            vtxBase = (Vtx_t *)((u8 *)CISet__GetBlock(frameTbl, i) + 8);
+            vtxBase = (Vtx_t *) ((u8 *) CISet__GetBlock(frameTbl, i) + 8);
             for (j = 0; j < partCount;) {
                 part = CISet__GetBlock(parts, j);
                 partSize = 0x10;
-                outPart = (s32 *)(base + off + lodOff + partOff);
+                outPart = (s32 *) (base + off + lodOff + partOff);
                 TableSet(outPart, 0, partSize);
-                Material_Unpack((u8 *)outPart + partSize, CISet__GetBlock(part, 0));
+                Material_Unpack((u8 *) outPart + partSize, CISet__GetBlock(part, 0));
                 partSize = 0x30;
                 TableSet(outPart, 1, partSize);
-                p = CISet__GetBlock(part, 1);
-                start = (Gfx *)((u8 *)outPart + partSize);
-                c = *p;
-                gfx = start;
-                while (c != 0) {
-                    if (c & 0x80) {
-                        w = *p++ << 8;
-                        w |= *p++;
-                        r = (w >> 10) & 0x1F;
-                        g = (w >> 5) & 0x1F;
-                        b = w & 0x1F;
-                        if (*p & 0x80) {
-                            w = *p++ << 8;
-                            w |= *p++;
-                            r2 = (w >> 10) & 0x1F;
-                            g2 = (w >> 5) & 0x1F;
-                            b2 = w & 0x1F;
-                            GFX_W(gfx++, 0x06000000 | TRI_WORD(r, g, b), TRI_WORD(r2, g2, b2));     /* gSP2Triangles */
-                        } else {
-                            GFX_W(gfx++, 0x05000000 | TRI_WORD(r, g, b), 0);                   /* gSP1Triangle */
-                        }
-                    } else {
-                        switch (c & 0x60) {
-                        case 0x20:
-                            w = *p++ << 8;
-                            w |= *p++;
-                            first = (w >> 5) & 0x1F;
-                            cnt = w & 0x1F;
-                            if (cnt == 0) {
-                                cnt = 32;
-                            }
-                            GFX_W(gfx++, (cnt << 12) | (((first + cnt) << 1) | segment1),     /* gSPVertex */
-                                  GBI_SEGADDR(GBI_ADDR(&vtxBase[vtxCounter]) - GBI_ADDR(vtxTbl) + 0x02000000)); /* segment 2 */
-                            vtxCounter += cnt;
-                            break;
-                        case 0x40:
-                            p++;
-                            mtx = *p++;
-                            GFX_W(gfx++, 0xDA380003, GBI_SEGADDR((mtx << 6) + segment1));                    /* gSPMatrix */
-                            break;
-                        case 0x60:
-                            first = c & 0x1F;
-                            p++;
-                            w = *p++ << 24;
-                            w |= *p++ << 16;
-                            w |= *p++ << 8;
-                            w |= *p++;
-                            GFX_W(gfx++, (first << 1) | 0x02140000, w);                         /* moveword */
-                            break;
-                        }
-                    }
-                    c = *p;
-                }
-                len = (u8 *)gfx - (u8 *)start;
-                partSize += (len + GFX_SIZE + 7) & ~7;
+                p = (u8 *) CISet__GetBlock(part, 1);
+                packedLen = T2Model_PackedLength(p);
+                desc = (T2ModelPart *) ((u8 *) outPart + partSize);
+                desc->packed_len = packedLen;
+                desc->vtx_start = (unsigned int) vtxCounter;
+                desc->vtx_count = T2Model_PackedVertexCount(p);
+                desc->frame_rel = (int) ((u8 *) vtxTbl - (u8 *) desc);
+                desc->vtx_rel = (int) ((u8 *) &vtxBase[vtxCounter] - (u8 *) vtxTbl);
+                memcpy((u8 *) (desc + 1), p, packedLen);
+                vtxCounter += (s32) desc->vtx_count;
+                partSize = 0x30 + ((s32) sizeof(T2ModelPart) + 7) / 8 * 8 + ((s32) packedLen + 7) / 8 * 8;
                 partOff += partSize;
-                GFX_W(gfx++, 0xDF000000, 0);                                                   /* gSPEndDisplayList */
                 TableSet(outPart, 2, partSize);
                 j = TableAppend(partTbl, j, partOff);
             }
@@ -887,10 +432,8 @@ void Model_Decompress(s32 unused, void ***handle, s32 withExtra, s32 withTermina
         }
         TableSet(dst, 3, off += lodOff);
         if (withTerminator != 0) {
-            s32 *e = (s32 *)(base + off);
-
-            e[0] = -1;
-            e[1] = 0;
+            s32 *e = (s32 *) (base + off);
+            e[0] = -1; e[1] = 0;
             TableSet(dst, 4, off);
         }
         if (withExtra != 0) {
@@ -913,48 +456,7 @@ void Model_Decompress(s32 unused, void ***handle, s32 withExtra, s32 withTermina
  * base or the model's own, loads an optional two-light block, then emits the display list of each
  * of the level's parts whose material Render_SetupMaterial accepts for the pass. */
 void Render_DrawModel(void **resource, void *matrix, s32 segment, char *lights, void *textures, s32 lod, s32 pass) {
-    void *header;
-    void **parts;
-    void **lodParts;
-    void *part;
-    void *base;
-    s32 count;
-    s32 i;
-
-    if (gDisplayListSize - ((uptr)gDList - (uptr)gEngineApp_m_pCurrentFrameData->m_pDisplayList) / sizeof(Gfx) < 3000) {
-        return;
-    }
-    header = *resource;
-    parts = CISet__GetBlock(header, 2);
-    if (lod < 0 || lod >= *(s32 *)parts) {
-        return;
-    }
-    CCache__LockForDisplayList(0, resource);
-    if (segment != 0) {
-        GFX_W(gDList++, 0xDB060004, GBI_ADDR(matrix));   /* gSPSegment(1, matrix) */
-    } else {
-        GFX_W(gDList++, 0xDA380003, GBI_ADDR(matrix));   /* gSPMatrix(matrix, G_MTX_LOAD) */
-    }
-    base = textures;
-    if (base == 0) {
-        base = CISet__GetBlock(header, 0);
-    }
-    GFX_W(gDList++, 0xDB060008, GBI_ADDR(base));     /* gSPSegment(2, base) */
-    if (lights != 0) {
-        GFX_W(gDList++, 0xDB020000, 0x18);           /* gSPNumLights(1) */
-        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(lights + 8)); /* gSPLight(lights + 8, 1) */
-        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(lights));        /* gSPLight(lights, 2): ambient */
-    }
-    lodParts = CISet__GetBlock(parts, lod);
-    count = *(s32 *)lodParts;
-    for (i = 0; i < count; i++) {
-        part = CISet__GetBlock(lodParts, i);
-        if (Render_SetupMaterial(CISet__GetBlock(part, 0), pass) != 0) {
-            void *list = CISet__GetBlock(part, 1);
-
-            GFX_W(gDList++, 0xDE000000, GBI_ADDR(list));     /* gSPDisplayList */
-        }
-    }
+    T2R_DrawModel(resource, matrix, (int) segment, lights, textures, (int) lod, (int) pass);
 }
 
 #include "structs/model.h"
@@ -1142,46 +644,19 @@ void Render_DrawBatches(void) {
     SortNode *deferred;
     SortNode *next;
     DrawItem *item;
-    u16 scaleS;
-    u16 scaleT;
 
     node = sOpaqueSortFirst;
     deferred = NULL;
+    if (getenv("T2_NOTRANS") != NULL) { /* debug: skip translucent pass below */ }
     if (node != NULL) {
         do {
             item = node->head;
             if (item != NULL && Render_SetupMaterial(node->material, node->pass)) {
-                scaleT = 0;
-                scaleS = 0;
                 do {
-                    if (item->lights != NULL) {
-                        GFX_W(gDList++, 0xDB020000, 0x18);                  /* gSPNumLights(1) */
-                        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(item->lights + 8)); /* gSPLight(lights + 8, 1) */
-                        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(item->lights));       /* gSPLight(lights, 2) */
-                    }
-                    if (item->segment != 0) {
-                        GFX_W(gDList++, 0xDB060004, GBI_ADDR(item->matrix));       /* gSPSegment(1, matrix) */
-                    } else {
-                        GFX_W(gDList++, 0xDA380003, GBI_ADDR(item->matrix));       /* gSPMatrix(matrix, G_MTX_LOAD) */
-                    }
-                    GFX_W(gDList++, 0xDB060008, GBI_ADDR(item->textures));         /* gSPSegment(2, textures) */
-                    if (item->scaleS != 0) {
-                        if (scaleS != item->scaleS || scaleT != item->scaleT) {
-                            if (node->material->flags & 0x2000) {
-                                GFX_W(gDList++, 0xD7002802, (item->scaleS << 16) | item->scaleT); /* gSPTexture(s, t, 5, 0, on) */
-                            } else {
-                                GFX_W(gDList++, 0xD7000002, (item->scaleS << 16) | item->scaleT); /* gSPTexture(s, t, 0, 0, on) */
-                            }
-                        }
-                        scaleS = item->scaleS;
-                        scaleT = item->scaleT;
-                    }
-                    GFX_W(gDList++, 0xDE000000, GBI_ADDR(item->list));             /* gSPDisplayList */
+                    T2R_StagePart(item->list, item->matrix, (int) item->segment, item->lights, item->textures,
+                                  (int) item->scaleS, (int) item->scaleT, (int) node->pass);
                     item = item->next;
                 } while (item != NULL);
-                if (node->material->flags & 0x2000) {
-                    GFX_W(gDList++, 0xE3000F00, 0);                         /* gDPSetTextureLOD(G_TL_TILE) */
-                }
                 if (node->material->flags & 0x4000) {
                     next = node->next;
                     node->next = deferred;
@@ -1201,62 +676,28 @@ void Render_DrawBatches(void) {
         do {
             item = node->head;
             if (item != NULL) {
-                GFX_W(gDList++, 0xFA000000, node->material->env[3]);         /* gDPSetPrimColor(0, 0, 0, 0, 0, alpha) */
+                T2R_SetPrimColor(0, 0, 0, 0, node->material->env[3]);
                 do {
-                    if (item->lights != NULL) {
-                        GFX_W(gDList++, 0xDB020000, 0x18);
-                        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(item->lights + 8));
-                        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(item->lights));
-                    }
-                    if (item->segment != 0) {
-                        GFX_W(gDList++, 0xDB060004, GBI_ADDR(item->matrix));
-                    } else {
-                        GFX_W(gDList++, 0xDA380003, GBI_ADDR(item->matrix));
-                    }
-                    GFX_W(gDList++, 0xDB060008, GBI_ADDR(item->textures));
-                    GFX_W(gDList++, 0xDE000000, GBI_ADDR(item->list));
+                    T2R_StagePart(item->list, item->matrix, (int) item->segment, item->lights, item->textures,
+                                  (int) item->scaleS, (int) item->scaleT, (int) node->pass);
                     item = item->next;
                 } while (item != NULL);
             }
             node = node->next;
         } while (node != NULL);
+        T2R_EndDeferredAlpha();
     }
-    node = sTranslucentSortFirst;
+    node = getenv("T2_NOTRANS") ? NULL : sTranslucentSortFirst;
     if (node != NULL) {
         do {
             item = node->head;
             if (item != NULL && Render_SetupMaterial(node->material, node->pass)) {
-                scaleT = 0;
-                scaleS = 0;
+                if (getenv("T2_DEBUG_TRANS")) { extern int T2R_DebugCombine(void), T2R_DebugRender(void); Material *mm=node->material; fprintf(stderr, "TRANS flags=%x tex=%d pass=%d comb=%d rend=%d prim=%d,%d,%d,%d env=%d,%d,%d,%d scale=%u,%u items=%d\n", mm->flags, mm->texture, node->pass, T2R_DebugCombine(), T2R_DebugRender(), mm->prim[0],mm->prim[1],mm->prim[2],mm->prim[3], mm->env[0],mm->env[1],mm->env[2],mm->env[3], mm->scaleS, mm->scaleT, node->head?1:0); }
                 do {
-                    if (item->lights != NULL) {
-                        GFX_W(gDList++, 0xDB020000, 0x18);
-                        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(item->lights + 8));
-                        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(item->lights));
-                    }
-                    if (item->segment != 0) {
-                        GFX_W(gDList++, 0xDB060004, GBI_ADDR(item->matrix));
-                    } else {
-                        GFX_W(gDList++, 0xDA380003, GBI_ADDR(item->matrix));
-                    }
-                    GFX_W(gDList++, 0xDB060008, GBI_ADDR(item->textures));
-                    if (item->scaleS != 0) {
-                        if (scaleS != item->scaleS || scaleT != item->scaleT) {
-                            if (node->material->flags & 0x2000) {
-                                GFX_W(gDList++, 0xD7002802, (item->scaleS << 16) | item->scaleT);
-                            } else {
-                                GFX_W(gDList++, 0xD7000002, (item->scaleS << 16) | item->scaleT);
-                            }
-                        }
-                        scaleS = item->scaleS;
-                        scaleT = item->scaleT;
-                    }
-                    GFX_W(gDList++, 0xDE000000, GBI_ADDR(item->list));
+                    T2R_StagePart(item->list, item->matrix, (int) item->segment, item->lights, item->textures,
+                                  (int) item->scaleS, (int) item->scaleT, (int) node->pass);
                     item = item->next;
                 } while (item != NULL);
-                if (node->material->flags & 0x2000) {
-                    GFX_W(gDList++, 0xE3000F00, 0);
-                }
             }
             node = node->next;
         } while (node != NULL);
@@ -1269,65 +710,7 @@ void Render_DrawBatches(void) {
  * model's own, sets up the combiner and render state, then emits every part's display list. The
  * cached render state gCurrentCombineMode/gCurrentRenderMode is invalidated before and after. */
 void Render_DrawModelFlat(u8 alpha, void **resource, void *matrix, s32 segment, char *lights, void *textures, s32 lod) {
-    void *header;
-    void **parts;
-    void **lodParts;
-    void *part;
-    void *list;
-    void *base;
-    s32 count;
-    s32 i;
-    u32 geom;
-    Gfx *sync;
-
-    if (gDisplayListSize - ((uptr)gDList - (uptr)gEngineApp_m_pCurrentFrameData->m_pDisplayList) / sizeof(Gfx) < 3000) {
-        return;
-    }
-    header = *resource;
-    parts = CISet__GetBlock(header, 2);
-    if (lod < 0 || lod >= *(s32 *)parts) {
-        return;
-    }
-    CCache__LockForDisplayList(0, resource);
-    if (segment != 0) {
-        GFX_W(gDList++, 0xDB060004, GBI_ADDR(matrix));   /* gSPSegment(1, matrix) */
-    } else {
-        GFX_W(gDList++, 0xDA380003, GBI_ADDR(matrix));   /* gSPMatrix(matrix, G_MTX_LOAD) */
-    }
-    if (lights != 0) {
-        GFX_W(gDList++, 0xDB020000, 0x18);           /* gSPNumLights(1) */
-        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(lights + 8)); /* gSPLight(lights + 8, 1) */
-        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(lights));        /* gSPLight(lights, 2): ambient */
-    }
-    base = textures;
-    if (base == 0) {
-        base = CISet__GetBlock(header, 0);
-    }
-    GFX_W(gDList++, 0xDB060008, GBI_ADDR(base));     /* gSPSegment(2, base) */
-    lodParts = CISet__GetBlock(parts, lod);
-    sync = gDList++;
-    gCurrentCombineMode = -1;
-    gCurrentRenderMode = -1;
-    geom = gFogGeometryMode | 0x20000;                    /* G_LIGHTING */
-    count = *(s32 *)lodParts;
-    GFX_W(sync, 0xE7000000, 0);                     /* gDPPipeSync */
-    GFX_W(gDList++, 0xE3001001, 0);             /* gDPSetTextureLUT(G_TT_NONE) */
-    GFX_W(gDList++, 0xD7FF0002, 0x80008000);    /* gSPTexture(0x8000, 0x8000, 0, G_TX_RENDERTILE, G_OFF) */
-    GFX_W(gDList++, 0xFA000000, alpha);         /* gDPSetPrimColor(0, 0, 0, 0, 0, alpha) */
-    GFX_W(gDList++, 0xFCFFFFFF, 0xFFFDF6FB);    /* gDPSetCombineMode(G_CC_PRIMITIVE, G_CC_PRIMITIVE) */
-    GFX_W(gDList++, 0xE200001C, gFogRenderModeShadeA | 0x104E50); /* gDPSetRenderMode */
-    GFX_W(gDList++, 0xD9D8FBFB, 0);             /* gSPClearGeometryMode */
-    geom |= 0x200004;                               /* G_SHADE | G_SHADING_SMOOTH */
-    geom |= 0x400;                                  /* G_CULL_BACK */
-    GFX_W(gDList++, 0xD9FFFFFF, geom); /* gSPSetGeometryMode */
-    for (i = 0; i < count; i++) {
-        part = CISet__GetBlock(lodParts, i);
-        CISet__GetBlock(part, 0);
-        list = CISet__GetBlock(part, 1);
-        GFX_W(gDList++, 0xDE000000, GBI_ADDR(list));     /* gSPDisplayList */
-    }
-    gCurrentRenderMode = -1;
-    gCurrentCombineMode = -1;
+    T2R_DrawModelFlat((int) alpha, resource, matrix, (int) segment, lights, textures, (int) lod);
 }
 
 #include "globals/scene.h"
@@ -1338,47 +721,7 @@ void Render_DrawModelFlat(u8 alpha, void **resource, void *matrix, s32 segment, 
  * loads an optional two-light block, registers the resource, sets segment 2 to the given texture
  * base or the model's own and emits each part's display list. */
 void Render_DrawModelShared(void **resource, void *matrix, s32 segment, char *lights, void *textures, s32 lod, s32 pass) {
-    void *header;
-    void *base;
-    void **lodParts;
-    void *part;
-    void *list;
-    s32 count;
-    s32 i;
-
-    if (gDisplayListSize - ((uptr)gDList - (uptr)gEngineApp_m_pCurrentFrameData->m_pDisplayList) / sizeof(Gfx) < 3000) {
-        return;
-    }
-    if (Render_SetupMaterial(gScene_m_Geom, pass) == 0) {
-        return;
-    }
-    GFX_W(gDList++, 0xE200001C, 0x0C184F50);    /* gDPSetRenderMode */
-    Render_SetCombineMode(2);
-    if (segment != 0) {
-        GFX_W(gDList++, 0xDB060004, GBI_ADDR(matrix));   /* gSPSegment(1, matrix) */
-    } else {
-        GFX_W(gDList++, 0xDA380003, GBI_ADDR(matrix));   /* gSPMatrix(matrix, G_MTX_LOAD) */
-    }
-    if (lights != 0) {
-        GFX_W(gDList++, 0xDB020000, 0x18);           /* gSPNumLights(1) */
-        GFX_W(gDList++, 0xDC08060A, GBI_ADDR(lights + 8)); /* gSPLight(lights + 8, 1) */
-        GFX_W(gDList++, 0xDC08090A, GBI_ADDR(lights));        /* gSPLight(lights, 2): ambient */
-    }
-    CCache__LockForDisplayList(0, resource);
-    header = *resource;
-    base = textures;
-    if (base == 0) {
-        base = CISet__GetBlock(header, 0);
-    }
-    GFX_W(gDList++, 0xDB060008, GBI_ADDR(base));     /* gSPSegment(2, base) */
-    lodParts = CISet__GetBlock(CISet__GetBlock(header, 2), lod);
-    count = *(s32 *)lodParts;
-    for (i = 0; i < count; i++) {
-        part = CISet__GetBlock(lodParts, i);
-        CISet__GetBlock(part, 0);
-        list = CISet__GetBlock(part, 1);
-        GFX_W(gDList++, 0xDE000000, GBI_ADDR(list));     /* gSPDisplayList */
-    }
+    T2R_DrawModelShared(resource, matrix, (int) segment, lights, textures, (int) lod, (int) pass);
 }
 
 #include "m2c_macros.h"
@@ -1588,44 +931,20 @@ void Render_DrawModelImmediate(sptr arg0, s32 renderMode, s32 **model, sptr matr
     s32 *obj;
     s32 *list;
     s32 *entry;
-    s32 *dl;
-    s32 count;
-    s32 i;
-    s32 *seg;
-
-    if ((u32) (gDisplayListSize - ((u32) ((u8 *) gDList - (u8 *) gEngineApp_m_pCurrentFrameData->m_pDisplayList) / GFX_SIZE)) < 3000) {
-        return;
-    }
-    if (Render_SetupMaterial(arg0, arg8) == 0) {
-        return;
-    }
-    if (projected) {
-        GFX_CMD(0xDB060004, matrix);
-    } else {
-        GFX_CMD(0xDA380003, matrix);
-    }
-    if (lights) {
-        GFX_CMD(0xDB020000, 0x18);
-        GFX_CMD(0xDC08060A, lights + 8);
-        GFX_CMD(0xDC08090A, lights);
-    }
-    if (renderMode != -1) {
-        Render_SetRenderMode(renderMode);
-    }
+    s32 count, i;
+    (void) segment;
+    if (Render_SetupMaterial((void *)arg0, arg8) == 0) return;
+    if (!projected) T2R_LoadMatrix((void *)matrix);
+    if (lights) T2R_Lights1((void *)lights);
+    if (renderMode != -1) Render_SetRenderMode(renderMode);
     CCache__LockForDisplayList(0, model);
     obj = *model;
-    seg = segment;
-    if (seg == NULL) {
-        seg = CISet__GetBlock(obj, 0);
-    }
-    GFX_CMD(0xDB060008, GBI_ADDR(seg));
     list = CISet__GetBlock(CISet__GetBlock(obj, 2), group);
     count = *list;
     for (i = 0; i < count; i++) {
         entry = CISet__GetBlock(list, i);
-        CISet__GetBlock(entry, 0);
-        dl = CISet__GetBlock(entry, 1);
-        GFX_CMD(0xDE000000, GBI_ADDR(dl));
+        T2R_StagePart(CISet__GetBlock(entry, 1), (void *)matrix, projected ? 1 : 0, NULL,
+                      segment ? (void *)segment : CISet__GetBlock(obj, 0), 0, 0, arg8);
     }
 }
 

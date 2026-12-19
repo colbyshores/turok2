@@ -2,6 +2,7 @@
  * `swc1 $f21,0x10($sp); sw $s0,0x14($sp)`); the real entry is 0x285CF0, as the
  * pointer `.word 0x00285CF0` in us/asm/data/AB858.rodata.s shows. */
 #include "common.h"
+#include "t2native.h"
 #include "structs/game.h"
 #include "globals/scene.h"
 #include "globals/render.h"
@@ -118,40 +119,12 @@ void EngineMode07_Title_Draw(sptr arg0) {
     CFrameData *fb;
     s32 width;
     s32 height;
-    Gfx *g;
 
     fb = gEngineApp_m_pCurrentFrameData;
     CEngineApp__ClearDepthRect(arg0, 0, gScreenWidth, 0, gScreenHeight);
     width = 0;
     height = 0;
-    /* gDPSetScissor(G_SC_NON_INTERLACE, 0, 0, w - 1, h - 1) */
-    g = gDList++;
-    g->w0 = 0xED000000;
-    g->w1 = (((s32)((f32)(gScreenWidth - 1) * 4.0f) & 0xFFF) << 12) | ((s32)((f32)(gScreenHeight - 1) * 4.0f) & 0xFFF);
-    /* gDPSetColorImage(G_IM_FMT_RGBA, G_IM_SIZ_16b, w, depth buffer) */
-    g = gDList++;
-    g->w0 = 0xFF100000 | ((gScreenWidth - 1) & 0xFFF);
-    g->w1 = fb->m_pFrameBuffer;
-    /* gDPSetCycleType(G_CYC_FILL) */
-    g = gDList++;
-    g->w0 = 0xE3000A01;
-    g->w1 = 0x300000;
-    /* gDPSetCombineMode(G_CC_SHADE, G_CC_SHADE) */
-    g = gDList++;
-    g->w0 = 0xFCFFFFFF;
-    g->w1 = 0xFFFE793C;
-    /* gDPSetRenderMode(0, 0) */
-    g = gDList++;
-    g->w0 = 0xE200001C;
-    g->w1 = 0;
-    /* gDPSetFillColor: max depth */
-    g = gDList++;
-    g->w0 = 0xF7000000;
-    g->w1 = 0x10001;
-    /* gDPFillRectangle(0, 0, w, h) */
-    g = gDList++;
-    g->w0 = 0xF6000000 | ((gScreenWidth & 0x3FF) << 14) | ((gScreenHeight & 0x3FF) << 2);
-    g->w1 = 0;
+    T2R_DrawFillPixels(0, 0, gScreenWidth, gScreenHeight, 0xFF000000u);
     Hud_GetSpriteSize(0x386, 0, &width, &height);
     if (width != 0 && height != 0) {
         Hud_SetupTextureMode(0xFF);
@@ -449,46 +422,20 @@ extern B21Vp gScreenViewport[];
 
 void CEngineApp__BeginDisplayList(void)
 {
-  f32 new_var;
-  s32 new_var2;
-  s32 new_var3;
-  DlCmd *d1;
-  DlCmd *d2;
-  DlCmd *d3;
-  DlCmd *d4;
-  DlCmd *d5;
-  DlCmd *d6;
-  B21Vp *vp;
-  gDList = gEngineApp_m_pCurrentFrameData->m_pDisplayList;
-  d1 = gDList++;
-  d1->w0 = 0xDB060000;
-  d1->w1 = 0;
-  d2 = gDList++;
-  d2->w0 = 0xDE000000;
-  d2->w1 = GBI_ADDR(gRspInitDL);
-  d3 = gDList++;
-  d3->w0 = 0xDE000000;
-  d3->w1 = GBI_ADDR(gRdpInitDL);
-  d4 = gDList++;
-  d4->w0 = 0xFE000000;
-  vp = &gScreenViewport[gEvenOdd];
-  d4->w1 = gDepthBuffer;
-  vp->vscale[1] = gScreenHeight * 2;
-  vp->vscale[0] = gScreenWidth * 2;
-  vp->vscale[2] = 0x3FF;
-  vp->vtrans[1] = gScreenHeight * 2;
-  vp->vscale[2] = 0x3FF;
-  vp->vscale[3] = 0;
-  vp->vtrans[0] = gScreenWidth * 2;
-  vp->vtrans[2] = 0;
-  vp->vtrans[3] = 0;
-  new_var = (f32) (gScreenWidth - 1);
-  d5 = gDList++;
-  d5->w0 = 0xDC080008;
-  d5->w1 = GBI_ADDR(vp);
-  d6 = gDList++;
-  d6->w0 = 0xED000000;
-  d6->w1 = ((((s32) (new_var * 4.0f)) & 0xFFF) << 12) | (((s32) (((f32) (gScreenHeight - 1)) * 4.0f)) & 0xFFF);
+    B21Vp *vp;
+    gDList = gEngineApp_m_pCurrentFrameData->m_pDisplayList;
+    vp = &gScreenViewport[gEvenOdd];
+    vp->vscale[0] = gScreenWidth * 2;
+    vp->vscale[1] = gScreenHeight * 2;
+    vp->vscale[2] = 0x3FF;
+    vp->vscale[3] = 0;
+    vp->vtrans[0] = gScreenWidth * 2;
+    vp->vtrans[1] = gScreenHeight * 2;
+    vp->vtrans[2] = 0;
+    vp->vtrans[3] = 0;
+    T2R_FrameBegin();
+    T2R_SetViewport(0, 0, gScreenWidth, gScreenHeight);
+    T2R_SetScissor(0, 0, gScreenWidth, gScreenHeight);
 }
 
 #ifdef TARGET_PORT
@@ -690,101 +637,21 @@ extern s32 COnScreen__DrawString(char *text, s32 x, s32 y, s32 alpha, s32, s32, 
 
 /* CEngineApp__ClearDepthRect: fills a rectangle of the z-buffer, then points the color image back at the frame. */
 static __inline__ void clearDepth(void *unused, s32 x0, s32 x1, s32 y0, s32 y1) {
-    s32 colorImage;
-
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    Render_SetRenderMode(0x14);
-    colorImage = 0xFF100000 | ((gScreenWidth - 1) & 0xFFF);
-    {
-        Gfx *g = gDList++;
-        g->w0 = colorImage;     /* gDPSetColorImage(RGBA, 16b, width, z-buffer) */
-        g->w1 = gDepthBuffer;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_FILL) */
-        g->w1 = 0x00300000;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xF7000000;     /* gDPSetFillColor(max depth) */
-        g->w1 = 0xFFFCFFFC;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xF6000000 | ((x1 & 0x3FF) << 14) | ((y1 & 0x3FF) << 2); /* gDPFillRectangle */
-        g->w1 = ((x0 & 0x3FF) << 14) | ((y0 & 0x3FF) << 2);
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = colorImage;     /* gDPSetColorImage(RGBA, 16b, width, frame) */
-        g->w1 = gEngineApp.m_pCurrentFrameData->m_pFrameBuffer;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_1CYCLE) */
-        g->w1 = 0x00100000;
-    }
+    (void) unused;
+    T2R_ClearDepthRectPixels((int) x0, (int) x1, (int) y0, (int) y1);
 }
 
 /* Draws a NULL-terminated list of scaled strings, over a cleared screen if asked. */
 void Render_DrawTextLines(void *state, s32 drawBackdrop, char **lines, s32 x, s32 y, s32 lineStep, f32 scaleX, f32 scaleY) {
     CFrameData *task = gEngineApp.m_pCurrentFrameData;
     char *text;
+    (void) task;
     s32 i;
 
     y = y * gScreenHeight / 222;
     if (drawBackdrop) {
         clearDepth(state, 0, gScreenWidth, 0, gScreenHeight);
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xED000000;     /* gDPSetScissor(0, 0, width - 1, height - 1) */
-            g->w1 = (((s32)((f32)(gScreenWidth - 1) * 4.0f) & 0xFFF) << 12) | ((s32)((f32)(gScreenHeight - 1) * 4.0f) & 0xFFF);
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xFF100000 | ((gScreenWidth - 1) & 0xFFF);  /* gDPSetColorImage(frame) */
-            g->w1 = task->m_pFrameBuffer;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_FILL) */
-            g->w1 = 0x00300000;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xFCFFFFFF;     /* gDPSetCombineMode(shade) */
-            g->w1 = 0xFFFE793C;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE200001C;     /* gDPSetRenderMode(0, 0) */
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xF7000000;     /* gDPSetFillColor */
-            g->w1 = 0x10001;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xF6000000 | ((gScreenWidth & 0x3FF) << 14) | ((gScreenHeight & 0x3FF) << 2); /* gDPFillRectangle */
-            g->w1 = 0;
-        }
+        T2R_DrawFillPixels(0, 0, gScreenWidth, gScreenHeight, 0xFF000000u);
     }
     COnScreen__BeginText();
     COnScreen__SelectSmallFont();
@@ -870,52 +737,8 @@ void CEngineApp__Draw(CEngineApp *level) {
             Video_NextResolution();
         }
         clearDepth(level, 0, 0x1E0, 0, 0x168);
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xED000000;     /* gDPSetScissor(0, 0, 479, 359) */
-            g->w1 = 0x77C59C;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xFF1001DF;     /* gDPSetColorImage(frame, 480) */
-            g->w1 = gFrameData->m_pFrameBuffer;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_FILL) */
-            g->w1 = 0x00300000;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xFCFFFFFF;     /* gDPSetCombineMode(shade) */
-            g->w1 = 0xFFFE793C;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE200001C;     /* gDPSetRenderMode(0, 0) */
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xF7000000;     /* gDPSetFillColor */
-            g->w1 = 0x10001;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xF67805A0;     /* gDPFillRectangle(0, 0, 480, 360) */
-            g->w1 = 0;
-        }
+        T2R_DrawFillPixels(0, 0, 0x1E0, 0x168, 0xFF000000u);
         gVideoClearFrames--;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE9000000;         /* gDPFullSync */
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xDF000000;         /* gSPEndDisplayList */
-        g->w1 = 0;
     }
     gFrameData->m_DisplayListSize = (uptr)gDList - (uptr)gFrameData->m_pDisplayList;
     if (level->m_Settings.mode == 0xD) {
@@ -927,16 +750,6 @@ void CEngineApp__Draw(CEngineApp *level) {
         gDList = gEngineApp.m_pCurrentFrameData->m_pLineList;
         Automap_Draw(&level->m_Game.m_Automap);
         drawFade(level);
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE9000000;     /* gDPFullSync */
-            g->w1 = 0;
-        }
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xDF000000;     /* gSPEndDisplayList */
-            g->w1 = 0;
-        }
         gFrameData->m_LineListSize = (uptr)gDList - (uptr)gFrameData->m_pLineList;
     }
     gFrameData->m_nPredictTicks = gNextTicks;
@@ -984,6 +797,7 @@ void CEngineApp__Draw(CEngineApp *level) {
         }
     }
     Cinema_Update();
+    T2R_FrameBuildEnd();
 }
 
 extern s32 gInSinglePlayerMenu; /* local type: globals/menu.h declares it; this view (its type here) is what keeps the ROM's code */
@@ -1123,84 +937,18 @@ void CEngineApp__AdvanceFrameData(CEngineApp *gfx) {
 extern void Render_SetCombineMode(u32);
 
 void CEngineApp__DrawFilledRect(void *unused, u8 *color, s32 left, s32 top, s32 right, s32 bottom) {
+    (void) unused;
     if (color[3] != 0) {
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (20) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x0)) << 20))); };
-        Render_SetRenderMode(0x13);
-        Render_SetCombineMode(0x19);
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFA) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((((unsigned int)(color[0]) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(color[1]) & (0xFFFFFFFFU >> (32 - (8)))) << (16)) | (((unsigned int)(color[2]) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(color[3]) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); };
-        {
-            Gfx *cmd = gDList++;
-            s32 x, y, x0, y0;
-            u32 high, low, high0;
-            x = right;
-            if (x < 0) x = 0;
-            y = bottom;
-            high = (((unsigned int)(x) & (0xFFFFFFFFU >> (32 - (10)))) << (14));
-            if (y < 0) y = 0;
-            low = (((unsigned int)(y) & (0xFFFFFFFFU >> (32 - (10)))) << (2)) | (((unsigned int)(0xF6) & (0xFFFFFFFFU >> (32 - (8)))) << (24));
-            cmd->w0 = high | low;
-            x0 = left;
-            if (x0 < 0) x0 = 0;
-            y0 = top;
-            high0 = (((unsigned int)(x0) & (0xFFFFFFFFU >> (32 - (10)))) << (14));
-            if (y0 < 0) y0 = 0;
-            cmd->w1 = high0 | (((unsigned int)(y0) & (0xFFFFFFFFU >> (32 - (10)))) << (2));
-        }
+        unsigned int rgba = ((unsigned int) color[0]) | ((unsigned int) color[1] << 8) |
+                            ((unsigned int) color[2] << 16) | ((unsigned int) color[3] << 24);
+        T2R_DrawFillPixels(left, top, right, bottom, rgba);
     }
 }
 
 /* Fills the rectangle (x0, y0)-(x1, y1) of the z-buffer, then points the color image back at the frame. */
 void CEngineApp__ClearDepthRect(sptr unused, s32 x0, s32 x1, s32 y0, s32 y1) {
-    s32 colorImage;
-
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    Render_SetRenderMode(0x14);
-    colorImage = 0xFF100000 | ((gScreenWidth - 1) & 0xFFF);
-    {
-        Gfx *g = gDList++;
-        g->w0 = colorImage;     /* gDPSetColorImage(RGBA, 16b, width, z-buffer) */
-        g->w1 = gDepthBuffer;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_FILL) */
-        g->w1 = 0x00300000;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xF7000000;     /* gDPSetFillColor(max depth) */
-        g->w1 = 0xFFFCFFFC;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xF6000000 | ((x1 & 0x3FF) << 14) | ((y1 & 0x3FF) << 2); /* gDPFillRectangle */
-        g->w1 = ((x0 & 0x3FF) << 14) | ((y0 & 0x3FF) << 2);
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = colorImage;     /* gDPSetColorImage(RGBA, 16b, width, frame) */
-        g->w1 = gEngineApp.m_pCurrentFrameData->m_pFrameBuffer;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_1CYCLE) */
-        g->w1 = 0x00100000;
-    }
+    (void) unused;
+    T2R_ClearDepthRectPixels((int) x0, (int) x1, (int) y0, (int) y1);
 }
 
 void Demo_UpdateInput();                            /* extern */

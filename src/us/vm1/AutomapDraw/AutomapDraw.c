@@ -148,6 +148,7 @@ void Automap_Update(Look004001D0 *look) {
 #include "structs/vector.h"
 #include "structs/world.h"
 #include "globals/render.h"
+#include "t2native.h"
 #include "globals/automap.h"
 #include "protos/iset.h"
 /* The automap: the level's navigation regions are drawn as lines in a 2D
@@ -231,14 +232,19 @@ static void T2Automap_Flush(void) {
     s32 q;
 
     while (sT2MapQuadFirst < sT2MapQuadCount) {
-        n = GBI_MIN(sT2MapQuadCount - sT2MapQuadFirst, 8);
-        GFX_CMD(VTX_W0(n * 4), GBI_ADDR(&buf[sT2MapQuadFirst * 4]));
-        for (q = 0; q < n; q++) {
-            s32 v = q * 4 * 2;
-            GFX_CMD(0x06000000 | ((v + 0) << 16) | ((v + 2) << 8) | (v + 4),
-                    ((v + 0) << 16) | ((v + 4) << 8) | (v + 6)); /* gSP2Triangles */
+        Vtx_t *q = &buf[sT2MapQuadFirst * 4];
+        T2RVtx tv[6];
+        static const int idx[6] = {0, 1, 2, 0, 2, 3};
+        int k;
+        for (k = 0; k < 6; k++) {
+            Vtx_t *v = &q[idx[k]];
+            tv[k].x = v->ob[0]; tv[k].y = v->ob[1]; tv[k].z = v->ob[2];
+            tv[k].u = v->tc[0]; tv[k].v = v->tc[1];
+            tv[k].rgba[0] = v->cn[0]; tv[k].rgba[1] = v->cn[1];
+            tv[k].rgba[2] = v->cn[2]; tv[k].rgba[3] = v->cn[3];
         }
-        sT2MapQuadFirst += n;
+        T2R_DrawTris(tv, 6, 0);
+        sT2MapQuadFirst++;
     }
 }
 
@@ -341,25 +347,15 @@ void Automap_Draw(MapView *view) {
     sT2MapQuadCount = 0;
     sT2MapQuadFirst = 0;
 #endif
-    GFX_CMD(0xDB060000, 0);                                 /* gSPSegment(0, 0) */
-    GFX_CMD(0xDE000000, GBI_ADDR(gRspInitDL));                  /* gSPDisplayList */
-    GFX_CMD(0xDE000000, GBI_ADDR(gRdpInitDL));
-    GFX_CMD(0xED000000, ((((s32) ((f32) (gScreenWidth - 1) * 4.0f)) & 0xFFF) << 12) |
-                        (((s32) ((f32) (gScreenHeight - 1) * 4.0f)) & 0xFFF)); /* gDPSetScissor */
-    GFX_CMD(0xFF100000 | ((gScreenWidth - 1) & 0xFFF), GBI_ADDR(gEngineApp.m_pCurrentFrameData->m_pFrameBuffer)); /* gDPSetColorImage */
-    GFX_CMD(0xDC080008, GBI_ADDR(vp));                          /* gSPViewport */
-    GFX_CMD(0xE7000000, 0);                                 /* gDPPipeSync */
-    GFX_CMD(0xE3000A01, 0);                                 /* gDPSetCycleType(G_CYC_1CYCLE) */
-    GFX_CMD(0xE200001C, 0x507048);                          /* gDPSetRenderMode */
-    GFX_CMD(0xFCFFFFFF, 0xFFFE793C);                        /* gDPSetCombineMode(G_CC_SHADE, G_CC_SHADE) */
-    GFX_CMD(0xD9000000, 0);                                 /* gSPClearGeometryMode(~0) */
-    GFX_CMD(0xD9FFFFFF, 0x200004);                          /* gSPSetGeometryMode(G_SHADE | G_SHADING_SMOOTH) */
-    GFX_CMD(0xD7000000, 0);                                 /* gSPTexture(0, 0, 0, 0, G_OFF) */
-    GFX_CMD(0xDB040004, 6);                                 /* gSPClipRatio(FRUSTRATIO_6) */
-    GFX_CMD(0xDB04000C, 6);
-    GFX_CMD(0xDB040014, 0xFFFA);
-    GFX_CMD(0xDB04001C, 0xFFFA);
-    GFX_CMD(0xDA380007, GBI_ADDR(&sAutomapOrthoMtx));                 /* gSPMatrix(projection, load) */
+    T2R_SetViewport(0, 0, gScreenWidth, gScreenHeight);
+    T2R_SetScissor(0, 0, gScreenWidth, gScreenHeight);
+    T2R_SetCycleType(0);
+    T2R_SetRenderModeWord(0x507048u, 28);
+    T2R_SetCombineModeId(0x1C);
+    T2R_SetGeometryMode(0x00FFFFFFu, 0);
+    T2R_SetGeometryMode(0, 0x200004u);
+    T2R_TextureOff();
+    T2R_LoadProjection(&sAutomapOrthoMtx);
 
     cx = view->pos.x;
     cz = view->pos.z;
@@ -407,7 +403,7 @@ void Automap_Draw(MapView *view) {
     }
 
     CMtxF__ToMtxAffine(world, &sAutomapWorldMtx[gEvenOdd]);
-    GFX_CMD(0xDA380003, GBI_ADDR(&sAutomapWorldMtx[gEvenOdd]));    /* gSPMatrix(modelview, load) */
+    T2R_LoadMatrix(&sAutomapWorldMtx[gEvenOdd]);
 
     vtx = sAutomapLineVtx[gEvenOdd];
     w = &gScene;
@@ -712,7 +708,7 @@ draw:
     CMtxF__SetScale(screen, 0.5f, 0.5f, 1.0f);
     CMtxF__Translate(screen, gScreenWidth / 2, 32.0f, 0.0f);
     CMtxF__ToMtxAffine(screen, &sAutomapScreenMtx[gEvenOdd]);
-    GFX_CMD(0xDA380003, GBI_ADDR(&sAutomapScreenMtx[gEvenOdd]));
+    T2R_LoadMatrix(&sAutomapScreenMtx[gEvenOdd]);
     alpha = view->fade * 255.0f;
     radius = 15.0f;
     vtx[0].ob[0] = func_002982F0(view->angle) * radius;

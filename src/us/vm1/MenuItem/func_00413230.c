@@ -16,6 +16,7 @@
  * The second module holds this file byte for byte at the same link address
  * (MenuItem_FormatBinding_2.c). */
 #include "common.h"
+#include "t2native.h"
 #include "structs/game.h"
 #include "structs/menu.h"
 #include "structs/menu_model.h"
@@ -600,7 +601,6 @@ void MenuItem_DrawModel(MenuItem *o, MenuItemLayout *idp, MenuItemLayout *unused
     CIntelligence *src;
     void *s3;
     s32 s2;
-    Gfx *d;
     f32 k;
     f32 k2;
     f32 tt;
@@ -612,12 +612,7 @@ void MenuItem_DrawModel(MenuItem *o, MenuItemLayout *idp, MenuItemLayout *unused
         p = o->part;
         fx = &x->instance;
         if (x->loaded != 0) {
-            {
-                Gfx **pp = &gDList;
-                d = (*pp)++;
-                d->w0 = 0xDA380007;
-                d->w1 = GBI_ADDR(&w->camera->m_mProjection[gEvenOdd]);
-            }
+            T2R_LoadProjection(&w->camera->m_mProjection[gEvenOdd]);
             c = w->camera;
             k = c->m_Viewport.m_Width / (f32) gScreenWidth;
             k2 = c->m_Viewport.m_Height / (f32) gScreenHeight;
@@ -672,30 +667,8 @@ void MenuItem_DrawModel(MenuItem *o, MenuItemLayout *idp, MenuItemLayout *unused
             }
             if (gMenuCurrentFont_view != 4) {
                 gMenuCurrentFont_view = 4;
-                {
-                    Gfx **pp = &gDList;
-                    Gfx *q = (*pp)++;
-                    q->w0 = 0xE7000000;
-                    q->w1 = 0;
-                }
-                {
-                    Gfx **pp = &gDList;
-                    Gfx *q = (*pp)++;
-                    q->w0 = 0xE3000A01;
-                    q->w1 = 0x100000;
-                }
-                {
-                    Gfx **pp = &gDList;
-                    Gfx *q = (*pp)++;
-                    q->w0 = 0xE3000C00;
-                    q->w1 = 0x80000;
-                }
-                {
-                    Gfx **pp = &gDList;
-                    Gfx *q = (*pp)++;
-                    q->w0 = 0xE3001201;
-                    q->w1 = 0x2000;
-                }
+                T2R_SetCycleType(1);
+                T2R_SetTextureFilter(0x2000);
             }
             fx->m_vScale = v80;
             fx->header.m_vPos = v70;
@@ -1771,7 +1744,6 @@ extern void func_0027B320_416C74(s32 a, s32 b, s16 c, s16 d, f32 e, f32 f, s32 g
 void Menu_DrawFlash(Menu *a) {
     s32 v, t;
     f32 x, y;
-    Gfx *g;
     if (a->flashStep == 0) return;
     t = a->flash;
     v = (t < 0x18) ? t : 0x2F - t;
@@ -1779,10 +1751,8 @@ void Menu_DrawFlash(Menu *a) {
     Render_SetRenderMode(0x15);
     x = a->camera->m_Viewport.m_Width;
     y = a->camera->m_Viewport.m_Height;
-    g = gDList++;
-    g->w0 = 0xFB000000; g->w1 = 0xFF0000FF;
-    g = gDList++;
-    g->w0 = 0xFA000000; g->w1 = 0xE00000FF;
+    T2R_SetEnvColor(255, 0, 0, 255);
+    T2R_SetPrimColor(0, 0xE0, 0, 0, 255);
     func_0027B320_416C74(0x67, v, (s32)a->camera->m_Viewport.m_ScreenPosX, (s32)a->camera->m_Viewport.m_ScreenPosY,
                   x / (f32)gScreenWidth * 5.0f,
                   y / (f32)gScreenHeight * 4.0f, 1);

@@ -1,0 +1,608 @@
+# Decisions
+
+## 2026-12-15: baseline tag and branch
+Tag `pre-native-baseline` created on main @ 0e190001. Long-lived branch `native-renderer` created from it.
+The Turok 2 port at baseline uses libultraship's Fast3D interpreter with F3DEX2 (`GBI_UCODE=F3DEX_GBI_2`).
+
+## 2026-12-15: local build toolchain on this Linux host
+No system clang or LUS dev headers were installed. A local clang 18.1.3 (Ubuntu package extracted under /tmp/t2sys/root), libclang 18.1.1 wheel, and libzip/tinyxml2/glew/spdlog/fmt dev files are used via /tmp/t2sys/bin wrappers. The baseline PC build configures and builds to /tmp/t2build; archive -> /tmp/t2out/turok2.o2r. This is a host workaround only, not part of the repository.
+
+## 2026-12-17: todo-9 — transient skinned-texture use-after-release fixed with a HAL retire list
+`T2R_TextureLoadResource` released the previous `R.tex` the moment a same-dimension different-hash
+texture loaded, but staged dynamic skinned draws hold that handle WITHOUT a reference and replay at
+frame end — the shot-frame weapon parts bound a dead handle and combiner 13 `(TEXEL0-0)*SHADE`
+painted shade-only gray (BR MAE 4.478). Fix: new public HAL helper `tgfx_tex_retire(TGfxTex)`
+(port/include/turok_gfx.h, port/src/tgfx_common.c) pushes onto the owner ledger's existing pending
+queue (`own_push(NULL, t, TGFX_RES_TEX)`), drained by `tgfx_owner_flush()` at
+`tgfx_native_end_frame()` AFTER the replay; null/dead handles are skipped (a dead slot can be
+reused by a new create before the flush), and a handle already pending is never queued twice
+(per-handle dedup bitset keyed by handle id, cleared as the flush drains — O(1), so a double-retire
+cannot drive a shared handle's refs below its remaining owners even across a 60k-entry
+skipped-frame pending queue); a failed `own_push` (queue realloc OOM) clears the bit again so a
+handle is never stranded as pending-with-nothing-pending, and the bitset dedups RETIRE-origin
+pushes only — owner-origin releases stay per-owner and are never deduped (an owner-origin drain
+may clear a retire bit early inside the atomic flush; safe because the flush cannot be re-entered
+and both entries release exactly once — ownertest checks 14–15). EVERY `R.tex` drop routes
+through one guard/helper `t2_tex_drop_ref` (replacement at ANY dimensions — the old same-size-only
+guard leaked the old handle on a different-size load — with a keep-hash so a same-content dedup
+hit is never retired: an unowned dedup create REUSES the existing reference rather than bumping
+refs, and the hash folds in w/h so the keep can only match same-dimension same-content —,
+`T2R_TextureOff`, the `rgba==NULL` decode-failure branch, `T2R_DrawModelFlat`'s texture clear, the
+mask/shadow/decal overwrites in `T2R_BeginDeferredAlpha`/`T2R_DrawShadowQuad`/`T2R_DecalBegin`,
+and the final `R.tex` before the `T2R_FrameBegin` memset), guarded by `t2_tex_is_hud_cached`
+(slot-owned handles) and `tgfx_tex_alive`. The queue is unbounded (own_push grows) and drains only
+at end-of-frame, so `T2_DRAW_FROM` skipped-frame builds accumulate safely. Reference accounting:
+material creates run with `s_cur_owner == NULL`, so a material-side content-hash dedup hit does
+NOT bump refs (refs stays 1 — the guards, not refcounts, are what keep a HUD-cached co-tenant
+alive); HUD-slot owner creates DO bump refs on dedup hits (shared handles keep refs>1). HUD-cache slots (`T2HudTexSlot`) got stable malloc'd owner tokens (same
+pattern as the skinned-geometry slots): creates run under `tgfx_owner_begin/end` so content-hash
+dedup hits take a real per-slot reference (shared handles keep refs>1 instead of refs==1 with no
+owner — the latent UAR that let a co-tenant release free a live HUD/deferred-alpha-mask/shadow
+handle mid-frame), and slot replacement uses `tgfx_owner_release` (deferred ledger drop) instead
+of immediate `tgfx_tex_release`; token allocation failure fails slot creation outright (no unowned
+HUD texture is ever created). `tgfx_owner_selftest` grew from 7 to 15 checks to cover the retire
+list (null/dead ignored, double-retire queues exactly one release, retire drops exactly one
+reference of a refs>1 handle, and a retire + owner_release collision on one shared handle frees it
+exactly once). Deferred-alpha (`T2R_BeginDeferredAlpha`/`T2R_EndDeferredAlpha`)
+mask logic unchanged; its HUD-cached mask (hash 0x2eaf125ab052d070) is now provably created once
+and never released across the full 13205-frame run. Result: shot-frame BR MAE 4.478 -> 1.831,
+overall 1.7484 -> 0.9883 (residual now the cpu_shade lighting subset, RC2).
+Sources adopted: `../perfect-dark-native/docs/render-api.md` §5.8 (residency: "freed only after
+every frame that referenced them has completed on the GPU (Turok retire list)");
+`../perfect-dark-native/docs/lift/turok-hal.md` §4 P6 ("free a texture under the GPU only via the
+retire list"); `../perfect-dark-native/docs/recipes.md` §3.3/§3.6 (lighting/texgen key bits,
+blend raw-bits — combiner semantics unchanged here); `../perfect-dark-native/docs/decisions.md`
+D64–D68 (D67/D68 RDP 9-bit wrap apply to BOTH backends but are irrelevant to the 1-cycle MODULATE
+combiner 13 row at issue); `../perfect_dark/docs/3ds_native_gfx_spec.md` §9.2 (reset-after-replay
+lifecycle), §9.3 (resolved-state capture), §9.8 (dynamic-attribute mirror). Vault notes
+(live Obsidian, names verified): `10-projects/turok/findings/texture-image-gpu-lifetime-frame-hold-is-the-guard`
+(the 3DS backend already defers exactly this class via its hold generation + retire drain — the
+host GL path now matches the rule), `10-projects/turok/findings/pd-revision-4-resource-ownership`
+(per-OWNER refcount rule; "never free between staging and last replay"),
+`10-projects/perfect-dark/findings/3ds-gpu-skinning-rigid-bone-palette`,
+`10-projects/perfect-dark/findings/m4-native-model-residue-was-mostly-the-oracle` (verify the
+oracle before blaming the port — applied: the floor proves cc=13 correct with a live texture).
+Context kept: the floor residual (T2_BASELINE_IA16 gDPLoadBlock clamp) and the shadow pass
+(no-shadow capture is now pixel-identical to default at frame 13201) are separate, earlier fixes;
+the deferred-alpha re-draw inherits the last opaque combiner and relies on the HUD-cache slot
+ownership above for its mask lifetime.
+
+## 2026-12-17: todo-10 — F3DEX2 near-clip re-derived for T2, selftest retargeted, drop census instrumented (no behaviour change)
+The near-clip plane is **correct as shipped and unchanged**: `D = z + w*(1+TGFX_NEAR_GB) >= 0` with
+`TGFX_NEAR_GB = 1e-4f` is T2's own near plane displaced a hair behind it by the w-scaled guard band, and
+`TGFX_NEAR_GB` was NOT touched. Re-derived from T2's own projection, not copied: `guPerspectiveF`
+(`src/us/code/libultra/gu/perspective/perspective.c:61-79`) sets `m[2][2]=(n+f)/(n-f)`, `m[2][3]=-1`,
+`m[3][2]=2nf/(n-f)` and then multiplies EVERY entry by `scale`, so with N64's row-vector convention
+`w = -s·z_view`, `z = s·(a·z_view + b)`; the exact residual `q = z + w` vanishes at `z_view = -n` and
+`z - w` at `z_view = -f`, i.e. the ordinary `-w ≤ z ≤ w` volume, and the zoom scale multiplies z and w
+alike and **cancels** — the plane is independent of n, f and the zoom. Keep `q` and `D` apart: a vertex
+exactly on near has `q = 0` but `D = +GB·w` = **+1.6e-3** at T2's near = 16, not 0 (selftest case V2a
+measures 1.5983582e-3); `q = -0.5·GB·w` gives `D = +0.5·GB·w` (kept), `D = -0.5·GB·w` is cut. The
+selftest's old absolute `1e-3` tolerance was looser than the whole guard band at n=16 and is replaced by
+a guard-relative one: the per-vertex checks use `0.05·GB·w` at the vertex itself, and `clip_close` is
+**purely relative to |expected| with no floor** — the guard-band probes pass `b = GB·w` (1.6e-3 at
+near 16), so `rel = 0.05` means 8e-5, not an absolute 5e-2. An earlier draft floored |b| at 1.0, which
+quietly turned that into 0.05 ABSOLUTE, thirty times the band; the floor is gone and the probes still
+pass (V2a measures `D = 1.5983582e-3` against `GB·w = 1.6e-3`). T2 camera numbers used by the new arms: near 16
+(`CCamera.c:1220`), far 1024 base (`:533`) + `zoomBlend·1024` (`:966`), on-screen projection near 16 /
+far **7168** (`:1322`); zoom `scale = 1 - zoomBlend·0.95` with the weapon-zoom targets 0.2 and 0.7
+(`CPlayer.c:617,619`, manual scope wheel clamped to [0.2,1.0] at `:628-641`), so the ordinary zoom
+scale range is **[0.335, 1]** — the earlier "[0.05, 1]" note assumed `zoomBlend = 1`, which only the
+manual wheel reaches. T2's ucode is **F3DEX2**, not Turok 1's F3DEX 1.x: `gspF3DEX_NoN_fifo` =
+"F3DEX.NoN fifo 2.05" (`include/gbi_t2.h:4`, `CEngineApp_engine.c:475,572-573`); the stale "F3DEX 1.x"
+wording in `port/include/turok_gfx.h` and the stale `lib/ultralib/src/gu/perspective.c` path in
+`port/src/tgfx_common.c` (no such file in this tree) are corrected. The desktop baseline mirrors F3DEX2's
+no-near-clip: `CLIP_NEAR` is commented out in the LUS interpreter
+(`/tmp/t2base_build/_deps/libultraship-src/src/fast/interpreter.cpp:1652`) and its trivial reject ANDs
+the per-vertex masks (`:1701` over the masks built at `:1639-1655`), which drops a triangle only when all
+three vertices share an outside bit — so an all-behind-eye triangle is NOT guaranteed to die there, and
+this baseline does not by itself establish near-drop parity.
+★ **PD citation correction (this is the one that inverts a design argument).** PD's shipping defaults are
+`PD_DROP_BEHIND_EYE ?= 1` and `PD_NEAR_N64_ALWAYS ?= 1`, both labelled `[SHIPPING]`
+(`../perfect_dark/Makefile.3ds:4612,4633`, passed as `-D` at `:5526`), and §44.515
+(`../perfect_dark/docs/gbi_removal/44_kill_the_gbi_log.md:28445`) is the entry that corrected the
+opposite claim. Under `PD_NEAR_N64_ALWAYS=1` the N64 RSP rule applies everywhere: an all-behind-near
+triangle **DROPS** (`../perfect_dark/port/fast3d/gfx_pc.cpp:20457-20464`), which makes the §29
+all-behind near-PIN fall-through (`:20420-20425`) **dead in shipping builds**. So PD is NOT a precedent
+for near-pinning the eye→near shell; the live §29 shipping behaviour is straddle-only S-H clip plus the
+all-behind drop. What still transfers is the method: §44.95 row 7 / §44.96 (never substitute a
+`z = max(z,-w)` clamp for a clip — its precondition is a clip that already removed every `w<0` vertex),
+§44.97 (a drop counter that cannot separate legitimate culling from pathological loss is not an
+instrument), §44.98 (runtime-toggle A/B), and
+`../perfect_dark/docs/gbi_removal/SPEC-finish-the-gbi-removal.md:588-604` (a drop-census zero does not
+answer the fidelity question). T2-local anchors: `../perfect-dark-native/docs/lift/turok-hal.md` §2 C-06
+(:68) and §4 P10 (:113) — NOT "§4 P15", which is the one-shot list resubmit;
+`../perfect-dark-native/docs/decisions.md` D16 (:106) and D56 item 1 (:652) are the near-clip decisions
+(D64–D68 are TEV/combiner); `../perfect-dark-native/docs/render-api.md` §5.7 (:722-723) for "no depth
+clamp on PC"; `../perfect_dark/docs/3ds_native_gfx_spec.md` §6 risk row (:379) for accept-initially;
+`../perfect_dark/docs/cleanup/07-dead-ends-and-supersessions.md:24,28` for the reverted vshader clamp /
+first SW clip and the rejected near-FLOOR / per-vertex z-clamp / global depth compression.
+★ **Vault notes flagged stale, NOT edited (vault is read-only here)**:
+`10-projects/turok/findings/pd-revision-3-native-near-clip.md` still has the inverted wording ("At
+z_view = -near → z = +w"), cites the non-existent `lib/ultralib/src/gu/perspective.c:25-27`, and names
+retired instruments (`TUROK_NATIVE_CLIPTEST`, `TUROK_NATIVE_NEARLOG`);
+`30-architecture/patterns/gl-depth-clamp-parity-is-n64-wrong-for-cutscene-cameras.md` documents the
+§44.299 cutscene-scoped pin, which the shipping `PD_NEAR_N64_ALWAYS=1` (§44.300) supersedes;
+`10-projects/perfect-dark/findings/3ds-outdoor-level-rendering-fog-void-nearclip.md` states PD shipped
+the `z ≥ -w` near-pin, which is dead under that default.
+★ **Behaviour: none.** The clipper, the fan, the BEHIND drop and `TGFX_NEAR_GB` are untouched; the only
+new code is the selftest corpus and an env-gated census (`TUROK_CLIPCENSUS`, `TENV_CLIPCENSUS`), which
+counts per-source-triangle `straddle / shell / behind` in `build_clipped`, whole-mesh BEHIND drops at
+draw time, and the section cull's near-only cull at stage time, each with MP-echoed sample lines.
+Default and `T2_NOSHADOW=1` frame-13201 captures are byte-identical to the `verify_p1g3` goldens, and so
+is the capture taken with the census ON. Selftest `TUROK_SELFTEST=clip` grew 6 → 17 cases, 0 failures
+(`clip,frame,owner` all PASS). Census (39–49 drawn frames per warp): warp 0 all buckets 0; warp 2000
+`tri(straddle=574 shell=22 behind=1422) drawBEHIND(behind=53)`; warp 6000
+`tri(straddle=570 shell=4 behind=1354) drawBEHIND(behind=118)`; `stageNEAR` 0 everywhere. The golden
+shot window itself is `f=0` all-zero then `f=1..3` each `tri(straddle=102 shell=0 behind=40)`, i.e.
+**306/0/120 over the 4 drawn frames**. Census `mesh=` is the 1-based `TGfxMesh` handle (the tri path
+converts its 0-based `s_meshes[]` index with +1), so it reads one above the `mesh=` printed by
+`TUROK_NATIVE_MESHLOG`, which prints the 0-based index — cross-checked: census 8907/8914 ↔ meshlog
+8906/8913. So the eye→near shell IS reachable in real scenes (handle 117 / meshlog 116 at warp 2000,
+handle 45 / meshlog 44 at warp 6000, w ≈ 0.03…15)
+but is rare, and every whole-mesh BEHIND drop measured is the `behind` class — at least one of the same
+8 AABB corners the drop decision already rests on has `w ≤ 0`. **Qualified:** that is the evidence the
+drop itself uses, not proof about the interpreter's per-vertex trivial reject
+(`interpreter.cpp:1701` ANDs the per-vertex masks built at `:1639-1655`), because an AABB corner is not
+a triangle vertex. A mesh with a behind-eye corner can still have every real triangle in front of the
+eye, so `behind`
+counts here mean "the drop rests on the same corner test". The per-triangle `behind` bucket does use
+real vertex `w`, but **its parity safety is not proven either**. The trivial reject
+(`interpreter.cpp:1701`) fires only when the AND of the three per-vertex masks is non-zero — all three
+vertices must **share** an outside bit. Those masks are per vertex (`:1639-1655`: LEFT/RIGHT/BOTTOM/TOP,
+FAR at `:1654`) and `CLIP_NEAR` is commented out at `:1652`, so there is no near bit and `w` alone
+decides nothing: an all-`w < 0` triple can carry three different bits (one LEFT, two RIGHT) and the AND
+is then zero, so all-`w < 0` does **not** guarantee rejection. The 12 per-triangle `behind` samples
+measured all had all three `w < 0`, which is **not proof** — `w` alone is insufficient. Establishing
+parity safety for this bucket needs a shared-bit proof or a census extension recording the actual
+per-vertex clip bits; bucket counting is deliberately unchanged. **No near-pin was implemented**
+— the census is the input to that decision, not a substitute for it, and the S-H duplicate semantics
+(`D=[0,0,-1] → np=4` with `out[2]==in[1]`, `out[3]==in[0]`; `D=[0,1,-1] → np=4` with `out[3]==in[0]`)
+are pinned as the clipper's ACTUAL behaviour rather than an idealised `np==3`, because baseline parity
+does not require changing them.
+
+## 2026-12-17: todo-11 — AA/RA render-mode axis validated across all 31 ids; key collapse KEPT; id-27 preset divergence documented, not changed
+★ **Adopted: keep the AA/RA collapse in `t2_map_render_id`/`TGfxMaterialKey` — no AA/RA key bit.**
+The 31 canonical render words (`src/us/code/Render/Render.c:41-190`) were re-derived against the
+BASELINE, the LUS Fast3D interpreter (`/tmp/t2base_build/_deps/libultraship-src/src/fast/interpreter.cpp`):
+the T2 word (`include/gbi_t2.h:163` `GFX_W(pkt,0xE200001C,mode)`) replaces `other_mode_L` bits 3..31
+verbatim, bits 0..2 sticky (handler :3795-3801 → `GfxSpSetOtherMode` :2976-2981, unmasked OR), so with
+word-only low bits the effective L == word. Across all 31 AA/RA pairs the LUS-visible difference is
+**exactly one — id 18 `G_TL_LOD`** (L bit 16; cheat-0x200-only, and the native path ignores `tl_lod`
+anyway); every other pair differs only in raw AA_EN/IM_RD/CVG bits (id18 XOR 0x0F5F4040, id28 XOR
+0x8) plus, for id12 (XOR 0x00100008), bit 20 — the second-half blender M field (G_BL_CLR_IN→MEM):
+id12's LUS-visible fields are still identical because `use_alpha` is TRUE via the first half
+(MEM/1MA) in BOTH arms (OR of halves, interpreter.cpp:1781-1784) and the native path consumes no
+raw blender M/B bits (blend is the id-keyed preset) — the per-draw df/du/dc/zm decode
+(`tgfx_drawstate_apply_rendermode`) already carries what LUS reads, and it is identical per pair.
+Empirical confirmation: the forced-AA capture (`TUROK_NATIVE_FORCE_AA=1`) is **byte-identical** to the
+default capture at frame 13201, and the render-mode census shows the forced arm emits exactly the AA
+column (same per-id counts, aa=1) while the default emits the RA column.
+**Implemented** (all inert by default; debug toggles preserved):
+`int t2_pick_tail_enum(mat_flags, gBlendState, gRenderZModeInter, gRenderImageRead)` — the material-tail
+decision tree extracted verbatim from `T2R_SetupMaterial` (inputs bits 0x80/0x100/0x200/0x1000), now the
+single decision point; `TUROK_SELFTEST=rendermodes` (`T2R_RenderModesSelftest`, dispatched from
+`t2native_app.c` beside the owner test): **675 checks, 0 failures** (incl. two restore probes: `R.render_id` and the HAL render-id
+mirror restored to their exact entry values) — all 31 ids × AA/RA × fog on/off
+through the real emit path (`Render_SetRenderModeId` → `Render_SetRenderMode` word composition →
+`T2R_SetRenderModeCase` → HAL last-word readback) against the golden from the corrected decoder
+`/tmp/t2out/aa_ra/decode_modes.py` (fog-off column produced by driving `Render_SetupFog` itself), the
+XOR pins, the pinned id-28 word (`T2R_SetRenderModeWord(0x507048,28)` — the constant at
+`AutomapDraw.c:353`/`func_0040F240.c:811`), `Render_SetRenderModeId(31/-1/99)` rejection, the 512-case
+tail matrix (output set exactly {1,3,4,5,6,7,8,9,10,11}; host-boot `{0,0,1,0}→9`, word 0xC8112438);
+`TUROK_NATIVE_FORCE_AA=1` forced-AA hook re-applied **every frame** in `T2R_FrameBegin` (per-frame is
+required: `Video_UpdateResolution` re-applies `gRenderAntiAlias` from `gVideoModeFlags` on the early
+retraces, `Video.c:193-196`; census shows aa=1 on every emit including the first frames);
+`T2_RMCENSUS=1` census (per (id, word, AA) counts at the two T2R setters, dumped at exit — the
+frame-init `turok_native_walk_render_mode(0)` and the `T2R_DrawModelShared` fixed word are not
+id-carrying emits and are excluded by construction); and statetrace `rid=`/`oml=` per record captured at
+STAGE time (`turok_native_walk_render_id` mirror beside the word mirror, `st_rid`/`st_oml` in
+`TGfxNativeDraw` — size assert 164→172, filled in `turok_native_fill_state`, depth-clear records carry
+rid=255=none) — **deliberately not hashed by `stagehash_range`** (fields are hashed one-by-one), so the
+`[stagehash]` lines are byte-identical pre/post (f=0..3: 38be5314eb70a993 / 6b9f3f6fabb65993 /
+6b406533122d7ac0 / a29a184de052bd11).
+★ **id-27 preset divergence: real, reachable-in-principle, NOT changed.** Word 0x0F0A4000 has both
+blender halves M=G_BL_CLR_IN, B=G_BL_1 and no CVG_X_ALPHA, so LUS `use_alpha`
+(interpreter.cpp:1781-1784, OR of BOTH halves) is FALSE, while `TGFX_RM_T2_27`
+(`port/src/gl/05_material.inc:79-83`) enables GL_BLEND. The only id-27 caller is `CCache__DrawDebug`
+(`CCache.c:980`), which has **no caller anywhere in this tree** (definition + `protos/cache.h:37` only),
+and the full-run census shows **zero id-27 emits** in both arms — no pixel/stagehash evidence of the
+divergence's visual effect exists, so per the research instruction the preset stays and the LUS reading
+is pinned by selftest check (7). If the debug heap view is ever wired up, re-decide with pixels.
+Census (default arm, full 13205-frame run): ids {1,6,9,13,14,19,21,23,24,25,26,28,29}, all RA words;
+id 9 dominant (78 543 fog-on + 14 455 fog-off emits — the world-material tail); fog-on AND fog-off
+prefixes both observed (menu/title frames run fog-off); id 28 shows the pinned AA word 0x507048 in
+BOTH arms (call-site constant); id 18/27 absent. Reachable-set note: ids 3/4/5/7/8/10/11/17/21-27
+beyond the observed set stay reachable per the research reachability (cheat/flags paths), unexercised
+by this capture window.
+Validation: build clean (no new warnings; the 3 implicit-decl warnings at `t2native_render.c:1783/2198/2199`
+and the `tgfx_common.c` double-promotion set are pre-existing at shifted lines); selftests
+`clip` 17 / `frame` 5 / `owner` 15 / `rendermodes` 675 all PASS; default and `T2_NOSHADOW=1` captures
+byte-identical to the `verify_p1g3`/`p1h4` goldens (MAE 0.9883, quads [0.990,0.640,0.492,1.831] —
+unchanged); forced-AA byte-identical to default; statetrace shot byte-identical.
+Sources adopted (design precedent, PD unless noted): `../perfect-dark-native/docs/decisions.md` D64
+(:765) / D65 (:777) — recipe rows encode the REFERENCE's behaviour, hardware-truth differences recorded
+not acted on (applied: the id-27 native-vs-LUS difference is recorded, pinned, and NOT acted on without
+pixel evidence); `recipes.md` §3.6 (:89) blend-from-raw-bits (contrast: PD `gfx_pc.cpp:20926-20935`
+reads the SECOND blender half only, the LUS baseline ORs BOTH halves — interpreter.cpp:1781-1784, so
+T2's ids 7-11 A_MEM family is opaque in the baseline and the native preset agrees);
+`render-api.md` §5.4 (:671, state-key batching), §5.7 (:719, depth/fog), §5.12 (:815, draw-record
+inspection — the rid/oml statetrace fields are that inspection surface);
+`lift/turok-hal.md` §4 P3 (:99, shadow invalidation — the forced-AA cache invalid follows it), §4 P13
+(:118, grade captures with the command list + hashes, applied as the stagehash A/B);
+`perfect_dark/docs/3ds_native_gfx_spec.md` §9.1 (NOOP-marker seam) + the correction line 488 ("the
+command stream is the ordering authority" — why the census hooks the emit chokepoints, not the replay).
+T2 baseline sources: interpreter.cpp :1747-1750/:1758/:1781-1795/:1797-1803/:2113/:2976-2981/:3795-3801,
+`include/gbi_t2.h:163`, `Render.c:41-190,762-777`. KB (live Obsidian):
+`30-architecture/patterns/rdp-alpha-cvg-sel-without-force-bl-is-opaque-but-fast3d-blends-it` —
+NOT applicable to T2 and recorded why: its fix predicate (ALPHA_CVG_SEL ∧ ¬FORCE_BL ∧ ¬TEX_EDGE) fires
+on PD's `*_TERR` second-half class; no T2 render word sets ALPHA_CVG_SEL without FORCE_BL (id 27 has
+FORCE_BL, acs=0), and the LUS baseline already ORs both halves. Cognee MCP returned 409 (recorded,
+not retried). Withdrawn claims stayed withdrawn (no ids 7-11 blend gap, no D65 F4 mapping, no
+LUS-invisible fog-off gap, no cycle field in render words). No AA/RA key bit added; no commit.
+
+## 2026-12-17: todo-12 — mid-frame depth clear is rect-scoped (sub-rect = scissored clear); the full-target DROP stays an OPEN owner decision, default keeps the whole-target clear
+★ **Adopted: the sub-rect arm follows the T2 baseline; the full-target arm keeps the current whole-target clear.**
+The T2 authority is libultraship `c6ecfdb4` `Interpreter::GfxDpFillRectangle`
+(`/tmp/t2base_build/_deps/libultraship-src/src/fast/interpreter.cpp:2901-2931`): a z-buffer fill covering
+the whole native target (`mNativeDimensions` = `gScreenWidth x gScreenHeight`, `port/app/game.cpp:1095`;
+runtime 480x360, `gResolution=1`) is **dropped** ("already done by glClear at frame start"); a strict
+sub-rect becomes `Flush()` + `ClearDepthRegion` = a **scissored `glClear(GL_DEPTH_BUFFER_BIT)`** over the
+rect with the `G_CYC_FILL` +1 px lr expansion, depth mask + scissor saved/restored
+(`src/fast/backends/gfx_opengl.cpp:876-893`). The stale in-code justification (`gfx_pc.cpp
+gfx_dp_fill_rectangle` → `clear_framebuffer(false,true)`, "matching the N64 reference") cited the Perfect
+Dark / Turok-1 fork (`perfect_dark/port/fast3d/gfx_pc.cpp:23265-23268` drops the fill unconditionally; the
+sibling later patched that arm to a full-target clear) — **neither is the T2 LUS baseline**; both citations
+are removed from `turok_gfx.h` / `gl/03_frame_state.inc`.
+★ **OPEN OWNER DECISION (branch A, D65 policy): the full-target DROP is NOT adopted as the default.**
+Measured (verifier): **all 35 `gWeaponInfoTable` scope boxes are `(0,0,1,1)`**, so single-player
+`CPlayer__DrawWeaponOverlay` (`CPlayer.c:2118-2122`) / `CPlayer__DrawScope` (`:558`) clear the **whole
+camera viewport** — the weapon-on-top reset IS a full-target mid-frame fill, and the LUS drop would
+silently remove it (N64 hardware always writes the fill; vault
+`30-architecture/patterns/n64-viewmodel-mid-frame-z-clear-is-dropped-by-fast3d-and-only-depth-clamp-hides-it.md`).
+Per D65 (`../perfect-dark-native/docs/decisions.md:777-788`: encode the reference; hardware-truth
+differences are recorded, not acted on — and which half is hardware truth here is an owner question, not
+a blocker) the flip waits for the N64-oracle A/B (`/tmp/t2out/depth_rect/05` §T6), not more reading.
+**Default: full-target rect → the pre-change whole-target clear (single-player behaviour unchanged).**
+The only live sub-rect case is the split-screen active-camera viewports (`CCamera__DisplayListSetup`
+`CCamera.c:1425`, `CCameraPool__Advance` `:1641-1700`). Control arms (registered in
+`docs/migration-switches.md`): `TUROK_NATIVE_DCRWHOLE=1` = old whole-target clear for EVERY rect (byte-for-byte
+regression arm); `TUROK_NATIVE_NODCLEAR=1` = early return, one suppression log per run (quantifies what a
+branch-A flip would cost).
+**Implemented**: the rect now rides the staged record (`TGfxNativeDraw.dcr[4]`, size assert 172→188, snapshot
+at `tgfx_native_stage_depth_clear`, replay passes the record rect — the old single `s_dcr` slot would have
+given every replayed clear the LAST rect of the frame, invisible only because the executor never read it);
+`tgfx_clear_depth_apply(x0,y0,x1,y1)` (GL executor): NODCLEAR early return → full-target/DCRWHOLE whole-target
+arm → sub-rect `turok_gfx_scissor_rect(x0,y0,x1+1,y1+1)` (the same oracle-matched mapping the scissor and
+viewport use, render-api §5.2 "the backend owns the one mapping … applied identically … so 2D and 3D cannot
+drift"; trunc, y-flip, **no negative-y clamp** — GL scissor clips itself, the baseline clamps nothing) with
+the exact degenerate early return `box[2]<=0 || box[3]<=0`; depth mask + scissor box/enable + clear value
+saved/restored; colour/blend/alpha/cull untouched; still a real `glClear`, never a quad (vault
+`quad-emulated-clear-inherits-the-raster-pipeline`); still a staged op executed at its marker (PD
+`3ds_native_gfx_spec.md` §9.1 / blocker **F6** `:498-499` — `pdgfxDepthClear()` is an empty stub there, so
+PD cannot order batches against the clear; T2's staged transport is the solved shape of F6). The full-target
+predicate is one shared function (`tgfx_depth_clear_full_target`) used by executor and selftest so they
+cannot drift; `TUROK_SELFTEST=dcr` covers the verifier's corrected boxes (480x360→640x480: `(0,0,240,360)`→
+`{0,-1,321,481}`, `(240,0,480,360)`→`{320,-1,321,481}`, `(0,180,480,360)`→`{0,-1,641,241}`,
+`(120,90,360,360)`→`{160,-1,321,361}`, bounds/zero-area/inverted) plus the record-carrying regression.
+Precedent adopted: PD `render-api.md` §5.3 (`rnd_clear_depth` = ordered, rect-scoped, one [0,1] depth space —
+semantics adopted; its "otherwise as a quad" fallback is the PICA constraint, NOT GL) and §5.2 (one mapping,
+above); `lift/turok-hal.md` §4 **P9** — the staged-op half adopted (already T2's design), the "a band clear
+cannot be a scissored clear" half is **PICA-specific** (`C3D_FrameBufClear` is `GX_MemoryFill`, ignores the
+scissor — vault `a-real-pica-clear-ignores-the-scissor-so-a-partial-clear-must-be-a-quad`) and must NOT be
+copied to GL, where `glScissor`+`glClear` is the baseline's own primitive. Recorded, not acted on: the N64
+fills `0xFFFC` (65532/65535) where the baseline clears to 1.0 (LUS never calls `glClearDepth`) — D65:
+record, don't act. Future C3D arm: the rect already rides the record; the PICA executor must be a depth-far
+quad scissored to the rect + depth-block-only shadow invalidation (`tgfx_mat_invalidate_depth`, lift P3/P15).
+No `src/us/**` change; no commit; awaits `t2-verifier`.
+
+## 2026-12-17: todo-13 — CI4+IA16 baseline LoadBlock clamp is DEFAULT-ON and generalized to every fmt-3 bank; HUD kind-1 NULL-mask hole closed; kinds 4/5 mip chains DEFER
+**Decision (P1)**: the native renderer reproduces the baseline's CI4+IA16 `gDPLoadBlock` line-count truncation by
+default, for **every** fmt-3 bank, not only the 64x64 quirk the first pass carried. `T2R_TextureLoadResource` now
+computes `h_eff = t2_ia16_clamped_height(w, h)` and uses it for `R.tex_h`, the content hash and the upload, so a
+bank that the baseline could only partially load is uploaded with exactly the same visible height.
+`T2_FULL_IA16=1` (or `T2_BASELINE_IA16=0`) opts out and uploads the full decoded height. Precedence is exactly
+what `t2_ia16_clamp_decide` (`port/game/t2native_render.c:182-187`) tests, in order: **`T2_BASELINE_IA16=0` is
+checked first and wins over `T2_FULL_IA16`** — so `T2_BASELINE_IA16=0 T2_FULL_IA16=0` is UNCLAMPED, not clamped —
+and otherwise `T2_FULL_IA16` decides (`1`→off, `0`→on, which does override `T2_BASELINE_IA16=1`).
+`T2_BASELINE_IA16=1` keeps its old meaning (clamp on). The env-decision table in `T2R_TextureSelftest`
+(`port/game/t2native_render.c:2546-2552`) pins these spellings. Precedent: PD
+`../perfect-dark-native/docs/decisions.md` **D65** — a recipe row encodes the REFERENCE's behaviour, and a
+hardware-truth difference is recorded, not silently acted on; the baseline IS the reference here, so its truncation
+is the behaviour to reproduce, and the opt-out is the control arm (`docs/migration-switches.md`).
+**Baseline truth (derived, not guessed)**: baseline `Texture.c` case 3 calls `T2Port_TextureCI4IA16`
+(`port/game/t2tex.c:41`), which returns NULL when `w*h > 4096` (`:50`) — those banks fall back to the CI4 +
+`G_TT_IA16` TLUT path and are **not** truncated at all. For `w*h <= 4096` it issues
+`gDPLoadBlock(..., WIDTH*HEIGHT-1, ...)`, whose macro clamps `lrs` to `G_TX_LDBLK_MAX_TXL = 2047`
+(`include/gbi_t2.h:103`); the LUS interpreter (`interpreter.cpp:2454` `GfxDpLoadBlock`) therefore loads
+`min(w*h, 2048)` texels, and `ImportTextureIA16` (`:767`) derives the texture height as
+`size_bytes / line_bytes` with `line_bytes = ((w*2)+7)>>3` words — for every power-of-two width in this ROM that
+is `w*2` bytes, so `h_eff = min(h, 2048/w)`. Net rule (unit-pinned by `T2R_TextureSelftest`, `tex`):
+`w*h <= 2048` → unchanged; `2048 < w*h <= 4096` → `min(h, 2048/w)` (64x64→32, 128x32→16, 32x128→64);
+`w*h > 4096` → unchanged (baseline took the TLUT fallback). The floor texture that motivated the original quirk
+keeps its exact hash (`tex=65`, 64x32, `h=432c4705b079dbdf`, watch #14) — the generalization is a superset, not a
+re-baseline.
+**HUD fix**: `t2_hud_decode` kind 1 (RGBA16 + I4 mask) malloc-ed the mask plane and then filled it only
+`if (m != NULL && mask != NULL)` (pre-fix `:2037-2038`), so a **NULL input `mask` with a SUCCESSFUL mask-plane
+`malloc`** uploaded `n*4` uninitialized bytes as the mask texture (`:2122-2123` created the texture from `m`
+whenever `m != NULL`). A mask-plane `malloc` failure was the milder half: `m` stayed NULL, no mask texture was
+created, and the tile simply drew without its mask — no uninitialized upload. Every in-tree caller passes a
+computed mask (`Hud.c:567/573/579/585/690/715/1045/1072`), so a NULL input mask is a caller/allocation fault, not
+a supported input: the decode now fails the tile (`*out_img = *out_mask = NULL`, hash 0) for a NULL input mask,
+and a mask-plane allocation failure also fails the whole decode instead of silently dropping the mask. `docs/STATUS.md` format line corrected accordingly
+(`HUD I4/RGBA16+I8 mask` → `…+I4 mask`).
+**Kinds 4/5 (mip chains) — DEFER, with evidence**: the US ROM census
+(`/tmp/t2out/texture_misc/census/textures.json`, 1839 banks) has format counts `{0: 1241, 1: 434, 3: 164}` and
+kind counts `{0: 1831, 1: 3, 2: 1, 3: 4}` — **no fmt-2/4/5 bank and no kind 4/5 exists in this ROM**, and the
+runtime census of the golden capture agrees (fmt0 75521 / fmt1 19901 / fmt3 20331 loads, nothing else). The
+baseline also forces the base mip for these paths, and the HAL has no mip-level API to express one
+(`port/include/turok_gfx.h`), so there is nothing to reproduce and no transport to reproduce it on. Recorded as
+deferred rather than implemented speculatively; if a JP/EU asset or a mip-aware HAL lands, this reopens.
+**Verification gaps (explicit — do NOT claim pixel-verified parity for these)**:
+1. *128x32 / 32x128 fmt-3 banks are unexercised by the capture harness.* The only fmt-3 banks above 2048 texels
+   are idx 28 and 1665 (128x32) and idx 1806 (32x128); max fmt-3 area in the ROM is 4096, so no bank exceeds the
+   baseline's `w*h > 4096` fallback. The ROM census holds **ten** unique fmt-3 shapes; the dims census of the
+   golden capture loads **seven** of them — `{16x16, 16x32, 32x32, 32x64, 64x16, 64x32, 64x64}`
+   (`/tmp/phase1k/census_default_dims.log`) — and nothing else. The other three are asset-only, never loaded at
+   runtime: 32x16 (idx 1824), 128x32 (idx 28/1665) and 32x128 (idx 1806). 32x16 sits below the 2048-texel
+   threshold so no clamp applies to it either way; the other two are exactly the clamped shapes this gap is about.
+   Bank 1665 is referenced by model 95
+   (type 500, animated) which lives in the LEV4 levels (warps 4000/4002/4004/4100-4132/4656), but none of the
+   sampled entry windows (4000, 4002, 4100) drew it — the harness does not move the player. Banks 28 and 1806 are
+   referenced by **no** model material `texture` field, no level world-geometry `texture` field and no cinematic;
+   they appear to be unreferenced US assets. The clamp shapes are pinned by the unit test only.
+2. *The palette-selection path never leaves index 0 in any sampled scene.* `T2R_SetupMaterial` computes
+   `b = pass % info.palettes` (`t2native_render.c:880`), and palette-animated banks ARE drawn (default capture:
+   idx 406/637/856/897/1715; warp 5002: idx 952/953/954/972/987, incl. 1-frame x 10-palette banks; warp 7100:
+   idx 406) — but no load ever carried `palette > 0`. Two censuses back this, and they cover different warps:
+   the `pass` census at `T2R_SetupMaterial` (saved for the default capture, warp 5002 and warp 7100 —
+   `/tmp/phase1k/texpass_default.log`, `texpass_warp5002.log`, `texpass_warp7100.log`) recorded **pass = 0 for
+   every material**, and the load census (saved for warps 4000, 5110 and 6402 —
+   `/tmp/phase1k/census_warp4000.log`, `census_warp5110.log`, `census_warp6402.log`) recorded
+   **`palette>0 loads=0` for every format** in each of them. The decode-per-palette path is therefore
+   pixel-unverified in every scene sampled. Frame animation is exercised (25 distinct fmt-3 frames) because those loads
+   come from the explicit-frame callers (`CParticle`/`CEmitter`/`Trail`), which pass palette 0 by construction.
+   Closing this needs a scene whose batcher carries a nonzero pass — not a code change.
+**Adopted sources**: PD `docs/render-api.md` §5.8 (CI4/CI8 with an IA16 TLUT decodes to IA88, "palette applied at
+decode; a palette swap = another texture (content-hashed) selected per draw via `tex_frame`" — T2's
+decode-per-(frame,palette) + content-hash design is this rule, so the clamp had to move into the decode/hash, not
+into the upload); PD D65 (encode the reference); vault `30-architecture/patterns/` texture-residency notes via
+todo-9. Cognee recall was unavailable this session (error/409); Obsidian MCP was used live.
+**Verification state**: `ninja -C /tmp/t2build -j8 turok2` clean (only the 3 pre-existing implicit-declaration
+warnings, all at untouched call sites: `Render_SetCombineMode` at `t2native_render.c:1835` and `:2267`,
+`Render_SetRenderMode` at `:2268`); `TUROK_SELFTEST=clip,frame,owner,rendermodes,dcr,tex`
+→ 17/5/15/675/15/**35** all PASS; golden captures byte-identical to `verify_p1j`
+(`ee370dfb…e27c`) for no-env, `T2_BASELINE_IA16=1`, and no-shadow, and `T2_FULL_IA16=1` reproduces the old
+unclamped render (`3f05f96d…2f4a`). No `src/us/**` change; no commit; awaits `t2-verifier`.
+
+## 2026-12-17: todo-14 — automap two-task native frame blackout fixed by gating the frame lifecycle on the frame-ending task
+★ **Adopted: gate the native frame lifecycle on `T2Sched_TaskEndsFrame` (OS_SC_LAST_TASK), mirroring the
+interpreter branch; no automap state save/restore.** With the automap open the engine submits two gfx tasks
+into one framebuffer per game frame — the world list (flags 3) then the L3DEX line list (flags 0x23 =
+OS_SC_LAST_TASK): `CEngineApp__SubmitGfxTask` (`src/us/code/CEngineApp/CEngineApp_engine.c:471-486 sets the
+flags, called at :757-758; the `m_bLines` gate that builds the line list is :744-754). The libultra scheduler starts one task per retrace, so the two tasks are taken on
+consecutive host frames and only the LAST_TASK task ends and presents the frame. The native branch of
+`port/app/game.cpp` ran `T2NativeApp_FrameStart/FrameDraw/FrameEnd` for **every** task (`got || hadTask`),
+ignoring the `sHeldDL` / `T2Sched_TaskEndsFrame` join the interpreter branch immediately above already
+implements (`game.cpp:1040-1058`): the world task opened the frame, replayed the staged records, and
+`tgfx_native_end_frame()` rewound the staging list (`s_native_count=0`); the line task then opened a fresh
+cleared frame and replayed an **empty** staging list → black map frame (alternating full/black on the
+two-task frames; headless copy-swap hides it on single-task frames). Fix (`game.cpp:1072-1103`):
+`const bool endsFrame = !hadTask || T2Sched_TaskEndsFrame(task.task);` and run the lifecycle only when
+`drawNow && (got || hadTask) && endsFrame`. The non-ending task's staged records stay in the HAL staging list
+(`tgfx_native_end_frame`, which rewinds it, runs only on the ending task), so the ending task's
+`tgfx_native_replay_all` draws world + lines as ONE frame. Single-task frames (flags 0x23) are unchanged —
+`T2Sched_TaskEndsFrame` is true for them, so the golden path is byte-identical.
+★ **The automap's own state is correct — no matrix/projection/viewport/geometry save-restore was added.**
+The earlier audit's "automap HAL matrix leak" root cause was wrong; the compass modelview top and the ortho
+projection are re-established by the camera path each frame and are not the cause. The trace `mv`/`prj` that
+looked like a leaked matrix are replay-time capture artifacts (`tgfx_common.c:2846-2855` reads the live
+native slots during replay, so a multi-task frame's trace shows the LAST task's stack tops, not each draw's);
+the per-record `mp` is the stage-time captured matrix and is correct.
+★ **Sources adopted.** KB (live Obsidian): `30-architecture/patterns/n64-scheduler-present-and-notify-only-on-the-last-task`
+— the governing pattern (present/notify only on OS_SC_LAST_TASK; "the seam contract is start_frame, N×run,
+end_frame = one present"; the three Turok layers: present-per-task, interpreter self-present, DONE-per-task).
+Local docs (already documented this bug): `docs/port/FIDELITY.md:683-687` §13.3 item 3,
+`docs/port/RUNTIME.md:326-331` §4 "two-task frame" (docs/STATUS.md does NOT mention this bug — no STATUS
+citation). PD: `../perfect-dark-native/docs/render-api.md` §5.12 (draw record stored
+by value, "replay never reads live game state" — the reason the world task's staged records survive to the
+ending task's replay). **lift/turok-hal.md: none** — P1–P15 do not cover the scheduler present gate (there is
+no P16); the authority here is the KB pattern, not a lift P. **Branch A: no** — this is not a D65-style
+"encode the reference, record the hardware-truth difference" decision; the per-task present is simply wrong
+against the scheduler contract, so it is fixed, not recorded-and-deferred.
+★ **Validation.** `ninja -C /tmp/t2build -j8 turok2` clean (only the pre-existing libultraship header
+warnings: `Context.h` defaulted-ctor, `lus_gbi.h` GIMMCMD redefine — none from this change). Selftests
+`TUROK_SELFTEST=clip,frame,owner,rendermodes,dcr,tex` → 17/5/15/675/15/35 all PASS. Golden gameplay capture
+(`T2_BASELINE_IA16=1`, `--input "START@4400 A@4500 A@4700 A@4800" --frames 13205`, shot 13201) is
+**byte-identical** to the `verify_p1j`/`p1g3` golden `ee370dfb…e27c` for both default and `T2_NOSHADOW=1`
+(MAE 0.9883 vs base_game). Automap run (native 13320 frames, `L@13000..13100 L@13220..13221`,
+`T2_SHOT_EVERY=20 T2_SHOT_FROM=12960`, `TUROK_DRAWSTATS=1`, DISPLAY=:601 T2_NO_SWAP=1): map-open frames
+13020/13160/13220/13240 go from black (0.0) to 63–64 (baseline 62–64; residual there is the native map lines
+the LUS baseline cannot draw — no L3DEX2 handler); 13261 recovers to MAE 0.9649, 13301 to 0.9508; map-closed
+frames byte-identical to pre-fix. drawstats (artifacts /tmp/phase1l/buggy_amap.log vs fixed_amap.log): the buggy run was captured with
+`T2_DRAW_FROM=12960-13320` (windowed, 297 of 4178 gfx tasks drew); the fixed run had no `T2_DRAW_FROM`
+(4061 of 4178 drawn) — the 297-vs-4061 drawn difference is that window, not the fix. Buggy gap histogram
+over its 180 printed stats lines: 62x +1 and 117x +2 — one 117-long consecutive +2 run (drawstats lines
+24-140, the alternating empty line-task frames) flanked by 23 +1 before and 39 +1 after; max consecutive
++2 run = 117. Fixed: 4026 consecutive +1 increments, 0 `draws=0`, 17 isolated +2 gaps (pre-existing game
+frames that stage no draws, not alternating) — stats increment once per frame.
+`T2_NODYN=1` now gives a meaningful difference at map-open 13160 (MAE 0.7924, lum 64.02 vs 63.25) where under
+the bug both arms were black (vacuous control).
+★ **Cinema attribution CLOSED (was GAP3).** Native cinema lags the baseline by exactly one game frame (4 VI):
+nat@2497 matches base@2501 at MAE 0.392 vs same-frame 2.452 (cross-compare at 2493/2497/2501). A video-decode
+frame-pacing offset, not a rendering seam defect.
+★ **OPEN issues for verifier (not attempted — out of scope / not quick).** (1) Title frame 599
+(EngineMode01_Legal_Draw, a 2D legal/glyph screen): nat vs base MAE 3.8141 is the 2D legal GLYPH/FONT draw,
+NOT a 3D attract world — positive control: `T2_NOHUD=1` native title frame is BLACK (lum 0.0) while baseline
+is lum 26.635 (MAE 26.63), so the whole native title frame is 2D HUD/legal glyph content. Turok 2's native
+renderer is native-only font (no GBI fallback), so unlike Turok-1
+(`10-projects/turok/findings/s10-the-staged-glyph-is-measurably-worse-than-the-gbi-draw`, staged glyph gated
+opt-in behind a GBI draw) there is no GBI arm to fall back to — the residual is an open native glyph/font
+question, not an opt-in-only claim; no broad font rewrite attempted (no small fix evident). (2) Pause frame
+13161 residual (MAE 2.5451): attribution needs a native `T2_NOHUD=1` arm, but the pause-opening input is not
+recoverable from the existing captures (run command not recorded, log does not echo `--input`) — kept open.
+No `src/us/**` change; no automap save/restore/matrix reset; no commit; awaits `t2-verifier`.
+
+## 2026-12-17: todo-15 — effects/misc coverage: CEmitter depth-test fix + Trail tail matrix; report corrected on deepseek's ten counts
+**Scope.** Effects seams (CEmitter, Trail, CParticle, CScene, Hud, Render, CCamera tints, AutomapDraw,
+vm1 media). Two source fixes adopted; the rest are report corrections and recorded open issues. No commit;
+`.kilo`/AGENTS/PD/vault untouched; debug toggles preserved.
+
+**PD anchors.** `docs/gbi_removal/SPEC-finish-the-gbi-removal.md` §7 WI1 §44.566 **⑥** (material item:
+scissor/clip state and cull mode are unscoped by the texgen basis — "a wrong cull or scissor is silent
+wrong-pixels with no crash") and **⑫** (emitter needs an explicit all-behind DROP; the interpreter's
+near-plane guard band errs toward rendering LESS). `render-api.md` §5.4 (state-key batching), §5.7
+(depth/fog), §5.12 (draw record stored by value). `lift/turok-hal.md` §4 P1–P15 (HAL contract). The
+leave-behind pattern note `a-native-object-must-leave-the-state-its-display-list-left.md` is cited for the
+general principle only; its geometry-mode **CULL** section is a different field and was misapplied in the
+first draft (G1's field is G_ZBUFFER).
+
+**Adopted fix G1 — `CEmitter.c:414`.** `T2R_SetGeometryMode(0x00FFFFFFu, 0)` → `T2R_SetGeometryMode(
+0x00010000u, 0)`. Baseline raw word `0xD9FEFFFF,0` clears only G_FOG (0x10000); the blanket clear dropped
+the inherited G_ZBUFFER, so render mode 0xD (other_mode_L `0x504B50`, Z_CMP=1, Z_UPD=0) drew emitters with
+depth test OFF and they showed through near geometry. Clearing only G_FOG keeps G_ZBUFFER inherited → depth
+test on, depth write off. Only caller is `CCamera.c:1491` (skySystem). Sibling seams audited and left
+unchanged (match baseline): CParticle.c:3905 `0x060400`, Trail.c:883 `0x070480`, AutomapDraw.c:355
+`0x00FFFFFF` (baseline `gSPClearGeometryMode(~0)`).
+
+**Adopted fix G3 — `Trail.c:549`/`:582`.** After the strip loop in `Trail_DrawTextured`/`Trail_DrawUntextured`,
+`T2R_LoadMatrix(&clock->mtx[gEvenOdd])` restores the baseline tail matrix (baseline loaded `next->mtx` per
+band then advanced `clock = next`; the port's `trail_stage_strip` at `:445`/`:470` leaves identity for its
+CPU-transformed draw). Impact measured inert for the golden frame (see validation); kept as the faithful
+leave-behind. Matrix census shows successor draws self-load their matrix (CParticle.c:2626, Render.c:937,
+Trail.c:1170, CEmitter.c:413, AutomapDraw.c:406/711), which is why the restore is inert in practice.
+
+**Report corrections (deepseek G1–G9), full text in `/tmp/t2out/effects_misc/GAP-REPORT-effects-misc.md`:**
+- G1: effect is depth occlusion of sky emitters (G_ZBUFFER), not backface culling; cull vault note misapplied.
+- G2: **re-opened.** The first draft's "LUS flush-time prim/env collapse" is false for T2 — the T2 LUS
+  `interpreter.cpp` `GfxSpTri1` (`:1693`) bakes `prim_color` (`:2089`)/`env_color` (`:2095`) per-tri and
+  `Flush()` (`:135-142`) only submits the VBO. The T1 `p3-pflame-…` note is about `gfx_pc.cpp` and does not
+  apply. Per-sprite PRIM/ENV residual is a real seam; investigation plan recorded, not dismissed.
+- G3: line refs corrected (trail_stage_strip `:445`, identity `:470`); tail restore adopted.
+- G4: whole DL-budget guard class recorded (six lost guards: CParticle DrawSprite <3000, Hud <1000,
+  Render_DrawModel/Flat/Shared/Immediate <3000; native has zero). Whether baseline fires in dense frames is
+  an open measurement (needs a baseline `gDisplayListSize` high-water census), not silently omitted.
+- G5: dither fix **dropped** — no native RGB dither and none in LUS (only alpha-compare `G_AC_DITHER`,
+  `interpreter.cpp:1789`); coordinate-clamp note kept only as a non-occurring caveat.
+- G6: sun claim corrected — `CCamera__DrawGlare` sun branch (`:2186`) is dead (only caller `:2295` passes
+  sun=0); CSun stubs empty in baseline too; dead stubs T2R_DrawTint/DrawTexRectPixels/RawTexRect have no
+  callers; CScene multiplayer direct traversal UNVERIFIED (split-screen unsupported).
+- G7: lines corrected — `tgfx_clip_near_tri` def `tgfx_common.c:83`, selftest call `:43`/def `:258`; the
+  clipper is mesh-path only (`07_draw_mesh.inc`); the dyn path (`08_draw_dyn.inc:212-268`) relies on GL clip
+  with no all-behind drop → open camera-inside-emitter test.
+- G8: capture plan uses real T2 baseline `/tmp/t2base_build` vs native `/tmp/t2build`, T2_SHOT*/T2_WARP_TO/
+  T2_NO_SWAP=1, `tools/port/shotcmp.py`; no golden_ab/pflame.
+- G9: raw-GBI scope split linked vs unlinked module-2 (`.virtual_1` → `turok2_game_unlinked`); vm1 media
+  (Cinema_DrawLetterbox, Menu_DrawFlash, InventoryMenu_DrawItem) converted to native and are linked;
+  remaining active raw GBI = AutomapDraw.c line list; CCamera.c:1865 FILL_RECT macro is dead/unused.
+
+★ **Validation.** `ninja -C /tmp/t2build -j8 turok2` clean — the only warnings are pre-existing matched-C
+`-Wint-conversion` diagnostics in CEmitter.c and Trail.c (none on the edited lines CEmitter.c:414 /
+Trail.c:549/582); these edits add no new warnings. Selftests `TUROK_SELFTEST=clip,frame,
+owner,rendermodes,dcr,tex` → **17/5/15/675/15/35 all PASS**. Default and no-shadow gameplay captures
+(manifest recipe, frame 13201) are byte-identical to each other (`4525fa3e…`); they differ from the prior
+golden `ee370dfb…e27c` by 21532 px (max 86) — the corrected emitter depth occlusion. **MAE vs baseline
+`base_game.ppm.13201.ppm` improved 0.9883 → 0.5602** (quads [0.420,0.518,0.492,0.811]); the change is a
+fidelity gain, not a regression. **Attribution:** a G1-only build (G3 reverted) captures byte-identical to
+G1+G3 (0 px), so the entire gain is G1 and G3 is inert for this frame. **G1 mechanism verified** by a
+temporary probe (removed): at an emitter-active frame, geom after the full setup = `0x00200005`,
+G_ZBUFFER bit0 = 1 (dt=1); the old blanket clear would leave bit0 = 0 (setup only sets `0x200004`).
+**OPEN (recorded, not attempted):** G2 per-sprite PRIM/ENV residual capture/diagnose; G4 baseline guard
+high-water measurement; G5 fill pixel diffs; G7 camera-inside-emitter capture; G8 3DS C3D dyn backend
+absent. Awaits `t2-verifier` on the exact diff; no self-approval.
+
+## 2026-12-18: todo-16 — split-screen N-view staging/replay: per-record viewport/scissor + the screen-space effective-clip classification
+★ **Adopted: every staged draw record carries its OWN viewport/scissor (captured at stage time), and replay clips each draw by the record — not by the frame's final build-time globals.**
+No commit; `.kilo`/AGENTS/PD/vault untouched (KB read path: Obsidian MCP live; the two vault notes below
+were cited from the approved plan `/tmp/t2out/splitscreen/PLAN.md` rev5, deepseek APPROVED); debug
+toggles preserved. Plan: `/tmp/t2out/splitscreen/PLAN.md`; snapshots `/tmp/phase1n/`.
+
+**PD anchors.** `render-api.md` §5.2 (effective clip under scissor mode, D84). Vault
+`10-projects/turok/findings/2d-rects-take-the-full-target-not-the-camera-viewport.md` (a 2-D/NDC rect is
+clipped by the scissor, NOT by the camera viewport — the interpreter broadens it to the full target) and
+`30-architecture/patterns/invisible-3d-trap-zero-viewport.md` (a zero viewport silently hides 3-D draws).
+`SPEC-finish-the-gbi-removal.md` §44.566⑥ (scissor/clip state is unscoped by the texgen basis — wrong
+scissor is silent wrong-pixels).
+
+**Record.** `TGfxNativeDraw` gains `int vp[4]; int sc[4];` (188 → 220 B, `_Static_assert` updated);
+`turok_native_fill_state` is the only writer (stage-time `tgfx_get_viewport`/`tgfx_get_scissor`; zeroed on
+3DS where the getters do not exist). vp/sc are deliberately NOT hashed by `stagehash` — caveat recorded at
+the site: stagehash alone cannot detect a vp/sc regression; the `vp` selftest and harness cover it.
+
+**Classification (`native_effective_clip`, tgfx_common.c).** sc passes through unchanged. A
+`TGFX_PRIM_QUADS_NDC` record (screen-space fill: tint/HUD/FillRectRaw) takes the FULL target as its
+viewport (PD §5.2/D84 — the interpreter broadens 2-D fills; the camera viewport must not shrink them);
+3-D records take their own `vp`. A chosen vp with `w<=0||h<=0` falls back to the full target (the
+invisible-3D-trap note: a squeezed viewport must not silently hide a draw). A scissor with `w<=0||h<=0`
+is clip-all and is tested in the executors BEFORE `glScissor` (negative GL extents are UB). Replay
+applies the effective clip ONLY for records that actually draw — after both culled returns and the
+depth-clear return, so a depth-clear record's zeroed vp/sc are never applied and a culled record applies
+state but no clip change. The executors own the GL viewport/scissor save-restore; replay never writes
+`s_vp`/`s_sc`.
+
+**`T2R_SetScissor` (t2native_render.c).** The `x1<=x0||y1<=y0` early return is REMOVED: it left `s_sc`
+STALE during a `CCamera__MoveViewport` collapse (draws staged against the previous, larger scissor). The
+mapped rect — including a zero/negative extent — is stored and captured; the executor's clip-all test
+draws nothing for it. N64 truth: a squeezed-out scissor clips, it does not carry over.
+
+**Control arm.** `TUROK_NATIVE_VPSCGLOBAL=1` (registered `TENV_NATIVE_VPSCGLOBAL`,
+`docs/migration-switches.md`): replay substitutes the frame's FINAL build-time globals for every draw —
+byte-reproducing the pre-fix replay (the snapshot is taken on the first `tgfx_native_replay_all` of the
+frame, re-armed in `end_frame`). Diagnostics (`pixwatch_cover`/`pixwatch_draw`) consume the effective
+viewport, so a probe cannot disagree with what the draw was actually clipped by.
+
+**Scope boundary (plan §7, OPEN).** This is the RENDERER seam only. The game-side follow-ups are NOT
+attempted — no game-side 2P correctness is claimed here. **F-1** actor registration frustum-tests only
+the FIRST active camera (`CScene__BuildActorLists` CScene.c:2232/2255/2283) — actors visible only to
+view 2 may fail registration (s2 stays 0). **F-2** 2P demo/player path reachability (`Demo_Start`
+CCamera.c:182, player-slot path CPlayer.c:5971) is not proven reachable via any debug hook or
+`--input` schedule. **F-3** vis-bit consumption: `CCameraPool__Advance` writes `gCameraVisBits`
+(CCamera.c:1740,1782) for matched-C region culling, but the native staging path uses per-camera
+`m_VisBits` — every traversal site that must honour the merged set is unconfirmed. The synthetic harness
+(`port/tests/t2_vp_harness.c`, `t2_native`+SDL3+GL only, not `turok2_game`) proves the seam: two staged
+views, per-view 3-D draw + NDC fill, pixel assertions in both layouts, plus the control arm reproducing
+the pre-fix last-rect bug. Harness deviation from plan §5C (documented in its header): the NDC fill uses
+a distinct colour and depth-off state staged BEFORE the 3-D draw — with the plan's same-material staging
+the fill would cover the 3-D draw in the same colour and the assertions would be unfalsifiable.
+
+★ **Validation (current facts, deepseek fix rounds included).** `ninja -C /tmp/t2build -j8 turok2
+t2_vp_harness` clean — the only warnings are pre-existing (`-Wdouble-promotion` in the clip
+selftest/pixwatch, matched-C `-Wint-conversion`, `Render_SetCombineMode` implicit decls); no new
+warnings on edited lines. `clang -fsyntax-only -std=c11 -DPLATFORM_3DS -DTUROK_GBI_DL=0
+port/src/tgfx_common.c` → rc 0 (the PLATFORM_3DS branch, incl. the `vpscg_control_active()` gate,
+syntax-checks; the full 3DS build is out of tree). Selftests `TUROK_SELFTEST=vp` → **17 cases +
+restore-invariant PASS** (13 classification/round-trip + 4 control-gate cases); full suite
+`clip,frame,owner,rendermodes,dcr,tex,vp` → **17/5/15/675/15/35/17 all PASS**. Harness **14 runs, all
+PASS**: fixed arm horiz/vert (per-view 3-D in own rect, NDC fills full-target-scissored, zero leaks),
+ndc (vp≠sc: red=left half 153600, green=right half 153600), degen (record zero scissor → red=0
+clip-all, green=307200), zerovp (zero record vp → 307200 full-target fallback — hardened with an
+injected non-full GL viewport at replay time: a temporary probe removing the fallback made it FAIL at
+76800, probe reverted), cull (GL_CULL_FACE restored after QUADS_NDC/LINES: cull_after_replay=1);
+control arm (`TUROK_NATIVE_VPSCGLOBAL=1`) horiz/vert (view A unpainted — pre-fix last-rect
+signature), ndc (both draws clip to the final left-half vp), degen (degenerate global DISABLES the
+scissor — pre-fix carry, red=307200), zerovp (degenerate global SKIPS glViewport into the injected
+320x240 = 76800 — pre-fix carry), cull (coincides), ctrldegen (all draws at the pre-frame full
+target, scissor off); `TUROK_NATIVE_VPSCGLOBAL=0` runs the FIXED expectations (parse matches the
+renderer's `turokEnvHasWord(..., "1")`); `ctrldegen` without the env exits rc 2 with a clear message
+(no false PASS/FAIL). Default and no-shadow gameplay captures (manifest recipe, frame 13201) are
+byte-identical to each other and to the todo-15 golden `4525fa3e…9d3d` (MAE vs baseline 0.5602) —
+single-camera play is unchanged, as required (the classification is identity when one camera owns the
+frame). A harness rect-typo false FAIL was found and fixed during validation (expected rect, not
+renderer). Awaits `t2-verifier` on the exact diff; no self-approval.
+
+## 2026-12-18: todo-17 — retained self-patched scene geometry sub-list: premise SUPERSEDED for single-player, NOT_TESTED for split-screen; no reimplementation
+★ **Adopted: item 17's implementation premise is superseded.** The baseline `gSceneGeometryDL` retained self-patched sub-list was a MULTIPLAYER-ONLY per-frame union-cull CPU optimization, and the native per-view direct traversal is the path single-player always took. The retained list is NOT reimplemented (intentionally deferred, no speculative reimplementation); the multiplayer geometry bucket is NOT_TESTED, not zero. Docs-only entry: no `src/**`/`port/**`/config change, no `.kilo`/AGENTS/PD/vault edit, no commit; snapshots `/tmp/phase1o/`. Plan: `/tmp/t2out/scene_geom/PLAN.md` rev4 (rev-3 verifier conditions applied, rev-4 text-only fixes).
+
+**Baseline authority (`git show 0e190001:src/us/code/CScene/CScene.c`).** `CScene__BuildGeometryDisplayList` (baseline :2607-2806) built `gSceneGeometryDL` ONCE PER FRAME: placeholder `G_DL` → 4 clip-ratio MoveWords → a single sector walk with UNION culling over the active view list (merged `gCameraVisBits`, region/object box or `Frustum_TestBox` of ANY view) → translucent (flag 4) → `m_pDeferred` → self-patch of the placeholder slot to skip-to-final-cursor (:2797-2800); each later view appended one `G_DL(gSceneGeometryDL)` and relied on per-view viewport+scissor to clip. Its SOLE caller was the multiplayer branch of `CScene__DrawGeometry` (baseline :2842-2845 `if (gEngineApp_m_Settings.multiplayer != 0) { CScene__BuildGeometryDisplayList(w); return; }`), which the working GBI-removal diff deleted — single-player NEVER built or consumed the sub-list; it always did direct per-camera traversal (per-camera rect + `Frustum_TestBox` + `m_VisBits` culls, listed/deferred bookkeeping, `CStaticObject__Draw`/`CLevelActor__Draw`, `Render_FlushBatches`). `gSceneGeometryDL` was zeroed every frame (current CScene.c:612), so this was an intra-frame shared sub-list, not cross-frame retained geometry.
+
+**Native state (working tree).** The builder is a deliberate no-op stub (CScene.c:2588-2590 `(void) w;`) with no caller left (only the prototype CScene.c:2572 and `include/protos/scene.h:24`); `CScene__DrawGeometry` (CScene.c:2595-2738) is the baseline single-player traversal with GBI words replaced by `T2R_SetCycleType(1)` (:2646). Cross-view bytecode reuse is architecturally inapplicable here: every `TGfxNativeDraw` record snapshots its OWN matrix + `TGfxDrawState` + per-record viewport/scissor at STAGE time (todo-16), `tgfx_native_replay_all()` replays in staging order (port/native/t2native_app.c:70), and `tgfx_native_end_frame()` rewinds AFTER replay (PD §9.2) — a union list would have to be RESTAGED per view, i.e. exactly the per-view traversal that already exists. The static retention that does exist is the per-model-part mesh cache `t2_part_mesh`/`s_geo_slots` (port/game/t2native_render.c:1134, :1196; content-hash key :1214-1230 — the `int cache[64]` at :1208 is a local vertex-remap table for one part's decode, NOT a cross-frame dedup cache): the PD `rnd_mesh_create` analogue (render-api §5.5), not a scene list. The delta-report "stale self-patch draws empty" hazard is moot natively — there is no DL to back-patch.
+
+**Single-player equivalence (verified this session).** Same code path the baseline single-player took; only the emission backend changed. Golden frame 13201 `4525fa3e963356563b864cae71f3ea3547947c5d9fbc529179332932bd2d9d3d` (re-verified: `sha256sum /tmp/t2out/verify_p1m.ppm.13201.ppm`) vs baseline `base_game.ppm.13201.ppm`: **MAE 0.5602, quadrants [0.420, 0.518, 0.492, 0.811]** (docs/decisions.md todo-15 :503-505, todo-16 :588). Residual attribution is todo-15's OPEN list (per-sprite PRIM/ENV, fill pixel diffs, camera-inside-emitter) — none is a scene-geometry traversal residual.
+
+**PD/vault anchors adopted (exact meanings, cherry-picked per plan §1).** `lift/turok-hal.md` §4: **P2** (:98) command-buffer overflow is a silent `svcBreak` panic — a `C3D_Init` buffer-SIZING pitfall, not a fill-rate claim; **P6** (:107) retirement must not fail after publish; **P12** (:116) Old-3DS cost model (L1I/L1D 16 KB, L2 off) — a CPU/code-size cost model, not a measured T2 GPU regression; **P15** (:120) a one-shot list resubmit must drop every native shadow at list start (why record-once/replay-per-view is not free). `render-api.md` §5.12 (draw record stored by value — the staged-record contract T2's HAL implements), §5.5 (retention pays only for STATIC data), §5.4 (per-instance cull is per-DRAW state, D64). `3ds_native_gfx_spec.md` §9.1 (the command stream is the ordering authority — T2 replaced the stream, so staging order = replay order), §9.2 (frame-local record arrays reset AFTER replay), §9.8 (dynamic vertex-attribute mirror — the correct native analogue if retention is ever extended). `SPEC-finish-the-gbi-removal.md` §13 (an unfired class is NOT_TESTED, not zero) and `cleanup/07-dead-ends-and-supersessions.md` (record superseded scope explicitly instead of reimplementing it) are the governing discipline. Vault notes (KB path actually used: Obsidian MCP live; Cognee MCP returned HTTP 409 again, no disk-only fallback used) — `30-architecture/patterns/`: `gbi-interpreter-native-gpu-migration-seams.md`, `citro3d-display-list-stereo-replay-non-fast3d.md` (record-once/replay-per-view + the 2D-after-replay caveat), `load-time-compile-pass-does-not-inherit-render-state.md`, `key-a-retained-model-mesh-by-its-rendered-part-set.md`, `a-native-object-must-leave-the-state-its-display-list-left.md` (principle only — no interpreted successor remains in T2).
+
+**OPEN — split-screen scene-geometry follow-ups (the mode the sub-list served; tracked, not attempted).** **F-1** `CScene__BuildActorLists` frustum-tests only the FIRST active camera (`m_ActiveList.m_pHead`, CScene.c:2232/2255/2283) — geometry/actors visible only to view 2 can fail registration. **F-2** 2P is HARNESS-unreachable, not structurally unreachable: `TitleMenu_Multi` (TitleMenu.c:107-136, gated on `Controller_CountConnected() >= 2`, sets `multiplayer = 1`/`playerCount = 4`, opens `gDeathmatchMenuDesc`) → MpMenu → `CEngineApp__StartGame` activates only the ONE pressing slot; the second player/camera joins via the `CPlayerPool__Update` idle→active START path (CPlayer.c:6136-6151: `buttonsSingle & 0x1000` → `m_bActive = 1` → `CPlayer__NewGame` + `CPlayer__Warp`), so a one-pad harness (port/app/game.cpp:545-549) yields ONE view — a second scripted pad or a forced-both-slots entry is required. **F-3** vis-bit consumption: `gCameraVisBits` is written-only in the native path (CCamera.c:1733/1740/1743) while staging culls on per-camera `m_VisBits` (CScene.c:2624) — every traversal site that must honour the merged set is unconfirmed. **Baseline-vs-current 2P deltas to adjudicate when 2P is reachable (do NOT assume equivalence either way):** the baseline retained path used the merged vis set + union cull + deferred queues and SKIPPED `CPlayer__GetPickupCountLow`, `m_pListed`/`m_nListed` bookkeeping and `CStaticObject__RequestLitVertices`; the current per-view direct traversal INCLUDES all three (CScene.c:2641 / 2684-2687 / 2676).
+
+**OPEN — verification and cleanup.** (1) **Clip-ratio verification.** 40 `G_MW_CLIP` MoveWords were removed by the working diff (raw `0xDB0400xx` words; re-counted with `git diff HEAD -- src/ | grep '^-' | grep -c 0xDB0400` → 40: CScene 24, CPlayer 8, CEmitter 4, AutomapDraw 4). Semantics: signed guard-band scale n places the clip planes at ±n·w — ratio 1 (`1`/`0xFFFF`, scope mode) = EXACT viewport-edge clipping, ratio 2 (`2`/`0xFFFE`, normal path) = a 2× wider guard band (not /65536). The baseline LUS interpreter has NO `G_MW_CLIP` case (`GfxSpMovewordF3dex2` handles only NUMLIGHT/FOG/SEGMENT/SEGMENT_INTERP — `/tmp/t2build/_deps/libultraship-src/src/fast/interpreter.cpp:2282-2302`), so the baseline build ignored these words and a baseline-build A/B is VACUOUS/non-discriminating; the only live question is native GL/PICA clipping vs real N64 RSP guard-band clipping, which needs an N64/emulator oracle diff or a documented GL-vs-RSP clipping equivalence proof before clip-ratio emulation becomes an implementation item. (2) **Dead global.** `gSceneGeometryDL` is still zeroed per frame (CScene.c:612, `include/globals/scene.h:77`) with no consumer — named cleanup item for the GBI-cleanup sweep (docs/STATUS.md "Next actions" 3), together with the now-empty scope-mode branch (CScene.c:2649-2651, inert given (1)). (3) **Cost hypothesis unproven.** "The union-culled retained list costs more PICA clip/vertex-submission/guard-band work than N per-view traversals" remains an EXPECTED-COST HYPOTHESIS — P2/P12 do not decide it; the census (per-frame staged-draw counts, GPU triangles drawn per view, traversal µs for both strategies on target hardware) is OWED and not established here.
+
+★ **Disposition.** Item 17 keeps its number and title and stays OPEN: its implementation premise is recorded SUPERSEDED for single-player (identical traversal, golden above) and NOT_TESTED for split-screen; retained-list reimplementation is INTENTIONALLY DEFERRED — no speculative reimplementation of a bucket the harness cannot reach. Split-screen 2P correctness remains open in F-1/F-2/F-3, and clip-ratio verification remains open. Awaits `t2-verifier` on the exact diff; no self-approval.

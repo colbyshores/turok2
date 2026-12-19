@@ -1,4 +1,5 @@
 #include "common.h"
+#include "t2native.h"
 
 typedef struct {
     /* 0x00 */ s32 unk0;
@@ -1377,79 +1378,53 @@ static __inline__ void SetPixelScale(CCamera *cam, f32 xs, f32 ys) {
 void CCamera__DisplayListSetup(CCamera *cam) {
     struct { u8 red, green, blue; } rgb;
     s16 ulx, uly, lrx, lry;
-    s32 near, far, denom;
     u32 color;
-    u32 fill;
     u32 red, green, blue;
     s16 vx, vy;
     s32 maxx, maxy;
     f32 sx, sy, width, height, x, y;
-    CFrameData *buffer;
     s32 frame;
 
-    {
-        Gfx **setup = &gDList;
-
-        GFX(*setup, 0xE7000000, 0);                         /* gDPPipeSync */
-        GFX(*setup, 0xDE000000, GBI_ADDR(gRspInitDL));          /* gSPDisplayList */
-        GFX(*setup, 0xDE000000, GBI_ADDR(gRdpInitDL));
-        ResetPixelScale(cam);
-        SetPixelScale(cam, cam->m_WarpXScale, cam->m_WarpYScale);
-        sx = cam->m_PixelXScale;
-        sy = cam->m_PixelYScale;
-        maxx = (u16) gScreenWidth - 1;
-        maxy = (u16) gScreenHeight - 1;
-        width = cam->m_Viewport.m_Width;
-        height = cam->m_Viewport.m_Height;
-        x = cam->m_Viewport.m_ScreenPosX;
-        y = cam->m_Viewport.m_ScreenPosY;
-        ulx = (s32) x;
-        uly = (s32) y;
-        vx = (s32) ((width + width) * sx);
-        lrx = (s32) (x + width);
-        lry = (s32) (y + height);
-        vy = (s32) ((height + height) * sy);
-        if (gScreenWidth - 1 < lrx) lrx = maxx;
-        if (ulx < 0) ulx = 0;
-        if (uly < 0) uly = 0;
-        if (lry > gScreenHeight - 1) lry = maxy;
-        buffer = gEngineApp.m_pCurrentFrameData;
-        frame = gEvenOdd;
-        GFX(*setup, 0xDA380007, GBI_ADDR(&cam->m_mProjection[frame]));   /* gSPMatrix */
-        GFX(*setup, 0xDB0E0000, cam->m_PerspNorm);                    /* gSPPerspNormalize */
-        cam->m_vp[frame].vscale[0] = vx;
-        cam->m_vp[frame].vscale[1] = vy;
-        cam->m_vp[frame].vtrans[0] = (s32) ((vx * 0.25f + cam->m_Viewport.m_ScreenPosX) * 4.0f);
-        cam->m_vp[frame].vtrans[1] = (s32) ((vy * 0.25f + cam->m_Viewport.m_ScreenPosY) * 4.0f);
-        GFX(*setup, 0xDC080008, GBI_ADDR(&cam->m_vp[frame]));             /* gSPViewport */
-        GFX(*setup, 0xED000000 | ((s32) (ulx * 4.0f) & 0xFFF) << 12 | ((s32) (uly * 4.0f) & 0xFFF),
-            ((s32) (lrx * 4.0f) & 0xFFF) << 12 | ((s32) (lry * 4.0f) & 0xFFF));   /* gDPSetScissor */
-        GFX(*setup, 0xDC08000A, GBI_ADDR(&cam->m_LookAt[frame]));                        /* gSPLookAtX */
-        GFX(*setup, 0xDC08030A, GBI_ADDR(&cam->m_LookAt[frame]) + 0x10);                 /* gSPLookAtY */
-        Texture_InvalidateCache();
-    }
-    GFX(gDList, 0xE3001201, 0x2000);                    /* gDPSetTextureFilter(bilerp) */
+    T2R_Lights1(&gSceneLights);
+    ResetPixelScale(cam);
+    SetPixelScale(cam, cam->m_WarpXScale, cam->m_WarpYScale);
+    sx = cam->m_PixelXScale;
+    sy = cam->m_PixelYScale;
+    maxx = (u16) gScreenWidth - 1;
+    maxy = (u16) gScreenHeight - 1;
+    width = cam->m_Viewport.m_Width;
+    height = cam->m_Viewport.m_Height;
+    x = cam->m_Viewport.m_ScreenPosX;
+    y = cam->m_Viewport.m_ScreenPosY;
+    ulx = (s32) x;
+    uly = (s32) y;
+    vx = (s32) ((width + width) * sx);
+    lrx = (s32) (x + width);
+    lry = (s32) (y + height);
+    vy = (s32) ((height + height) * sy);
+    if (gScreenWidth - 1 < lrx) lrx = maxx;
+    if (ulx < 0) ulx = 0;
+    if (uly < 0) uly = 0;
+    if (lry > gScreenHeight - 1) lry = maxy;
+    frame = gEvenOdd;
+    T2R_LoadProjection(&cam->m_mProjection[frame]);
+    cam->m_vp[frame].vscale[0] = vx;
+    cam->m_vp[frame].vscale[1] = vy;
+    cam->m_vp[frame].vscale[2] = 0x3FF;
+    cam->m_vp[frame].vscale[3] = 0;
+    cam->m_vp[frame].vtrans[0] = (s32) ((vx * 0.25f + cam->m_Viewport.m_ScreenPosX) * 4.0f);
+    cam->m_vp[frame].vtrans[1] = (s32) ((vy * 0.25f + cam->m_Viewport.m_ScreenPosY) * 4.0f);
+    cam->m_vp[frame].vtrans[2] = 0;
+    cam->m_vp[frame].vtrans[3] = 0;
+    T2R_SetViewportN64(cam->m_vp[frame].vscale, cam->m_vp[frame].vtrans);
+    T2R_SetScissor((int) ulx, (int) uly, (int) lrx, (int) lry);
+    T2R_SetLookAt(&cam->m_LookAt[frame]);
+    Texture_InvalidateCache();
+    T2R_SetTextureFilter(0x2000);
     if (cam != &gEngineApp_m_Game_m_CameraPool.m_MainCamera || gEngineApp_m_Game_m_CameraPool_m_ActiveList_m_nCount == 0) {
-        Gfx **clearDl = &gDList;
-
-        Render_SetRenderMode(0x14);
-        GFX(*clearDl, 0xE7000000, 0);
-        GFX(*clearDl, 0xE3000A01, 0x300000);                /* gDPSetCycleType(G_CYC_FILL) */
-        GFX(*clearDl, 0xFF100000 | ((gScreenWidth - 1) & 0xFFF), (uptr) gDepthBuffer);   /* colour image: z buffer */
-        GFX(*clearDl, 0xE7000000, 0);
-        GFX(*clearDl, 0xE3000A01, 0x300000);
-        GFX(*clearDl, 0xF7000000, 0xFFFCFFFC);              /* gDPSetFillColor(max z) */
-        {
-            Gfx *cmd = *clearDl;
-
-            GFX(cmd, 0xF6000000 | (lrx & 0x3FF) << 14 | (lry & 0x3FF) << 2,
-                (ulx & 0x3FF) << 14 | (uly & 0x3FF) << 2);  /* gDPFillRectangle */
-            *clearDl = cmd;
-        }
+        T2R_ClearDepthRectPixels((int) ulx, (int) lrx, (int) uly, (int) lry);
         if (gEngineApp_m_Settings.cheatFlags & 0x4000) {
-            rgb.red = 0;
-            rgb.green = 0;
-            rgb.blue = 0;
+            rgb.red = 0; rgb.green = 0; rgb.blue = 0;
         } else {
             rgb.red = cam->m_FogColor[0] & 0xF8;
             rgb.green = cam->m_FogColor[1] & 0xF8;
@@ -1463,37 +1438,17 @@ void CCamera__DisplayListSetup(CCamera *cam) {
                 rgb.red = color;
             }
         }
-        GFX(gDList, 0xD9FFFFFF, 0x10000);               /* gSPSetGeometryMode(G_FOG) */
-        {
-            Gfx *g = gDList++;                          /* gSPFogPosition(m_FogStart, 1000) */
-            g->w0 = 0xDB080000;
-            far = (u16) cam->m_FogStart;
-            denom = 1000 - far;
-            near = (500 - far) * 256;
-            g->w1 = (u32) (0x1F400 / denom) << 16 | ((near / denom) & 0xFFFF);
-        }
-        {
-            Gfx *g = gDList++;                          /* gDPSetFogColor */
-            g->w0 = 0xF8000000;
-            red = rgb.red;
-            green = rgb.green;
-            blue = rgb.blue;
-            g->w1 = red << 24 | green << 16 | blue << 8 | 0xFF;
-        }
-        fill = ((red << 8) & 0xF800) | ((green << 3) & 0x7C0) | ((blue >> 2) & 0x3E);
-        GFX(gDList, 0xFF100000 | ((gScreenWidth - 1) & 0xFFF), buffer->m_pFrameBuffer);
-        GFX(gDList, 0xF7000000, ((fill | 1) << 16 | 1) + (u16) fill);
-        GFX(gDList, 0xF6000000 | (lrx & 0x3FF) << 14 | (lry & 0x3FF) << 2,
-            (ulx & 0x3FF) << 14 | (uly & 0x3FF) << 2);
+        T2R_SetGeometryMode(0, 0x10000);
+        T2R_SetFogPosition((int) (u16) cam->m_FogStart, 1000);
+        T2R_SetFogColor(rgb.red, rgb.green, rgb.blue, 255);
+        T2R_DrawFillPixels(ulx, uly, lrx, lry,
+                           ((unsigned int) rgb.red) | ((unsigned int) rgb.green << 8) |
+                           ((unsigned int) rgb.blue << 16) | 0xFF000000u);
     }
-    GFX(gDList, 0xE7000000, 0);
-    GFX(gDList, 0xE3001801, 0);                         /* gDPSetAlphaDither */
-    GFX(gDList, 0xE3001A01, 0x10);
-    GFX(gDList, 0xE3000A01, 0x100000);                  /* gDPSetCycleType(G_CYC_2CYCLE) */
+    T2R_SetCycleType(1);
     if (cam != &gEngineApp_m_Game_m_CameraPool.m_MainCamera) {
         DLights_Load(cam);
     }
-    GFX(gDList, 0xE7000000, 0);
 }
 
 #include "globals/swoosh.h"
@@ -1541,20 +1496,10 @@ void CCamera__DrawScene(CCamera *cam, u8 *world) {
         CPlayerPool__DrawWeaponOverlays(&gEngineApp_m_Game.m_PlayerList, cam);
     }
     if (gEngineApp_m_Settings.cheatFlags & 0x200) {
-        GFX_CMD(0xE7000000, 0);                   /* gDPPipeSync */
-        GFX_CMD(0xE3000A01, 0);                   /* gDPSetCycleType(G_CYC_FILL) */
-        GFX_CMD(0xF9000000, 0xFFFFFFFF);          /* gDPSetBlendColor */
-        GFX_CMD(0xEE000000, 0xFFFFFFFF);          /* gDPSetPrimDepth */
-        GFX_CMD(0xE2001D00, 4);                   /* gDPSetRenderMode, z compare */
-        Render_SetRenderMode(0x16);
-        {                                           /* gDPFillRectangle over the viewport */
-        Gfx *g = gDList++;
-        g->w0 = 0xF6000000
-              | ((u32) (cam->m_Viewport.m_ScreenPosX + cam->m_Viewport.m_Width) & 0x3FF) << 14
-              | ((u32) (cam->m_Viewport.m_ScreenPosY + cam->m_Viewport.m_Height) & 0x3FF) << 2;
-        g->w1 = ((u32) cam->m_Viewport.m_ScreenPosX & 0x3FF) << 14
-              | ((u32) cam->m_Viewport.m_ScreenPosY & 0x3FF) << 2;
-        }
+        T2R_DrawFillPixels((int) cam->m_Viewport.m_ScreenPosX, (int) cam->m_Viewport.m_ScreenPosY,
+                           (int) (cam->m_Viewport.m_ScreenPosX + cam->m_Viewport.m_Width),
+                           (int) (cam->m_Viewport.m_ScreenPosY + cam->m_Viewport.m_Height),
+                           0xFFFFFFFFu);
     }
 }
 
@@ -1885,23 +1830,9 @@ void CCameraPool__Draw(CCameraPool *pool, void *world) {
     if (gScreenClearTime != 0.0f) {
         cam = pool->m_ActiveList.m_pHead;
         if (cam != NULL) {
-            GFX_CMD(0xE7000000, 0)
-            GFX_CMD(0xDE000000, GBI_ADDR(gRspInitDL))
-            GFX_CMD(0xDE000000, GBI_ADDR(gRdpInitDL))
-            cam->m_vp[gEvenOdd].vscale[0] = gScreenWidth;
-            cam->m_vp[gEvenOdd].vscale[1] = gScreenHeight;
-            cam->m_vp[gEvenOdd].vtrans[0] = gScreenWidth;
-            cam->m_vp[gEvenOdd].vtrans[1] = gScreenHeight;
-            GFX_CMD(0xDC080008, GBI_ADDR(&cam->m_vp[gEvenOdd]))
-            w = gScreenWidth;
-            h = gScreenHeight;
-            GFX_CMD(0xED000000, ((((s32)((f32)(w - 1) * 4.0f)) & 0xFFF) << 12) | (((s32)((f32)(h - 1) * 4.0f)) & 0xFFF))
-            GFX_CMD(0xFF100000 | ((w - 1) & 0xFFF), gEngineApp_m_pCurrentFrameData->m_pFrameBuffer)
-            GFX_CMD(0xE3000A01, 0x300000)
-            GFX_CMD(0xFCFFFFFF, 0xFFFE793C)
-            GFX_CMD(0xE200001C, 0)
-            GFX_CMD(0xF7000000, 0x10001)
-            GFX_CMD(0xF6000000 | ((w & 0x3FF) << 14) | ((h & 0x3FF) << 2), 0)
+            T2R_SetViewport(0, 0, gScreenWidth, gScreenHeight);
+            T2R_SetScissor(0, 0, gScreenWidth, gScreenHeight);
+            T2R_DrawFillPixels(0, 0, gScreenWidth, gScreenHeight, 0xFF000000u);
             Render_InvalidateModeCache();
         }
     }
@@ -1942,21 +1873,18 @@ void CCameraPool__Draw(CCameraPool *pool, void *world) {
  * split screen): four fill rectangles in fill mode, colour 0x10001. */
 void CCamera__DrawBorder(CCamera *cam) {
     f32 x, y, width, height;
-
+    int x0, y0, x1, y1;
     Render_InvalidateModeCache();
     x = cam->m_Viewport.m_ScreenPosX;
     y = cam->m_Viewport.m_ScreenPosY;
     width = cam->m_Viewport.m_Width;
     height = cam->m_Viewport.m_Height;
-    GFX_CMD(0xE7000000, 0);                     /* gDPPipeSync */
-    GFX_CMD(0xE3000A01, 0x300000);              /* gDPSetCycleType(G_CYC_FILL) */
-    GFX_CMD(0xFCFFFFFF, 0xFFFE793C);            /* gDPSetCombineMode */
-    GFX_CMD(0xE200001C, 0);                     /* gDPSetRenderMode */
-    GFX_CMD(0xF7000000, 0x10001);               /* gDPSetFillColor */
-    FILL_RECT(x, y, x + width - 1.0f, y);
-    FILL_RECT(x, y + height - 1.0f, x + width - 1.0f, y + height - 1.0f);
-    FILL_RECT(x, y, x, y + height - 1.0f);
-    FILL_RECT(x + width - 1.0f, y, x + width, y + height - 1.0f);
+    x0 = (int) x; y0 = (int) y;
+    x1 = (int) (x + width); y1 = (int) (y + height);
+    T2R_DrawFillPixels(x0, y0, x1 - 1, y0 + 1, 0xFF000000u);
+    T2R_DrawFillPixels(x0, y1 - 1, x1 - 1, y1, 0xFF000000u);
+    T2R_DrawFillPixels(x0, y0, x0 + 1, y1 - 1, 0xFF000000u);
+    T2R_DrawFillPixels(x1 - 1, y0, x1, y1 - 1, 0xFF000000u);
 }
 
 #include "globals/strings.h"
@@ -2233,11 +2161,7 @@ void CCamera__DrawGlare(CCamera *cam, f32 x, f32 y, f32 alpha, s32 sun, s32 unus
     if (alpha != 0.0f) {
         dx = (f32) (gScreenWidth / 2) - x;
         dy = (f32) (gScreenHeight / 2) - y;
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xE3001201;             /* gDPSetTextureFilter(bilerp) */
-            g->w1 = 0x2000;
-        }
+        T2R_SetTextureFilter(0x2000);
         dist = func_00298470(dx * dx + dy * dy);
         if (sun == 0) {
             t = dist / func_00298470((f32) (gScreenWidth * gScreenWidth) * 0.25f + (f32) (gScreenHeight * gScreenHeight) * 0.25f);
@@ -2311,15 +2235,11 @@ void CCamera__DrawGlare(CCamera *cam, f32 x, f32 y, f32 alpha, s32 sun, s32 unus
                 return;
             }
             if (sun && i == 0) {
-                g = gDList++;
-                g->w0 = 0xFB000000;                     /* gDPSetEnvColor */
-                g->w1 = (u32) (alpha * 255.0f) | 0xFFFFFF00;
+                T2R_SetEnvColor(255, 255, 255, (int) (alpha * 255.0f));
                 Hud_DrawSprite(0x258, 0, (s32) (x - radius), (s32) (y - radius), t, t, 1);
             } else {
-                g = gDList++;
-                g->w0 = 0xFB000000;
-                g->w1 = (u8) colours[i * 3] << 24 | (u8) colours[i * 3 + 1] << 16 | (u8) colours[i * 3 + 2] << 8
-                      | ((u32) (opacities[i] * alpha) & 0xFF);
+                T2R_SetEnvColor(colours[i * 3], colours[i * 3 + 1], colours[i * 3 + 2],
+                                (int) ((u32) (opacities[i] * alpha) & 0xFF));
                 Hud_DrawSprite(0x259, 0, (s32) (x - radius), (s32) (y - radius), t, t, 1);
             }
             i++;
@@ -2357,12 +2277,8 @@ void CCamera__DrawGlares(CCamera *cam) {
     mask = 8 << cam->m_Index;
     Hud_SetupTextureMode(0x64);
     Render_SetRenderMode(0x1A);
-#ifdef TARGET_PORT /* one host Gfx (the N64 code writes two u32 words and steps 8 bytes) */
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3001201; /* gDPSetTextureFilter(G_TF_BILERP) */
-        g->w1 = 0x2000;
-    }
+#ifdef TARGET_PORT
+    T2R_SetTextureFilter(0x2000);
 #else
     pp = (u32 **) &gDList;
     q0 = *pp;
@@ -2713,10 +2629,7 @@ void CCamera__StartWarp2(CCamera *cam) {
 /* Loads the camera's on-screen (2D) projection for this frame's buffer:
  * gSPMatrix(G_MTX_PROJECTION | G_MTX_LOAD). */
 void CCamera__LoadOnScreenProjection(CCamera *cam) {
-    Gfx *g = gDList++;
-
-    g->w0 = 0xDA380007;
-    g->w1 = GBI_ADDR(&cam->m_mOnScreenProjection[gEvenOdd]);
+    T2R_LoadProjection(&cam->m_mOnScreenProjection[gEvenOdd]);
 }
 
 void CVector3__Subtract(CVector3 *out, CVector3 *a, CVector3 *b);     /* out = a - b */

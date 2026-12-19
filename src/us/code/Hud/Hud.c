@@ -7,6 +7,8 @@
 #include "structs/player.h"
 #include "globals/game.h"
 #include "globals/render.h"
+#include "t2native.h"
+#include <stdio.h>
 
 extern s32 Cinema_PathPlaying(void);
 void Hud_GetSpriteSize(s32 arg0, s32 arg1, s32 *arg2, s32 *arg3);
@@ -193,19 +195,15 @@ void COverlay__Update(COverlay *ov) {
 #define CLAMP0(v) ((v) > 0 ? (v) : 0)
 
 void Hud_DrawBoxOutline(s32 x0, s32 y0, s32 x1, s32 y1, s32 border, u8 r, u8 g, u8 b, u8 a) {
-    gDPPipeSync(gDList++);
-    gDPSetPrimColor(gDList++, 255, 255, r, g, b, a);
-    gDPFillRectangle(gDList++, CLAMP0(x0), CLAMP0(y0), CLAMP0(x1), CLAMP0(y0 + border));
-    gDPFillRectangle(gDList++, CLAMP0(x0), CLAMP0(y1 - border), CLAMP0(x1), CLAMP0(y1));
-    gDPFillRectangle(gDList++, CLAMP0(x0), CLAMP0(y0 + border), CLAMP0(x0 + border), CLAMP0(y1 - border));
-    gDPFillRectangle(gDList++, CLAMP0(x1 - border), CLAMP0(y0 + border), CLAMP0(x1), CLAMP0(y1 - border));
+    T2R_HudFillRect(CLAMP0(x0), CLAMP0(y0), CLAMP0(x1), CLAMP0(y0 + border), r, g, b, a);
+    T2R_HudFillRect(CLAMP0(x0), CLAMP0(y1 - border), CLAMP0(x1), CLAMP0(y1), r, g, b, a);
+    T2R_HudFillRect(CLAMP0(x0), CLAMP0(y0 + border), CLAMP0(x0 + border), CLAMP0(y1 - border), r, g, b, a);
+    T2R_HudFillRect(CLAMP0(x1 - border), CLAMP0(y0 + border), CLAMP0(x1), CLAMP0(y1 - border), r, g, b, a);
 }
 void Hud_DrawBevelBox(s32 x0,s32 y0,s32 x1,s32 y1,s32 border,s32 invert,s32 red,s32 green,s32 blue,s32 alpha);
 
 static __inline__ void rectangle(s32 x0,s32 y0,s32 x1,s32 y1,s32 r,s32 g,s32 b,s32 a) {
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFA) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((((unsigned int)(r) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(g) & (0xFFFFFFFFU >> (32 - (8)))) << (16)) | (((unsigned int)(b) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(a) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF6) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(x1>0?x1:0) & (0xFFFFFFFFU >> (32 - (10)))) << (14)) | (((unsigned int)(y1>0?y1:0) & (0xFFFFFFFFU >> (32 - (10)))) << (2))); _gbi->w1 = ((((unsigned int)(x0>0?x0:0) & (0xFFFFFFFFU >> (32 - (10)))) << (14)) | (((unsigned int)(y0>0?y0:0) & (0xFFFFFFFFU >> (32 - (10)))) << (2))); };
+    T2R_HudFillRect(x0 > 0 ? x0 : 0, y0 > 0 ? y0 : 0, x1 > 0 ? x1 : 0, y1 > 0 ? y1 : 0, r, g, b, a);
 }
 
 void Hud_DrawBevelBox(s32 x0,s32 y0,s32 x1,s32 y1,s32 border,s32 invert,s32 red,s32 green,s32 blue,s32 alpha) {
@@ -319,80 +317,11 @@ void COnScreen__SetFontColor(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s
 void COnScreen__SetFontScale(f32 arg0, f32 arg1);
 
 void COnScreen__BeginText(void) {
-    sptr texture;
-
-    texture = COnScreen__GetFontTexture();
+    sptr texture = COnScreen__GetFontTexture();
     if (texture != 0) {
-        {
-            Gfx *g;
-            g = gDList++;
-            g->w0 = 0xE7000000;     /* gDPPipeSync */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xE3000A01;     /* gDPSetCycleType(G_CYC_2CYCLE) */
-            g->w1 = 0x00100000;
-        }
-
         Render_SetCombineMode(0x1A);
-#ifdef TARGET_PORT
-        /* Mode 0x1A is ((ENV - PRIM) * TEXEL1 + PRIM, TEXEL0 * ENV alpha) in two cycles, and tile 1
-         * (below) has line 0. The RDP's texel address is tmem + t * line + s, so every row of tile 1
-         * is row 0 of the font block, 16 texels of 0xF: TEXEL1 is 1 and the text is the environment
-         * colour. Fast3D makes an empty texture of a line-0 tile (TEXEL1 0): the text came out in the
-         * dark primitive colour (docs/port/FIDELITY.md 2.3). The same colour on the host: ENV for
-         * the colour, the alpha unchanged (round 11 z5). */
-        {
-            Gfx *g = gDList++;
-            g->w0 = 0xFCFF9BFF;     /* gDPSetCombineLERP(0, 0, 0, ENV, TEXEL0, 0, ENV, 0, 0, 0, 0, COMBINED, ...) */
-            g->w1 = 0xFFFEFE38;
-        }
-#endif
         Render_SetRenderMode(0x15);
-
         gLoadedFont = 0;
-        {
-            Gfx *g;
-            g = gDList++;
-            g->w0 = 0xD7000002;     /* gSPTexture(0x8000, 0x8000, 0, 0, G_ON) */
-            g->w1 = 0x80008000;
-            g = gDList++;
-            g->w0 = 0xE3001001;     /* gDPSetTextureLUT(G_TT_NONE) */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xE3000C00;     /* gDPSetTexturePersp(G_TP_NONE) */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xE3001201;     /* gDPSetTextureFilter(G_TF_BILERP) */
-            g->w1 = 0x2000;
-            g = gDList++;
-            g->w0 = 0xFD900000;     /* gDPSetTextureImage(I, 16b, 1, texture) */
-            g->w1 = texture;
-            g = gDList++;
-            g->w0 = 0xF5900000;     /* gDPSetTile(I, 16b, 0, 0, G_TX_LOADTILE, ...) */
-            g->w1 = 0x07000000;
-            g = gDList++;
-            g->w0 = 0xE6000000;     /* gDPLoadSync */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xF3000000;     /* gDPLoadBlock(G_TX_LOADTILE, 0, 0, 143, 2048) */
-            g->w1 = 0x0708F800;
-            g = gDList++;
-            g->w0 = 0xE7000000;     /* gDPPipeSync */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xF5800400;     /* gDPSetTile(I, 4b, 2, 0, G_TX_RENDERTILE, ...) */
-            g->w1 = 0;
-            g = gDList++;
-            g->w0 = 0xF2000000;     /* gDPSetTileSize(G_TX_RENDERTILE, 0, 0, 92, 92) */
-            g->w1 = 0x0005C05C;
-            g = gDList++;
-            g->w0 = 0xF5800000;     /* gDPSetTile(I, 4b, 0, 0, 1, ...) */
-            g->w1 = 0x01000000;
-            g = gDList++;
-            g->w0 = 0xF2000000;     /* gDPSetTileSize(1, 0, 0, 60, 60) */
-            g->w1 = 0x0103C03C;
-        }
-
         COnScreen__SetFontColor(0xC8, 0xC8, 0x8A, 0x56, 0x47, 0x2F);
         COnScreen__SetFontScale(1.0f, 1.0f);
         gEngineApp_m_OnScreen_m_ShadowXOff[0] = 2;
@@ -404,50 +333,13 @@ void COnScreen__BeginText(void) {
  * would: set the image, the load tile, sync, load the block, then the render
  * tile and its size (16x16). */
 void COnScreen__SelectNormalFont(void) {
-    Gfx *g;
-    sptr tex = COnScreen__GetFontTexture();
-
-    if (tex != 0) {
-        gLoadedFont = 0;
-        g = gDList++;
-        g->w0 = 0xFD900000;
-        g->w1 = tex;
-        g = gDList++;
-        g->w0 = 0xF5900100;
-        g->w1 = 0x07010040;
-        g = gDList++;
-        g->w0 = 0xE6000000;
-        g->w1 = 0;
-        g = gDList++;
-        g->w0 = 0xF3000000;
-        g->w1 = 0x0703F800;
-        g = gDList++;
-        g->w0 = 0xE7000000;
-        g->w1 = 0;
-        g = gDList++;
-        g->w0 = 0xF5800300;
-        g->w1 = 0x00010040;
-        g = gDList++;
-        g->w0 = 0xF2000000;
-        g->w1 = 0x0003C03C;
-    }
+    if (COnScreen__GetFontTexture() != 0) gLoadedFont = 0;
 }
 
 /* Loads a 16-bit I texture (gDPLoadTextureBlock-style) for the image returned
  * by COnScreen__GetFontTexture. */
 void COnScreen__SelectFont3(void) {
-    void *image = COnScreen__GetFontTexture();
-
-    if (image != NULL) {
-        gLoadedFont = 3;
-        GFX_CMD(0xFD900000, GBI_ADDR(image));            /* gDPSetTextureImage */
-        GFX_CMD(0xF5900100, 0x07010040);            /* gDPSetTile */
-        GFX_CMD(0xE6000000, 0);                     /* gDPLoadSync */
-        GFX_CMD(0xF3000000, 0x0703F800);            /* gDPLoadBlock */
-        GFX_CMD(0xE7000000, 0);                     /* gDPPipeSync */
-        GFX_CMD(0xF5800300, 0x00010040);            /* gDPSetTile */
-        GFX_CMD(0xF2000000, 0x0003C03C);            /* gDPSetTileSize */
-    }
+    if (COnScreen__GetFontTexture() != NULL) gLoadedFont = 3;
 }
 
 /* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802A7AA4_de_3.c, func_802A8710_de.
@@ -458,90 +350,15 @@ void COnScreen__SelectFont3(void) {
 void COnScreen__SelectSmallFont(void);
 
 void COnScreen__SelectSmallFont(void) {
-    Gfx *cmd;
-    sptr v0;
-    v0 = COnScreen__GetFontTexture();
-    if (v0 != 0) {
-        gLoadedFont = 1;
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(v0)); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(31) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(2048) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(3) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); };
-        cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(60) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(28) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); };
-    }
+    if (COnScreen__GetFontTexture() != 0) gLoadedFont = 1;
 }
 
 void COnScreen__SelectTinyFont(void) {
-    void *tex = COnScreen__GetFontTexture();
-    if (tex != ((void *)0)) {
-        gLoadedFont = 4;
-        { Gfx *_g = gDList++; _g->w0 = (0xFD900000); _g->w1 = (GBI_ADDR(tex)); };
-        { Gfx *_g = gDList++; _g->w0 = (0xF5900100); _g->w1 = (0x0700C040); };
-        { Gfx *_g = gDList++; _g->w0 = (0xE6000000); _g->w1 = (0); };
-        { Gfx *_g = gDList++; _g->w0 = (0xF3000000); _g->w1 = (0x0701F800); };
-        { Gfx *_g = gDList++; _g->w0 = (0xE7000000); _g->w1 = (0); };
-        { Gfx *_g = gDList++; _g->w0 = (0xF5800300); _g->w1 = (0x0000C040); };
-        { Gfx *_g = gDList++; _g->w0 = (0xF2000000); _g->w1 = (0x0003C01C); };
-    }
+    if (COnScreen__GetFontTexture() != 0) gLoadedFont = 4;
 }
 
 void Hud_DrawGlyph16x8(sptr texture, f32 x, f32 y, f32 sx, f32 sy) {
-    Gfx *g;
-    s32 xh, yh, xl, yl;
-    s32 dsdx;
-    s32 dtdy;
-
-    dsdx = 1 << 10;
-    if (sx != 0.0f) {
-        dsdx = (1.0f / sx) * dsdx;
-    }
-    dtdy = 1 << 10;
-    if (sy != 0.0f) {
-        dtdy = (1.0f / sy) * dtdy;
-    }
-    xh = (x + sx * 16.0f) * 4.0f;
-    yh = (y + sy * 8.0f) * 4.0f;
-    xl = x * 4.0f;
-    yl = y * 4.0f;
-    g = gDList++;
-    g->w0 = 0xFD900000;         /* gDPSetTextureImage(I, 16b, 1, texture) */
-    g->w1 = texture;
-    g = gDList++;
-    g->w0 = 0xF5900000;         /* gDPSetTile(I, 16b, 0, 0, G_TX_LOADTILE, ...) */
-    g->w1 = 0x0708C240;
-    g = gDList++;
-    g->w0 = 0xE6000000;         /* gDPLoadSync */
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xF3000000;         /* gDPLoadBlock(G_TX_LOADTILE, 0, 0, 31, 2048) */
-    g->w1 = 0x0701F800;
-    g = gDList++;
-    g->w0 = 0xE7000000;         /* gDPPipeSync */
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xF5800200;         /* gDPSetTile(I, 4b, 1, 0, G_TX_RENDERTILE, ...) */
-    g->w1 = 0x0008C240;
-    g = gDList++;
-    g->w0 = 0xF2000000;         /* gDPSetTileSize(G_TX_RENDERTILE, 0, 0, 60, 28) */
-    g->w1 = 0x0003C01C;
-    g = gDList++;           /* gSPTextureRectangle */
-    g->w0 = 0xE4000000 | ((xh & 0xFFF) << 12) | (yh & 0xFFF);
-    g->w1 = ((xl & 0xFFF) << 12) | (yl & 0xFFF);
-    g = gDList++;
-    g->w0 = 0xE1000000;
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xF1000000;
-    g->w1 = (dsdx << 16) | (dtdy & 0xFFFF);
+    T2R_HudDrawTile(0, (const void *) texture, NULL, 16, 8, x, y, 16.0f * sx, 8.0f * sy, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 extern f32 Menu_CharWidth(s32 ch, s32 next, f32 a, f32 b);    /* kerned advance */
@@ -587,30 +404,14 @@ void COnScreen__DrawText(u8 *text, f32 x, f32 y, f32 width, f32 height, s32 shad
     f32 a;
     f32 b;
 
-    {
-        Gfx *g;
-        g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-    }
     if (shadow) {
-        Gfx *g;
-        g = gDList++;
-        g->w0 = 0xFB000000;     /* gDPSetEnvColor(0, 0, 0, alpha) */
-        g->w1 = (u8) alpha;
-        g = gDList++;
-        g->w0 = 0xFA000000;     /* gDPSetPrimColor(0, 0, 0, 0, 0, 255) */
-        g->w1 = 0xFF;
+        T2R_SetEnvColor(0, 0, 0, (int) alpha);
+        T2R_SetPrimColor(0, 0, 0, 0, 255);
         x += style->m_ShadowXOff * (gScreenWidth / 284);
         y += style->m_ShadowYOff * (gScreenHeight / 222);
     } else {
-        Gfx *g;
-        g = gDList++;
-        g->w0 = 0xFB000000;     /* gDPSetEnvColor */
-        g->w1 = ((u8) style->m_TopR << 24) | ((u8) style->m_TopG << 16) | ((u8) style->m_TopB << 8) | (u8) alpha;
-        g = gDList++;
-        g->w0 = 0xFA000000;     /* gDPSetPrimColor(0, 0, ...) */
-        g->w1 = ((u8) style->m_BottomR << 24) | ((u8) style->m_BottomG << 16) | ((u8) style->m_BottomB << 8) | 0xFF;
+        T2R_SetEnvColor(style->m_TopR, style->m_TopG, style->m_TopB, alpha);
+        T2R_SetPrimColor(0, style->m_BottomR, style->m_BottomG, style->m_BottomB, 255);
     }
     switch (language) {
     case 2:
@@ -730,18 +531,8 @@ void COnScreen__DrawString(u8 *text, s32 x, s32 y, s32 alpha, s32 centred, s32 s
         }
         x -= (s32) (width * 0.5f);
     }
-    {
-        Gfx *g;
-        g = gDList++;
-        g->w0 = 0xE7000000;     /* gDPPipeSync */
-        g->w1 = 0;
-        g = gDList++;
-        g->w0 = 0xFB000000;     /* gDPSetEnvColor */
-        g->w1 = ((u8) style->m_TopR << 24) | ((u8) style->m_TopG << 16) | ((u8) style->m_TopB << 8) | (u8) alpha;
-        g = gDList++;
-        g->w0 = 0xFA000000;     /* gDPSetPrimColor(0, 0, ...) */
-        g->w1 = ((u8) style->m_BottomR << 24) | ((u8) style->m_BottomG << 16) | ((u8) style->m_BottomB << 8) | 0xFF;
-    }
+    T2R_SetEnvColor(style->m_TopR, style->m_TopG, style->m_TopB, alpha);
+    T2R_SetPrimColor(0, style->m_BottomR, style->m_BottomG, style->m_BottomB, 255);
     switch (gLoadedFont) {
     case 3:
         break;
@@ -765,71 +556,40 @@ extern void Render_SetCombineMode(s32 arg0);
 extern void Render_SetRenderMode(s32 arg0);
 
 void Hud_SetupTextureMode(s32 color) {
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (20) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x1)) << 20))); };
     Render_SetCombineMode(0x1B);
     Render_SetRenderMode(0x19);
-    {
-        Gfx *cmd = gDList++;
-        { Gfx *_gbi = (Gfx *)(cmd); _gbi->w0 = ((((unsigned int)(0xFB) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (16)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(color) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); };
-    }
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xD7) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (11)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (8)) | (((unsigned int)(((unsigned int)(1))) & (0xFFFFFFFFU >> (32 - (7)))) << (1))); _gbi->w1 = ((((unsigned int)(32768) & (0xFFFFFFFFU >> (32 - (16)))) << (16)) | (((unsigned int)(32768) & (0xFFFFFFFFU >> (32 - (16)))) << (0))); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (14) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x0)) << 14))); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (19) - (1)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x0)) << 19))); };
-    if (gResolution == 0) { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (12) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x0)) << 12))); }; } else { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(32 - (12) - (2)) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)((2) - 1) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((unsigned int)((((unsigned int)(0x2)) << 12))); }; }
+    T2R_SetEnvColor(255, 255, 255, (int) color);
+    T2R_SetTextureFilter(0x2000);
+    T2R_SetTextureLUT(0);
 }
 
 void Hud_DrawMaskedBlock(void *pTexture, void *pOpacity, int XPos, int YPos, int TextureWidth, int TextureHeight) {
-    { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(pOpacity)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)((((((TextureWidth*TextureHeight+3)>>2)-1)<2047?(((TextureWidth*TextureHeight+3)>>2)-1):2047)))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)((((1<<11)+(1>(TextureWidth/16)?1:(TextureWidth/16))-1)/(1>(TextureWidth/16)?1:(TextureWidth/16))))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((u32)(((((TextureWidth>>1)+7)>>3)))) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)(((TextureWidth-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)(((TextureHeight-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; }
-    { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(pTexture)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)((((TextureWidth*TextureHeight-1)<2047?(TextureWidth*TextureHeight-1):2047)))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)((((1<<11)+(1>(TextureWidth*2/8)?1:(TextureWidth*2/8))-1)/(1>(TextureWidth*2/8)?1:(TextureWidth*2/8))))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((u32)((((TextureWidth*2)+7)>>3))) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)(((TextureWidth-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)(((TextureHeight-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; }
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((u32)((TextureWidth/16))) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); };
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(1) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)(((TextureWidth-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)(((TextureHeight-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); };
-    { Gfx *g=gDList++; { Gfx *_gbi = (Gfx *)(g); _gbi->w0 = ((((unsigned int)(0xE4) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)((XPos+TextureWidth)<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((YPos+TextureHeight)<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(XPos<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(YPos<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)(0)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)((((u32)((1<<10)) & 0xFFFF) << ((16)))|(((u32)((1<<10)) & 0xFFFF) << ((0))))); }; }
+    T2R_HudDrawTile(1, pTexture, pOpacity, TextureWidth, TextureHeight,
+                    (float) XPos, (float) YPos, (float) TextureWidth, (float) TextureHeight,
+                    0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void Hud_DrawMaskedBlockScaled(u16 *image, u8 *mask, f32 x, f32 y, s32 texWidth, s32 texHeight, f32 scaleX, f32 scaleY) {
-    int dsdx = 1024, dtdy;
-    int xl, yl, xh, yh;
-
-    if (scaleX != 0.0f) {
-        dsdx = dsdx / scaleX;
-    }
-    dtdy = 1024;
-    if (scaleY != 0.0f) {
-        dtdy = dtdy / scaleY;
-    }
-    xl = x * 4.0f;
-    xh = (x + texWidth * scaleX) * 4.0f;
-    yl = y * 4.0f;
-    yh = (y + texHeight * scaleY) * 4.0f;
-
-    gDPLoadMultiBlock_4b(gDList++, mask, 0x100, 0, G_IM_FMT_I, texWidth, texHeight, 0, G_TX_WRAP, G_TX_WRAP, 0, 0, G_TX_NOLOD, G_TX_NOLOD);
-    gDPLoadTextureBlock(gDList++, image, G_IM_FMT_RGBA, G_IM_SIZ_16b, texWidth, texHeight, 0, G_TX_WRAP, G_TX_WRAP, 0, 0, G_TX_NOLOD, G_TX_NOLOD);
-    gDPSetTile(gDList++, G_IM_FMT_I, G_IM_SIZ_4b, texWidth / 16, 0x100, 1, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTileSize(gDList++, 1, 0, 0, (texWidth - 1) << 2, (texHeight - 1) << 2);
-    gSPScisTextureRectangle(gDList++, xl, yl, xh, yh, 0, 0, 0, dsdx, dtdy);
+    T2R_HudDrawTile(1, image, mask, texWidth, texHeight, x, y,
+                    (float) texWidth * scaleX, (float) texHeight * scaleY,
+                    0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void Hud_DrawMaskedBlockAt(u16 *image, u8 *mask, s32 x, s32 y, s32 width, s32 height, s32 s, s32 t) {
-    gDPLoadMultiBlock_4b(gDList++, mask, 0x100, 0, G_IM_FMT_I, width, height, 0, G_TX_WRAP, G_TX_WRAP, 5, 5, G_TX_NOLOD, G_TX_NOLOD);
-    gDPLoadTextureBlock(gDList++, image, G_IM_FMT_RGBA, G_IM_SIZ_16b, width, height, 0, G_TX_WRAP, G_TX_WRAP, 5, 5, G_TX_NOLOD, G_TX_NOLOD);
-    gDPSetTile(gDList++, G_IM_FMT_I, G_IM_SIZ_4b, width / 16, 0x100, 1, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTileSize(gDList++, 1, 0, 0, (width - 1) << 2, (height - 1) << 2);
-    gSPTextureRectangle(gDList++, x << 2, y << 2, (x + (width - s)) << 2, (y + (height - t)) << 2, 0, s << 5, t << 5, 1 << 10,
-                        1 << 10);
+    T2R_HudDrawTile(1, image, mask, width, height, (float) x, (float) y,
+                    (float) (width - s), (float) (height - t),
+                    (float) s / (float) width, (float) t / (float) height, 1.0f, 1.0f);
 }
 
 void Hud_DrawMaskedBlockSized(u16 *image, u8 *mask, s32 x, s32 y, s32 texWidth, s32 texHeight, s32 width, s32 height) {
-    gDPLoadMultiBlock_4b(gDList++, mask, 0x100, 0, G_IM_FMT_I, texWidth, texHeight, 0, G_TX_WRAP, G_TX_WRAP, 0, 0, G_TX_NOLOD, G_TX_NOLOD);
-    gDPLoadTextureBlock(gDList++, image, G_IM_FMT_RGBA, G_IM_SIZ_16b, texWidth, texHeight, 0, G_TX_WRAP, G_TX_WRAP, 0, 0, G_TX_NOLOD, G_TX_NOLOD);
-    gDPSetTile(gDList++, G_IM_FMT_I, G_IM_SIZ_4b, texWidth / 16, 0x100, 1, 0, 0, 0, 0, 0, 0, 0);
-    gDPSetTileSize(gDList++, 1, 0, 0, (texWidth - 1) << 2, (texHeight - 1) << 2);
-    gSPTextureRectangle(gDList++, x << 2, y << 2, (x + width) << 2, (y + height) << 2, 0, 0, 0, 1 << 10, 1 << 10);
+    T2R_HudDrawTile(1, image, mask, texWidth, texHeight, (float) x, (float) y,
+                    (float) width, (float) height, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void Hud_DrawI4Block(void *pTexture, int XPos, int YPos, int TextureWidth, int TextureHeight) {
-    { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(pTexture)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)((((((TextureWidth*TextureHeight+3)>>2)-1)<2047?(((TextureWidth*TextureHeight+3)>>2)-1):2047)))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)((((1<<11)+(1>(TextureWidth/16)?1:(TextureWidth/16))-1)/(1>(TextureWidth/16)?1:(TextureWidth/16))))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((u32)(((((TextureWidth>>1)+7)>>3)))) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)(((TextureWidth-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)(((TextureHeight-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; }
-    { Gfx *g=gDList++; { Gfx *_gbi = (Gfx *)(g); _gbi->w0 = ((((unsigned int)(0xE4) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)((XPos+TextureWidth)<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((YPos+TextureHeight)<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(XPos<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(YPos<<2) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)(0)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)((((u32)((1<<10)) & 0xFFFF) << ((16)))|(((u32)((1<<10)) & 0xFFFF) << ((0))))); }; }
+    T2R_HudDrawTile(0, pTexture, NULL, TextureWidth, TextureHeight,
+                    (float) XPos, (float) YPos, (float) TextureWidth, (float) TextureHeight,
+                    0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 /* One block of a tiled image: its size, then its 16-bit texels (and, for an
@@ -855,23 +615,9 @@ void Hud_DrawI4BlockScaled(void *pTexture, f32 XPos, f32 YPos, int TextureWidth,
 /* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802A7AA4_de_5.c, func_802A9EE8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 void Hud_DrawI4BlockScaled(void *pTexture, f32 XPos, f32 YPos, int TextureWidth, int TextureHeight, f32 ScaleX, f32 ScaleY) {
-    int dsdx;
-    int dtdy;
-    int xl, yl, xh, yh;
-    dsdx = 1 << 10;
-    if (ScaleX != 0.0f) {
-        dsdx = dsdx / ScaleX;
-    }
-    dtdy = 1 << 10;
-    if (ScaleY != 0.0f) {
-        dtdy = dtdy / ScaleY;
-    }
-    xl = XPos * 4.0f;
-    xh = (XPos + TextureWidth * ScaleX) * 4.0f;
-    yl = YPos * 4.0f;
-    yh = (YPos + TextureHeight * ScaleY) * 4.0f;
-    { { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFD) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((1) - 1) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = (GBI_ADDR(pTexture)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(2) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE6) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF3) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)((((((TextureWidth*TextureHeight+3)>>2)-1)<2047?(((TextureWidth*TextureHeight+3)>>2)-1):2047)))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)((((1<<11)+(1>(TextureWidth/16)?1:(TextureWidth/16))-1)/(1>(TextureWidth/16)?1:(TextureWidth/16))))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF5) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(4) & (0xFFFFFFFFU >> (32 - (3)))) << (21)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (2)))) << (19)) | (((unsigned int)((u32)(((((TextureWidth>>1)+7)>>3)))) & (0xFFFFFFFFU >> (32 - (9)))) << (9)) | (((unsigned int)(256) & (0xFFFFFFFFU >> (32 - (9)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (20)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (18)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (14)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (10)) | (((unsigned int)((((unsigned int)(0x0)) << 1)) & (0xFFFFFFFFU >> (32 - (2)))) << (8)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (4)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (4)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF2) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)((u32)(((TextureWidth-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)((u32)(((TextureHeight-1)<<2))) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; }
-    { Gfx *g=gDList++; { Gfx *_gbi = (Gfx *)(g); _gbi->w0 = ((((unsigned int)(0xE4) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(xh) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(yh) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); _gbi->w1 = ((((unsigned int)(0) & (0xFFFFFFFFU >> (32 - (3)))) << (24)) | (((unsigned int)(xl) & (0xFFFFFFFFU >> (32 - (12)))) << (12)) | (((unsigned int)(yl) & (0xFFFFFFFFU >> (32 - (12)))) << (0))); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)(0)); }; { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF1) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = ((unsigned int)((((u32)((dsdx)) & 0xFFFF) << ((16)))|(((u32)((dtdy)) & 0xFFFF) << ((0))))); }; }
+    T2R_HudDrawTile(0, pTexture, NULL, TextureWidth, TextureHeight, XPos, YPos,
+                    (float) TextureWidth * ScaleX, (float) TextureHeight * ScaleY,
+                    0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 #define NEXT_BLOCK(b, size)                                 \
@@ -981,11 +727,6 @@ void Hud_DrawImageFrame(void *table, s32 frame, s32 x, s32 y, f32 scaleX, f32 sc
     TileGrid *grid;
     u8 opaque;
 
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;                         /* gDPPipeSync */
-        g->w1 = 0;
-    }
     if (table != NULL) {
         Hud_GetImageFrame((FrameTable **) table, frame, (void **) &grid, &opaque);
         if (grid != NULL) {
@@ -1161,22 +902,13 @@ void Render_SetRenderMode(s32);
 void Render_SetCombineMode(s32);
 
 void Hud_SetupFillMode(void) {
-    Gfx *g;
-
-    g = gDList++;
-    g->w0 = 0xE7000000;
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xE3000A01;
-    g->w1 = 0;
+    T2R_SetCycleType(1);
     Render_SetRenderMode(0x15);
     Render_SetCombineMode(0x19);
 }
 
 void Hud_FillRect(s32 x0,s32 y0,s32 x1,s32 y1,u8 r,u8 g,u8 b,u8 a) {
- { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xE7) & (0xFFFFFFFFU >> (32 - (8)))) << (24))); _gbi->w1 = (0); };
- { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xFA) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(255) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = ((((unsigned int)(r) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(g) & (0xFFFFFFFFU >> (32 - (8)))) << (16)) | (((unsigned int)(b) & (0xFFFFFFFFU >> (32 - (8)))) << (8)) | (((unsigned int)(a) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); };
- { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xF6) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(((x1))>((0))?((x1)):((0))) & (0xFFFFFFFFU >> (32 - (10)))) << (14)) | (((unsigned int)(((y1))>((0))?((y1)):((0))) & (0xFFFFFFFFU >> (32 - (10)))) << (2))); _gbi->w1 = ((((unsigned int)(((x0))>((0))?((x0)):((0))) & (0xFFFFFFFFU >> (32 - (10)))) << (14)) | (((unsigned int)(((y0))>((0))?((y0)):((0))) & (0xFFFFFFFFU >> (32 - (10)))) << (2))); };
+    T2R_HudFillRect(x0 > 0 ? x0 : 0, y0 > 0 ? y0 : 0, x1 > 0 ? x1 : 0, y1 > 0 ? y1 : 0, r, g, b, a);
 }
 
 /* The font colour COnScreen__SetFontColor sets (gEngineApp_m_OnScreen_m_TopR): six words, in argument order. */
@@ -1218,38 +950,7 @@ void COnScreen__SelectFont2(void) {
 }
 
 void Hud_DrawGlyph16x16(sptr texture, f32 x, f32 y, f32 sx, f32 sy) {
-    Gfx *g;
-    s32 xh, yh, xl, yl;
-    s32 dsdx;
-    s32 dtdy;
-
-    dsdx = 1 << 10;
-    if (sx != 0.0f) {
-        dsdx = (1.0f / sx) * dsdx;
-    }
-    dtdy = 1 << 10;
-    if (sy != 0.0f) {
-        dtdy = (1.0f / sy) * dtdy;
-    }
-    xh = (x + sx * 16.0f) * 4.0f;
-    yh = (y + sy * 16.0f) * 4.0f;
-    xl = x * 4.0f;
-    yl = y * 4.0f;
-    g = gDList++;
-    g->w0 = 0xFD900000;         /* gDPSetTextureImage(I, 16b, 1, texture) */
-    g->w1 = texture;
-    g = gDList++;
-    g->w0 = 0xDE000000;         /* gSPDisplayList */
-    g->w1 = GBI_ADDR(sHudGlyph16x16LoadDL);
-    g = gDList++;           /* gSPTextureRectangle */
-    g->w0 = 0xE4000000 | ((xh & 0xFFF) << 12) | (yh & 0xFFF);
-    g->w1 = ((xl & 0xFFF) << 12) | (yl & 0xFFF);
-    g = gDList++;
-    g->w0 = 0xE1000000;
-    g->w1 = 0;
-    g = gDList++;
-    g->w0 = 0xF1000000;
-    g->w1 = (dsdx << 16) | (dtdy & 0xFFFF);
+    T2R_HudDrawTile(0, (const void *) texture, NULL, 16, 16, x, y, 16.0f * sx, 16.0f * sy, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void COnScreen__DrawTextShadowed(sptr arg0, f32 arg1, f32 arg2, f32 arg3, f32 arg4, s32 arg5, s32 arg6, s32 arg7) {
@@ -1264,7 +965,7 @@ void COnScreen__DrawTextShadowed(sptr arg0, f32 arg1, f32 arg2, f32 arg3, f32 ar
 s32 Hud_DrawSprite(s32 arg0, s32 arg1, s16 arg2, s16 arg3, f32 arg4, f32 arg5, s32 arg6) {
     sptr temp_v0;
 
-    if (((u32) (gDisplayListSize - ((u32) ((sptr) gDList - (sptr) gEngineApp_m_pCurrentFrameData->m_pDisplayList) / GFX_SIZE)) < 0x3E8U) || (gPersistentDataLoaded == 0) || (temp_v0 = CScene__LoadGraphicSet(&gScene, arg0, 0, 1), (temp_v0 == 0))) {
+    if ((gPersistentDataLoaded == 0) || (temp_v0 = CScene__LoadGraphicSet(&gScene, arg0, 0, 1), (temp_v0 == 0))) {
         return 0;
     }
     Hud_DrawImageFrame((void *) temp_v0, arg1, (s16) arg2, (s16) arg3, arg4, arg5, arg6); /* The ROM's caller narrows the coordinates to s16 at the call. */

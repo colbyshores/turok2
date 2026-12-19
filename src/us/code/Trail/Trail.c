@@ -405,6 +405,8 @@ void Trail_PlaceNodes(Swoosh *e) {
 
 #include "gfx.h"
 #include "gbi_t2.h"
+#include "t2native.h"
+#include <stdlib.h>
 #include "protos/cache.h"
 
 /* Draws a textured trail: spaces the texture along the tail by length, picks
@@ -420,25 +422,74 @@ s32 Trail_GetAnimFrame(Swoosh *anim, SwooshInfo *def, s32 *count);
 extern void Texture_Load(void *slot, void *model, s32 frame, s32 a, s32 b, s32 c, s32 d, s32 e, s32 f);
 sptr RibbonVtxPool_Alloc(void *arg0, s32 arg1);
 
+extern void turok_n64mtx_to_float(const void *mtx, float out[16]);
+extern unsigned char gIdentityMtx[0x40];
+
+static void trail_cpu_row(const Vtx_t *src, int count, const void *mtx, T2RVtx *out)
+{
+    float m[16];
+    int i;
+    turok_n64mtx_to_float(mtx, m);
+    for (i = 0; i < count; i++) {
+        float x = (float) src[i].ob[0], y = (float) src[i].ob[1], z = (float) src[i].ob[2];
+        out[i].x = x * m[0] + y * m[4] + z * m[8] + m[12];
+        out[i].y = x * m[1] + y * m[5] + z * m[9] + m[13];
+        out[i].z = x * m[2] + y * m[6] + z * m[10] + m[14];
+        out[i].u = (float) src[i].tc[0];
+        out[i].v = (float) src[i].tc[1];
+        out[i].rgba[0] = src[i].cn[0]; out[i].rgba[1] = src[i].cn[1];
+        out[i].rgba[2] = src[i].cn[2]; out[i].rgba[3] = src[i].cn[3];
+    }
+}
+
+static void trail_stage_strip(const Vtx_t *row0, const Vtx_t *row1, int count,
+                              const void *mtx0, const void *mtx1, int closed)
+{
+    T2RVtx *a;
+    T2RVtx *b;
+    T2RVtx *tri;
+    int edges = count - 1;
+    int ntri = edges * 2 + (closed ? 2 : 0);
+    int t = 0;
+    int i;
+    if (count < 2) return;
+    a = (T2RVtx *) malloc((size_t) count * sizeof *a);
+    b = (T2RVtx *) malloc((size_t) count * sizeof *b);
+    tri = (T2RVtx *) malloc((size_t) (ntri * 3) * sizeof *tri);
+    if (!a || !b || !tri) { free(a); free(b); free(tri); return; }
+    trail_cpu_row(row0, count, mtx0, a);
+    trail_cpu_row(row1, count, mtx1, b);
+    for (i = 0; i < edges; i++) {
+        tri[t++] = a[i]; tri[t++] = b[i]; tri[t++] = b[i + 1];
+        tri[t++] = a[i]; tri[t++] = b[i + 1]; tri[t++] = a[i + 1];
+    }
+    if (closed) {
+        tri[t++] = a[edges]; tri[t++] = b[edges]; tri[t++] = b[0];
+        tri[t++] = a[edges]; tri[t++] = b[0]; tri[t++] = a[0];
+    }
+    T2R_LoadMatrix(&gIdentityMtx);
+    T2R_DrawTris(tri, t, 0);
+    free(a); free(b); free(tri);
+}
+
 void Trail_DrawTextured(void *pool, Swoosh *trail, s32 unused) {
     TextureInfo info;
     Morph storage;
     TextureInfo *anim;
     void *model;
     SwooshInfo *track;
-    SwooshNode *clock, *next, *node;
-    Gfx *vertices;
-    f32 offset;
-    f32 period;
-    f32 scale;
-    s32 count, edges, i, frame;
+    SwooshNode *clock, *next;
+    Vtx_t *row0, *row1;
+    f32 offset, period, scale;
+    s32 count, edges, frame;
+    (void) unused;
 
     track = trail->info;
     if (track->texMode == 2 && 0.0f < trail->length) {
         offset = 0.0f;
-        for (node = trail->nodes.head; node != 0; node = node->next) {
-            node->fraction = offset / trail->length;
-            offset += node->length;
+        for (clock = trail->nodes.head; clock != 0; clock = clock->next) {
+            clock->fraction = offset / trail->length;
+            offset += clock->length;
         }
     }
     model = Texture_Request(trail->texture);
@@ -464,12 +515,11 @@ void Trail_DrawTextured(void *pool, Swoosh *trail, s32 unused) {
     }
     period = 1.0f;
     while (trail->unk28 >= period) trail->unk28 -= period;
-    GFX_CMD(0xE7000000, 0)
     switch (info.frame->format) {
     case 3:
         Render_SetCombineMode(0x29);
-        GFX_CMD(0xFB000000, (track->env[0] << 24) | (track->env[1] << 16) | (track->env[2] << 8) | 0xFF)
-        GFX_CMD(0xFA000000, (track->prim[0] << 24) | (track->prim[1] << 16) | (track->prim[2] << 8) | 0xFF)
+        T2R_SetEnvColor(track->env[0], track->env[1], track->env[2], 255);
+        T2R_SetPrimColor(0, track->prim[0], track->prim[1], track->prim[2], 255);
         break;
     case 0:
     case 1:
@@ -483,28 +533,20 @@ void Trail_DrawTextured(void *pool, Swoosh *trail, s32 unused) {
     frame = Trail_GetAnimFrame(trail, track, &info);
     Texture_Load(trail->texture, model, frame, 0, 0xFFFF, 0xFFFF, 0, 0, 0);
     edges = count - 1;
-    GFX_CMD(0xDA380003, GBI_ADDR(&clock->mtx[gEvenOdd]))
     while (clock != 0 && next != 0 && 0.0f < clock->life && 0.0f < next->life) {
-        vertices = (Gfx *) RibbonVtxPool_Alloc(pool, count);
-        if (vertices == 0) break;
-        Morph_BlendVerticesTex(trail, clock, vertices, clock->fraction, &storage);
-        GFX_CMD(0x01000000 | (count << 12) | ((count & 0x7F) << 1), GBI_ADDR(vertices))
-        GFX_CMD(0xDA380003, GBI_ADDR(&next->mtx[gEvenOdd]))
-        vertices = (Gfx *) RibbonVtxPool_Alloc(pool, count);
-        if (vertices == 0) break;
+        row0 = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
+        if (row0 == 0) break;
+        Morph_BlendVerticesTex(trail, clock, row0, clock->fraction, &storage);
+        row1 = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
+        if (row1 == 0) break;
         scale = next->fraction;
         while (clock->fraction < scale) scale -= period;
-        Morph_BlendVerticesTex(trail, next, vertices, scale, &storage);
-        GFX_CMD(0x01000000 | (count << 12) | (((count * 2) & 0x7F) << 1), GBI_ADDR(vertices))
-        for (i = 0; i < edges; i++) {
-            GFX_CMD((((i * 2 & 255) << 16) | (((count + i) * 2 & 255) << 8) | ((count + i + 1) * 2 & 255)) | (6 << 24), ((i * 2 & 255) << 16) | (((count + i + 1) * 2 & 255) << 8) | ((i + 1) * 2 & 255))
-        }
-        if (trail->info->closed) {
-            GFX_CMD((((i * 2 & 255) << 16) | (((count + i) * 2 & 255) << 8) | (count * 2 & 255)) | (6 << 24), ((i * 2 & 255) << 16) | ((count * 2 & 255) << 8))
-        }
+        Morph_BlendVerticesTex(trail, next, row1, scale, &storage);
+        trail_stage_strip(row0, row1, count, &clock->mtx[gEvenOdd], &next->mtx[gEvenOdd], trail->info->closed);
         clock = next;
         next = clock->prev;
     }
+    T2R_LoadMatrix(&clock->mtx[gEvenOdd]);   /* restore baseline tail matrix (see todo-15) */
     CCache__Unlock(0, model);
 }
 
@@ -514,9 +556,9 @@ void Trail_DrawUntextured(CSwooshSystem *pool, Swoosh *actor, s32 unused) {
     Morph storage;
     Morph *morph = &storage;
     SwooshNode *clock, *next;
-    Vtx_t *vertices;
-    u32 count, i;
-    s32 edges;
+    Vtx_t *row0, *row1;
+    u32 count;
+    (void) unused;
     morph->items = actor->info->blends;
     morph->count = actor->info->count;
     if (actor->flags & 2) { morph->pointsA = actor->tex0; morph->pointsB = actor->tex1; }
@@ -526,35 +568,18 @@ void Trail_DrawUntextured(CSwooshSystem *pool, Swoosh *actor, s32 unused) {
     clock = actor->nodes.tail;
     next = clock->prev;
     count = actor->info->count;
-    edges = count - 1;
-    { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xDA) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (5)))) << (19)) | (((unsigned int)(((((unsigned int)(0x1)) << 1)) ^ (((unsigned int)(0x1)) << 0)) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = (GBI_ADDR(&clock->mtx[gEvenOdd])); };
     while (clock != 0 && next != 0 && 0.0f < clock->life && 0.0f < next->life) {
-        vertices = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
-        if (vertices == 0) break;
-        Morph_BlendVertices(actor, clock, vertices, &storage);
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0x01) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(count) & (0xFFFFFFFFU >> (32 - (8)))) << (12)) | (((unsigned int)((0) + (count)) & (0xFFFFFFFFU >> (32 - (7)))) << (1))); _gbi->w1 = (GBI_ADDR(vertices)); };
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0xDA) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(7) & (0xFFFFFFFFU >> (32 - (5)))) << (19)) | (((unsigned int)(((((unsigned int)(0x1)) << 1)) ^ (((unsigned int)(0x1)) << 0)) & (0xFFFFFFFFU >> (32 - (8)))) << (0))); _gbi->w1 = (GBI_ADDR(&next->mtx[gEvenOdd])); };
-        vertices = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
-        if (vertices == 0) return;
-        Morph_BlendVertices(actor, next, vertices, &storage);
-        { Gfx *_gbi = (Gfx *)(gDList++); _gbi->w0 = ((((unsigned int)(0x01) & (0xFFFFFFFFU >> (32 - (8)))) << (24)) | (((unsigned int)(count) & (0xFFFFFFFFU >> (32 - (8)))) << (12)) | (((unsigned int)((count) + (count)) & (0xFFFFFFFFU >> (32 - (7)))) << (1))); _gbi->w1 = (GBI_ADDR(vertices)); };
-        i = 0;
-        while ((s32)i < edges) {
-            { Gfx *cmd = gDList++;
-              cmd->w0 = (((i * 2 & 255) << 16) | (((count + i) * 2 & 255) << 8) | ((count + i + 1) * 2 & 255)) | (0x06 << 24);
-              cmd->w1 = ((i * 2 & 255) << 16) | (((count + i + 1) * 2 & 255) << 8) | ((i + 1) * 2 & 255);
-            }
-            i++;
-        }
-        if (actor->info->closed) {
-            { Gfx *cmd = gDList++;
-              cmd->w0 = (((i * 2 & 255) << 16) | (((count + i) * 2 & 255) << 8) | (count * 2 & 255)) | (0x06 << 24);
-              cmd->w1 = ((i * 2 & 255) << 16) | ((count * 2 & 255) << 8);
-            }
-        }
+        row0 = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
+        if (row0 == 0) break;
+        Morph_BlendVertices(actor, clock, row0, &storage);
+        row1 = (Vtx_t *) RibbonVtxPool_Alloc(pool, count);
+        if (row1 == 0) return;
+        Morph_BlendVertices(actor, next, row1, &storage);
+        trail_stage_strip(row0, row1, (int) count, &clock->mtx[gEvenOdd], &next->mtx[gEvenOdd], actor->info->closed);
         clock = next;
         next = clock->prev;
     }
+    T2R_LoadMatrix(&clock->mtx[gEvenOdd]);   /* restore baseline tail matrix (see Trail_DrawTextured) */
 }
 
 s32 Random_Next(void);                /* random */
@@ -852,15 +877,13 @@ void Texture_InvalidateCache(void);
 void Trail_DrawAll(TrailMgr *mgr, sptr arg) {
     Trail *e;
 
-    GFX_CMD(0xE7000000, 0)
     Render_InvalidateModeCache();
     Render_SetRenderMode(0xE);
     Render_SetCombineMode(0x1C);
-    GFX_CMD(0xD9F8FB7F, 0)
-    GFX_CMD(0xD9FFFFFF, 0x200004)
-    GFX_CMD(0xE3000A01, 0)
-    GFX_CMD(0xE3000C00, 0x80000)
-    GFX_CMD(0xD7000000, 0)
+    T2R_SetGeometryMode(0x070480u, 0);
+    T2R_SetGeometryMode(0, 0x200004u);
+    T2R_SetCycleType(0);
+    T2R_TextureOff();
     Texture_InvalidateCache();
     for (e = mgr->m_SwooshPool.used.head; e != NULL; e = e->next) {
         if (e->layer < 0) {
@@ -1123,17 +1146,8 @@ void SwooshSystem_DrawDecals(CSwooshSystem *c) {
     if (c->m_FreeDecals.m_nCount == 100) {
         return;
     }
-    { Gfx *_g = gDList++; _g->w0 = (0xE7000000); _g->w1 = (0); }
-    { Gfx *_g = gDList++; _g->w0 = (0xE3000A01); _g->w1 = (0x100000); }
-    { Gfx *_g = gDList++; _g->w0 = (0xFD900000); _g->w1 = (GBI_ADDR(gShadowTexture)); }
-    { Gfx *_g = gDList++; _g->w0 = (0xF5900000); _g->w1 = (0x07080200); }
-    { Gfx *_g = gDList++; _g->w0 = (0xE6000000); _g->w1 = (0); }
-    { Gfx *_g = gDList++; _g->w0 = (0xF3000000); _g->w1 = (0x0707F400); }
-    { Gfx *_g = gDList++; _g->w0 = (0xE7000000); _g->w1 = (0); }
-    { Gfx *_g = gDList++; _g->w0 = (0xF5880400); _g->w1 = (0x00080200); }
-    { Gfx *_g = gDList++; _g->w0 = (0xF2000000); _g->w1 = (0x0003C03C); }
-    { Gfx *_g = gDList++; _g->w0 = (0xFA000000); _g->w1 = (-0x38); }
-    { Gfx *_g = gDList++; _g->w0 = (0xDE000000); _g->w1 = (GBI_ADDR(sDecalSetupDList)); }
+    T2R_SetCycleType(1);
+    T2R_DecalBegin();
     for (i = 0; i < 10; i++) {
         l = &c->m_DecalLists[i];
         for (n = l->m_pHead; n != ((void *)0); n = next) {
@@ -1153,9 +1167,8 @@ void SwooshSystem_DrawDecals(CSwooshSystem *c) {
                 CList__Remove(l, n);
                 CList__AddTail(&c->m_FreeDecals, n);
             } else {
-                { Gfx *_g = gDList++; _g->w0 = (0xDA380003); _g->w1 = (GBI_ADDR(p)); }
-                { Gfx *_g = gDList++; _g->w0 = (0x01004008); _g->w1 = (GBI_ADDR(gUnitQuadVtx)); }
-                { Gfx *_g = gDList++; _g->w0 = (0x06000204); _g->w1 = (0x00040600); }
+                T2R_LoadMatrix(&n->mtx);
+                T2R_DrawDecalQuad();
             }
         }
     }
