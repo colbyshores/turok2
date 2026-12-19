@@ -87,6 +87,12 @@ int T2R_RenderModesSelftest(void);
  * table (default ON, T2_BASELINE_IA16=0 / T2_FULL_IA16=1 opt out), and the HUD kind-1 mask
  * contract (NULL mask fails the decode). Pure; returns the failure count. */
 int T2R_TextureSelftest(void);
+/* decoder selftest (TUROK_SELFTEST=decoder, todo-18): unified packed-stream decode core --
+ * scanner semantics (terminator-inclusive length, cnt==0->32), core invariants (ni==3*ntri),
+ * tri-pair lookahead, invalid-slot skip, unknown-opcode skip, bone latch at load, MODIFYVTX
+ * copy-on-write + load-source lineage (shade count = loads), int64 UV width boundary, the static
+ * int16 clamp map (separate case), and the flag==0 pad contract. Pure (no GL); returns failures. */
+int T2R_DecoderSelftest(void);
 /* pure material-tail render-mode selector (decision tree extracted from T2R_SetupMaterial) */
 int t2_pick_tail_enum(int mat_flags, int gBlendState, int gRenderZModeInter, int gRenderImageRead);
 

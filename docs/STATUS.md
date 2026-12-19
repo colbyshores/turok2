@@ -5,10 +5,11 @@ Phase: 1 (native renderer imported and running on PC; visual parity in progress)
 Branch: native-renderer (baseline tag: pre-native-baseline, no commits yet — all work in working tree)
 Reference: ../turok (read-only) at f31efd7
 Baseline parity capture: /tmp/t2out/base.ppm (600-frame headless run, frame 301 legal screen)
-Current golden (native, frame 13201, manifest recipe): sha256 ee370dfb978013404067cb898d8196af0d718125fb877b9eb3d550692236e27c
-  (/tmp/t2out/verify_p1j.ppm.13201.ppm == verify_p1g3 == p1j_game == p1k_noenv == p1k_env == p1k_ns; MAE 0.9883 vs base_game).
-  The older verify_uvfix* goldens (sha ff244026..., MAE 6.3732) are SUPERSEDED by verify_p1g3/verify_p1j (owner-ledger,
-  skin and nearclip work landed after them) - do not diff new captures against verify_uvfix.
+Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b864cae71f3ea3547947c5d9fbc529179332932bd2d9d3d (MAE 0.5602 vs base_game)
+  Reproduced byte-identical by the todo-18 default / T2_NOSHADOW / T2_NOMESHCACHE captures (/tmp/phase2a2/final_*.ppm.13201.ppm).
+  SUPERSEDED prior goldens (do NOT diff new captures against these): ee370dfb... (verify_p1j/verify_p1g3/p1j_game/p1k_*, MAE 0.9883 vs
+  base_game) and ff244026... (verify_uvfix*, MAE 6.3732) - owner-ledger, skin, nearclip, per-record viewport and todo-18 decoder-unification
+  work all landed after them, so their MAE figures predate the current golden.
 
 ## Environment
 - Build dir: /tmp/t2build (target: turok2), local toolchain: /tmp/t2sys
@@ -39,6 +40,16 @@ Current golden (native, frame 13201, manifest recipe): sha256 ee370dfb9780134040
   HAL has no mip API). Selftest TUROK_SELFTEST=tex (35 checks). See docs/decisions.md todo-13.
 - Phase 0 docs created: AGENTS.md, docs/decisions.md, docs/migration-switches.md, docs/inventory/*, docs/reviews/.
 - Captures: /tmp/t2out/nat600.ppm, /tmp/t2out/nat_game.ppm.13201.ppm; baseline title /tmp/t2out/base600.ppm, gameplay /tmp/t2out/base_game.ppm.13201.ppm.
+- Todo 18 (HAL Phase 2 decoder unification): the two packed-stream decoders (static `t2_part_mesh`, skinned
+  `t2_stage_skinned_part`) and the two scanners (`T2Model_PackedLength`/`PackedVertexCount`) now share one opcode-step
+  parser `t2_op_step` and one decode core `t2_packed_decode` (port/game/t2native_render.c). `TGfxVtxN64.flag` bone
+  overload removed (flag=0 pad; GL ignores, C3D overwrites w=1). Level-reload flush at frame-begin on the
+  `(gScene.m_nLevel, gScene.m_pLevelHeader)` pair OR a `gFrameCountGameplay` decrease (catches same-index reloads),
+  plus a bounded LRU backstop `T2_GEO_SLOT_MAX 8192`; released owner tokens freed at the next frame-begin. Shade/transform
+  count keyed on load-source lineage (shade = load events, not loads+mods). int64 UV stays unclamped in the core; the
+  int16 clamp lives only in the static map (D-1 documented divergence). No matched-C edit. Selftest TUROK_SELFTEST=decoder
+  (46 checks). Goldens byte-identical: default/NOSHADOW/NOMESHCACHE = 4525fa3e..9d3d (MAE 0.5602), NOSKIN = bbce72e6..4845,
+  NOLITVERT = a93bb585..3d64; census tri_skip=0 unknown=0; force-reload flush pixel-neutral. See docs/decisions.md todo-18.
 
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),

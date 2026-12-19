@@ -56,6 +56,8 @@ typedef struct {
     int baseline_ia16, dump508;
     int debug_frame, debug_mat, debug_mesh, debug_skin_all, debug_floor;
     int nolitvert, nomeshcache, notexgen, nofog, nocull, skin_notexgen, nodyn;
+    int dec_census;    /* T2_DEC_CENSUS: one decoder/geometry-cache census line per frame (todo-18) */
+    int geo_force_reload;  /* T2_GEO_FORCE_RELOAD=N: force a geo-cache flush every N frames (leak probe, todo-18) */
     int f3pt, point;
     int force_aa;      /* TUROK_NATIVE_FORCE_AA=1: test hook, force gRenderAntiAlias=1 per frame */
     int rmcensus;      /* T2_RMCENSUS: log every render-mode emit (id, word, AA) and dump at exit */
@@ -232,6 +234,9 @@ static void t2_dbg_init(void)
     e = getenv("TUROK_NATIVE_FORCE_AA");
     s_cfg.force_aa = (e != NULL && strcmp(e, "1") == 0) ? 1 : 0;
     s_cfg.rmcensus = getenv("T2_RMCENSUS") != NULL;
+    s_cfg.dec_census = getenv("T2_DEC_CENSUS") != NULL;
+    e = getenv("T2_GEO_FORCE_RELOAD");
+    s_cfg.geo_force_reload = e ? (int) strtol(e, NULL, 10) : 0;
     if (s_cfg.rmcensus) atexit(t2_rm_census_dump);
 }
 
@@ -244,6 +249,11 @@ int t2_native_env_point(void) { t2_dbg_init(); return s_cfg.point; }
 static int t2_hud_tex_lookup(int kind, const void *img, const void *mask, int w, int h, TGfxTex *out_tex, TGfxTex *out_mask);
 static int t2_tex_is_hud_cached(TGfxTex t);
 static void t2_tex_drop_ref(int keep_if_hash, unsigned long long keep_hash);
+/* geometry-cache lifetime + decoder census (defined with the slot table below) */
+static void t2_geo_retire_sweep(void);
+static int  t2_geo_reload_detected(int *why);
+static void t2_geo_flush(const char *why);
+static void t2_dbg_census_frame(void);
 
 static unsigned long long t2_hash_bytes(const void *p, unsigned int n)
 {
@@ -263,6 +273,26 @@ extern void t2_gl_release_current(void);
 void T2R_FrameBegin(void)
 {
     t2_dbg_init();
+    /* Level-reload geometry-cache flush (D-8): free the previous frame's retired owner tokens,
+     * then flush s_geo_slots when the level identity (gScene.m_nLevel / gScene.m_pLevelHeader) or
+     * the gameplay-frame counter (reset to 0 by every CScene__LoadLevel, incl. same-index reloads)
+     * indicates a (re)load. Runs at frame BEGIN. The token free is safe regardless of whether the
+     * previous frame drained the ledger (this frame-begin also runs on skipped-draw / two-task
+     * frames with no tgfx_native_end_frame): the ledger flush releases by kind+handle and never
+     * dereferences the owner pointer (tgfx_common.c:920-933; rev3 condition 4). */
+    t2_geo_retire_sweep();
+    {
+        int why = 0;
+        if (t2_geo_reload_detected(&why))
+            t2_geo_flush(why == 1 ? "first" : why == 2 ? "level/header" : "gameplay-decrease");
+    }
+    /* T2_GEO_FORCE_RELOAD=N (leak probe, inert by default): force a flush every N frames to
+     * simulate repeated same-index reloads; the census then shows geo_slots / owner_live return
+     * to the post-flush baseline instead of growing per visit. Flushes never change pixels (the
+     * meshes are content-hash deduped and recreated identically on the next draw). */
+    if (s_cfg.geo_force_reload > 0 && gFrameCount > 0 &&
+        (gFrameCount % (u32) s_cfg.geo_force_reload) == 0) t2_geo_flush("force");
+    t2_dbg_census_frame();
     if (s_cfg.force_aa && gRenderAntiAlias != 1) {
         /* TUROK_NATIVE_FORCE_AA=1 (test/harness only, inert by default): force the AA render-mode
          * arm every frame. Per-frame (not boot-time) because Video_UpdateResolution re-applies
@@ -1070,21 +1100,86 @@ int T2R_SetupMaterial(void *material, int pass)
 }
 
 /* ---------- model stream helpers ---------- */
+/* One opcode step of the packed stream (Render.c:331-336 format). Shared by the two
+ * matched-C-frozen scanners below (T2Model_PackedLength / PackedVertexCount, called from
+ * Render.c:368/:416/:420) and by the unified decode core (t2_packed_decode). NON-ALLOCATING:
+ * it reads the opcode at p (the caller owns the terminator/bounds contract) and returns the
+ * class, the byte length of THIS single opcode, and its decoded fields. The triangle-pair
+ * lookahead is NOT part of a single step (the callers apply it) so the scanners keep their
+ * exact terminator-inclusive length semantics (p - packed + 1) and cnt==0->32 vertex count. */
+#define T2OP_TRI     0
+#define T2OP_VLOAD   1
+#define T2OP_BONE    2
+#define T2OP_MODIFY  3
+#define T2OP_UNKNOWN 4
+typedef struct {
+    int cls;
+    int len;
+    int first;          /* VLOAD first slot / MODIFY target slot */
+    int cnt;            /* VLOAD count, cnt==0 already mapped to 32 */
+    int bone;           /* BONE matrix index (segment-1), unvalidated */
+    unsigned int w;     /* MODIFY post-scale word: high u16 = S, low u16 = T */
+    int a, b, d;        /* TRI 5-bit slot refs */
+} T2Op;
+
+/* Byte length of the opcode whose first byte is `c` -- the SINGLE source of truth for both the
+ * opcode decode (t2_op_step) and the decoder's bounds pre-check (t2_packed_decode), so the two can
+ * never disagree about how many bytes an opcode reads. TRI/VLOAD/BONE = 2, MODIFY = 5, unknown = 1. */
+static int t2_op_length(unsigned char c)
+{
+    if (c & 0x80) return 2;
+    switch (c & 0x60) {
+    case 0x20: return 2;
+    case 0x40: return 2;
+    case 0x60: return 5;
+    default:   return 1;
+    }
+}
+
+/* Decode the opcode at `p`. Reads t2_op_length(*p) bytes -- the CALLER must guarantee those bytes
+ * are in bounds. The matched-C scanners (T2Model_PackedLength/PackedVertexCount) call this with no
+ * length bound (their frozen contract is "a terminator exists within valid memory"); the decode
+ * core bounds-checks with t2_op_length BEFORE calling it (rev3 condition 1). */
+static T2Op t2_op_step(const unsigned char *p)
+{
+    T2Op o;
+    unsigned char c = *p;
+    o.first = o.cnt = o.bone = 0; o.w = 0; o.a = o.b = o.d = 0;
+    o.len = t2_op_length(c);
+    if (c & 0x80) {
+        unsigned int w = ((unsigned int) p[0] << 8) | p[1];
+        o.cls = T2OP_TRI;
+        o.a = (int) ((w >> 10) & 31); o.b = (int) ((w >> 5) & 31); o.d = (int) (w & 31);
+    } else {
+        switch (c & 0x60) {
+        case 0x20: {
+            unsigned int w = ((unsigned int) p[0] << 8) | p[1];
+            o.cls = T2OP_VLOAD;
+            o.first = (int) ((w >> 5) & 31);
+            o.cnt = (int) (w & 31);
+            if (o.cnt == 0) o.cnt = 32;
+            break;
+        }
+        case 0x40: o.cls = T2OP_BONE; o.bone = (int) p[1]; break;
+        case 0x60:
+            o.cls = T2OP_MODIFY; o.first = (int) (c & 31);
+            o.w = ((unsigned int) p[1] << 24) | ((unsigned int) p[2] << 16) |
+                  ((unsigned int) p[3] << 8) | (unsigned int) p[4];
+            break;
+        default: o.cls = T2OP_UNKNOWN; break;
+        }
+    }
+    return o;
+}
+
 unsigned int T2Model_PackedLength(const unsigned char *packed)
 {
     const unsigned char *p = packed;
     unsigned char c = *p;
     while (c != 0) {
-        if (c & 0x80) {
-            p += 2;
-            if (*p & 0x80) p += 2;
-        } else {
-            switch (c & 0x60) {
-            case 0x20: case 0x40: p += 2; break;
-            case 0x60: p += 5; break;
-            default: p += 1; break;
-            }
-        }
+        T2Op o = t2_op_step(p);
+        p += o.len;
+        if (o.cls == T2OP_TRI && (*p & 0x80)) p += 2;   /* triangle-pair lookahead */
         c = *p;
     }
     return (unsigned int) (p - packed + 1);
@@ -1096,24 +1191,10 @@ unsigned int T2Model_PackedVertexCount(const unsigned char *packed)
     unsigned char c = *p;
     unsigned int total = 0;
     while (c != 0) {
-        if (c & 0x80) {
-            p += 2;
-            if (*p & 0x80) p += 2;
-        } else {
-            switch (c & 0x60) {
-            case 0x20: {
-                unsigned int w = ((unsigned int) p[0] << 8) | p[1];
-                unsigned int cnt = w & 31;
-                if (cnt == 0) cnt = 32;
-                total += cnt;
-                p += 2;
-                break;
-            }
-            case 0x40: p += 2; break;
-            case 0x60: p += 5; break;
-            default: p += 1; break;
-            }
-        }
+        T2Op o = t2_op_step(p);
+        if (o.cls == T2OP_VLOAD) total += (unsigned int) o.cnt;
+        p += o.len;
+        if (o.cls == T2OP_TRI && (*p & 0x80)) p += 2;   /* triangle-pair lookahead */
         c = *p;
     }
     return total;
@@ -1122,28 +1203,175 @@ unsigned int T2Model_PackedVertexCount(const unsigned char *packed)
 typedef struct {
     const T2ModelPart *part;
     const void *vtx_base;
-    const void *bone_base;
     unsigned long long packed_hash;
     unsigned long long geom_hash;
     TGfxMesh mesh;
     void *owner;          /* stable HAL owner token (s_geo_slots reallocs, so not &slot) */
     int nv;
     int ni;
+    unsigned long last_use;   /* gFrameCount at last hit/alloc -- LRU key for the bounded backstop */
 } T2GeoSlot;
 
 static T2GeoSlot *s_geo_slots;
 static int s_geo_count, s_geo_cap;
 
-static int t2_geo_find(const T2ModelPart *part)
+/* ---- level-reload flush + bounded eviction (D-8) --------------------------------------
+ * s_geo_slots used to pin every mesh it ever created: a level change (or a same-index reload)
+ * decompresses fresh model parts at new addresses, so the old slots never match again yet keep
+ * their mesh alive through the HAL owner token forever -> unbounded growth across levels.
+ *
+ * Trigger (port-only, NO matched-C edit -- the ROM build is byte-identical): at frame BEGIN
+ * compare a cached token against (gScene.m_nLevel, gScene.m_pLevelHeader) and flush on EITHER
+ * changing. m_nLevel ALONE misses same-index reloads: CScene__LoadLevel assigns m_nLevel
+ * directly with no -1 between loads (CScene.c:961 and the VM_TEXT variant :1146; the -1 init is
+ * boot-only :411), New Game reloads level 0 (CEngineApp_engine.c:1472), and CScene__UpdateWarp
+ * can warp to the same index. The header is re-assigned from the freshly requested block on every
+ * load (CScene.c:1022/:1207) so it USUALLY changes on a same-index reload -- but heap reuse is
+ * deterministic, so the header ADDRESS is NOT guaranteed to differ (rev3 condition 3). The
+ * reliable same-index signal is gFrameCountGameplay, which CScene__LoadLevel resets to 0
+ * (CScene.c:944/:1131) and New Game resets (CEngineApp_engine.c:1559): a DECREASE between two
+ * frame-begins can only be a (re)load. So flush when the pair changes OR gFrameCountGameplay
+ * decreased.
+ *
+ * Even with both detectors a hard LRU bound (T2_GEO_SLOT_MAX) caps the table absolutely, so a
+ * reload path that slips past both is leak-BOUNDED, not leak-free-by-luck. The cap is far above
+ * any measured working set, so normal play never evicts.
+ *
+ * Initial sentinel { m_nLevel = -1, header = NULL, gameplay = 0 }: the first frame flushes an
+ * empty slot table -- harmless. */
+#define T2_GEO_SLOT_MAX 8192
+static s32 s_geo_tok_level = -1;
+static const void *s_geo_tok_header = NULL;
+static u32 s_geo_tok_gameplay = 0;
+static int s_geo_tok_valid = 0;
+
+/* Released owner tokens are freed at the NEXT frame-begin -- best-effort, NOT a strict drain gate
+ * (T2R_FrameBegin also runs on skipped-draw / two-task frames with no end_frame drain, so the ledger
+ * may not have drained). Harmless: tgfx_owner_flush reads only kind+handle, never the owner POINTER
+ * (TGfxOwnerRef tgfx_common.c:662, pushed by own_push tgfx_common.c:670; flush :920-933), so a freed
+ * token still queued is never dereferenced. Matches t2_geo_retire_sweep (:1323-1329), decisions todo-18. */
+static void **s_geo_retire; static int s_geo_nretire, s_geo_retire_cap;
+
+/* debug census counters (T2_DEC_CENSUS) -- one line per frame from t2_dbg_census_frame(). */
+static unsigned long s_census_decode, s_census_cache_hit, s_census_cache_rebuild;
+static unsigned long s_census_tri_skipped, s_census_unknown_ops, s_census_shade_calls;
+static unsigned long s_census_nv_sum, s_census_ni_sum;
+static int s_census_max_bone;
+static unsigned long s_census_flushes;
+
+/* One census line per frame that drew geometry (T2_DEC_CENSUS). Reports the PREVIOUS frame's
+ * decode/cache/shade totals (accumulated during its draws), the current slot-table size and the
+ * HAL owner-ledger live count (the D-8 leak signal), then resets the per-frame accumulators. */
+static void t2_dbg_census_frame(void)
+{
+    int live = 0;
+    if (!s_cfg.dec_census) return;
+    if (s_census_decode == 0 && s_census_cache_hit == 0 && s_census_cache_rebuild == 0) return;
+    tgfx_owner_stats(&live, NULL);
+    fprintf(stderr,
+        "[decensus] frame=%u decode=%u hit=%u rebuild=%u nv=%u ni=%u tri_skip=%u unknown=%u "
+        "shade=%u maxbone=%d geo_slots=%d owner_live=%d flushes=%u\n",
+        gFrameCount, s_census_decode, s_census_cache_hit, s_census_cache_rebuild,
+        s_census_nv_sum, s_census_ni_sum, s_census_tri_skipped, s_census_unknown_ops,
+        s_census_shade_calls, s_census_max_bone, s_geo_count, live, s_census_flushes);
+    s_census_decode = s_census_cache_hit = s_census_cache_rebuild = 0;
+    s_census_nv_sum = s_census_ni_sum = s_census_tri_skipped = s_census_unknown_ops = 0;
+    s_census_shade_calls = 0; s_census_max_bone = 0;
+}
+
+static void t2_geo_retire_push(void *tok)
+{
+    if (tok == NULL) return;
+    if (s_geo_nretire >= s_geo_retire_cap) {
+        int nc = s_geo_retire_cap ? s_geo_retire_cap * 2 : 64;
+        void **np = (void **) realloc(s_geo_retire, (size_t) nc * sizeof *np);
+        /* OOM on the retire list: free the token immediately rather than leak. Safe because the
+         * owner-ledger flush reads only kind+handle, never the owner pointer (tgfx_common.c:920-933),
+         * so a freed token is never dereferenced even if its pointer value is still queued. */
+        if (np == NULL) { free(tok); return; }
+        s_geo_retire = np; s_geo_retire_cap = nc;
+    }
+    s_geo_retire[s_geo_nretire++] = tok;
+}
+
+/* Release one slot's mesh (deferred handle drop -- staged draws this frame survive the
+ * end-of-frame replay) and queue its owner token for next-frame free. */
+static void t2_geo_release_slot(int i)
+{
+    if (s_geo_slots[i].owner != NULL) {
+        if (s_geo_slots[i].mesh != TGFX_NULL) tgfx_owner_release(s_geo_slots[i].owner);
+        t2_geo_retire_push(s_geo_slots[i].owner);
+        s_geo_slots[i].owner = NULL;
+    }
+    s_geo_slots[i].mesh = TGFX_NULL;
+}
+
+/* Release every live slot's mesh and queue its token; keep the array allocated for reuse. */
+static void t2_geo_flush(const char *why)
 {
     int i;
-    for (i = 0; i < s_geo_count; i++)
-        if (s_geo_slots[i].part == part) return i;
-    return -1;
+    if (s_cfg.dec_census && s_geo_count > 0) {
+        int live = 0; tgfx_owner_stats(&live, NULL);
+        fprintf(stderr, "[geocensus] flush frame=%u why=%s slots=%d owner_live=%d\n",
+                gFrameCount, why, s_geo_count, live);
+        s_census_flushes++;
+    }
+    for (i = 0; i < s_geo_count; i++) t2_geo_release_slot(i);
+    s_geo_count = 0;
+}
+
+/* Free the tokens retired at the previous frame-begin. This is best-effort defence-in-depth, NOT a
+ * strict drain gate: T2R_FrameBegin also runs on T2_DRAW_FROM skipped-draw frames and two-task
+ * builds that do NOT run tgfx_native_end_frame, so a retired token can be freed while its POINTER
+ * value still sits in the owner ledger's pending queue. That is harmless: tgfx_owner_flush drains by
+ * kind+handle and never dereferences the owner pointer (tgfx_common.c:920-933). The one-frame defer
+ * only narrows the window in which a freed token's stale pointer lingers in the queue -- it does not
+ * guarantee the queue was drained first (rev3 condition 4). */
+static void t2_geo_retire_sweep(void)
+{
+    int i;
+    for (i = 0; i < s_geo_nretire; i++) free(s_geo_retire[i]);
+    s_geo_nretire = 0;
+}
+
+/* Level-reload detector: returns 1 (and refreshes the token) when a reload happened. */
+static int t2_geo_reload_detected(int *why)
+{
+    s32 lvl = gScene.m_nLevel;
+    const void *hdr = (const void *) gScene.m_pLevelHeader;
+    u32 gp = gFrameCountGameplay;
+    int changed;
+    /* *why labels the branch for the census: 1=first-frame sentinel, 2=level/header change,
+     * 3=gameplay-counter decrease (the same-index-reload signal). */
+    if (!s_geo_tok_valid)                                       { changed = 1; *why = 1; }
+    else if (lvl != s_geo_tok_level || hdr != s_geo_tok_header) { changed = 1; *why = 2; }
+    else if (gp < s_geo_tok_gameplay)                           { changed = 1; *why = 3; }
+    else                                                        { changed = 0; *why = 0; }
+    s_geo_tok_level = lvl; s_geo_tok_header = hdr; s_geo_tok_gameplay = gp; s_geo_tok_valid = 1;
+    return changed;
+}
+
+static int t2_geo_lru_victim(void)
+{
+    int i, victim = 0;
+    unsigned long best = s_geo_slots[0].last_use;
+    for (i = 1; i < s_geo_count; i++)
+        if (s_geo_slots[i].last_use < best) { best = s_geo_slots[i].last_use; victim = i; }
+    return victim;
 }
 
 static int t2_geo_slot_alloc(void)
 {
+    if (s_geo_count >= T2_GEO_SLOT_MAX) {
+        /* Bounded backstop (D-8): evict the least-recently-used slot and reuse its index. */
+        int victim = t2_geo_lru_victim();
+        t2_geo_release_slot(victim);
+        memset(&s_geo_slots[victim], 0, sizeof s_geo_slots[0]);
+        s_geo_slots[victim].owner = malloc(1);
+        if (s_geo_slots[victim].owner == NULL) return -1;
+        s_geo_slots[victim].last_use = (unsigned long) gFrameCount;
+        return victim;
+    }
     if (s_geo_count >= s_geo_cap) {
         int nc = s_geo_cap ? s_geo_cap * 2 : 256;
         T2GeoSlot *np = (T2GeoSlot *) realloc(s_geo_slots, (size_t) nc * sizeof *np);
@@ -1154,9 +1382,10 @@ static int t2_geo_slot_alloc(void)
     memset(&s_geo_slots[s_geo_count], 0, sizeof s_geo_slots[0]);
     /* Stable, unique owner token for the HAL owner ledger. The s_geo_slots array reallocs, so the
      * slot's own address cannot tag the ledger; a per-slot heap token stays put for the slot's whole
-     * life (slots are never freed, so the token lives exactly as long as its mesh ownership). */
+     * life (until the slot is flushed/evicted, when the token is retired and freed next frame). */
     s_geo_slots[s_geo_count].owner = malloc(1);
     if (s_geo_slots[s_geo_count].owner == NULL) return -1;
+    s_geo_slots[s_geo_count].last_use = (unsigned long) gFrameCount;
     return s_geo_count++;
 }
 
@@ -1193,31 +1422,220 @@ static long long t2_unquantize_uv(long long sm, float q)
     return r;
 }
 
-static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, const void *bone_base, int scaleS, int scaleT)
+/* ================= unified packed-stream decode core (todo-18) =================
+ * One opcode walk shared by the static cached-MESH path (t2_part_mesh) and the dynamic skinned-DYN
+ * path (t2_stage_skinned_part). It reproduces the two former decoders' single-token behaviour
+ * EXACTLY: 0x80 triangle pairs (5-bit slot refs + pair lookahead), 0x20 vertex load (vtx_cursor
+ * consumption + the two defensive guards), 0x40 bone latch (per vertex-slot at LOAD time -- vault
+ * 3ds-gpu-skinning-rigid-bone-palette.md §43.15), 0x60 MODIFYVTX copy-on-write via t2_unquantize_uv.
+ *
+ * The core is pass-agnostic: it stores RAW object-space positions, the latched bone index, and
+ * UNCLAMPED int64 UVs (D-1 made explicit -- the MESH int16 clamp is applied by the static caller at
+ * store, the DYN caller keeps float). Per-pass staging (bone transform / CPU shade / UV width /
+ * mesh-vs-dyn) lives in the callers.
+ *
+ * Load-source lineage (rev3 condition 1): a 0x20 load sets src = its own output index; a 0x60
+ * copy-on-write copies the source vertex and carries its src unchanged (chained mods keep pointing
+ * at the original load). Downstream per-vertex work (bone transform, shade) keys on src == own index
+ * so it runs once per LOAD event -- matching the old skinned path, whose 0x60 mutated only cache u/v
+ * (:1607-1609) and never re-transformed. Without lineage the COW copies (nv = loads + applied mods)
+ * would be re-shaded, inflating the workload above the old path (D-9).
+ *
+ * Failure policy (PD E-01 adapted): the stream is engine-produced, so an unknown opcode is a counted
+ * 1-byte skip (the format's own rule -- T2Model_PackedLength agrees), NOT fatal; but the walk is
+ * BOUNDED by packed_len (D-5) and every realloc is checked (D-7): an overrun or OOM returns -1 and
+ * the caller frees via t2_dec_free. Invariant: ni == 3*ntri_emitted (do NOT assert nv <= ni --
+ * unreferenced loads and MODIFYVTX copies legitimately make nv > ni). */
+typedef struct {
+    int16_t x, y, z;
+    int64_t s, t;        /* UNCLAMPED de-quantised UV (int64: T2_QSCALE<1 debug => r can exceed INT32_MAX) */
+    uint8_t cn[4];
+    uint8_t bone;        /* bone latched at vertex-load time (segment-1 matrix index) */
+    int32_t src;         /* load-event output index this vertex derives from (lineage) */
+} T2DecVtx;
+
+typedef struct {
+    T2DecVtx *v;
+    int nv, vcap;
+    uint16_t *idx;
+    int ni, icap;
+    int ntri_emitted, tri_skipped, mod_applied, unknown_ops, max_bone;
+} T2DecOut;
+
+static void t2_dec_reset(T2DecOut *out)
 {
-    unsigned long long packed_hash, vtx_hash, content_hash, pose_hash = 0;
+    memset(out, 0, sizeof *out);
+}
+
+static void t2_dec_free(T2DecOut *out)
+{
+    free(out->v); free(out->idx);
+    out->v = NULL; out->idx = NULL;
+    out->nv = out->vcap = out->ni = out->icap = 0;
+}
+
+/* Map one decoded vertex to the retained MESH vertex. The int16 UV clamp lives HERE (static path
+ * only -- D-1: the MESH int16 format cannot represent post-scale sm > 32767*q, so the deferred-q
+ * arm clamps; the DYN path keeps the unclamped float). `flag` is the pad: set to 0 (D-2/D-3 -- no
+ * bone overload; GL ignores it, C3D overwrites it with w=1). */
+static void t2_dec_to_n64(const T2DecVtx *dv, TGfxVtxN64 *o)
+{
+    int64_t ss = dv->s, tt = dv->t;
+    o->x = dv->x; o->y = dv->y; o->z = dv->z;
+    o->flag = 0;
+    if (ss > 32767) ss = 32767; else if (ss < -32768) ss = -32768;
+    if (tt > 32767) tt = 32767; else if (tt < -32768) tt = -32768;
+    o->s = (int16_t) ss; o->t = (int16_t) tt;
+    memcpy(o->cn.rgba, dv->cn, 4);
+}
+
+/* returns 0 ok, -1 OOM/overrun (caller must t2_dec_free on 0; on -1 nothing was allocated). */
+static int t2_packed_decode(const unsigned char *packed, unsigned int packed_len,
+                            const Vtx_t *base_vtx, unsigned int vtx_count,
+                            float qs, float qt, T2DecOut *out)
+{
+    int cache[64];
+    int i, bone = 0;
+    unsigned int vtx_cursor = 0;
+    const unsigned char *p = packed;
+    const unsigned char *end = packed + packed_len;   /* always non-NULL: packed_len==0 => end==p => immediate overrun (rev3 cond 1) */
+    T2DecVtx *v = NULL;
+    uint16_t *idx = NULL;
+    int nv = 0, ni = 0, vcap, icap;
+
+    t2_dec_reset(out);
+    for (i = 0; i < 64; i++) cache[i] = -1;
+    vcap = (int) vtx_count + (int) (packed_len / 2) + 16;
+    icap = (int) (packed_len / 2) * 3 + 24;
+    v = (T2DecVtx *) malloc((size_t) vcap * sizeof *v);
+    idx = (uint16_t *) malloc((size_t) icap * sizeof *idx);
+    if (v == NULL || idx == NULL) { free(v); free(idx); return -1; }
+
+    while (1) {
+        T2Op o;
+        if (p >= end) { free(v); free(idx); t2_dec_reset(out); return -1; }   /* D-5 overrun: no terminator within packed_len */
+        if (*p == 0) break;
+        /* Truncated opcode: the opcode's own bytes must fit before t2_op_step reads them (TRI/VLOAD/
+         * BONE read p[1], MODIFY reads p[1..4]). No OOB read at end-1 (rev3 condition 1). */
+        if ((size_t) (end - p) < (size_t) t2_op_length(*p)) { free(v); free(idx); t2_dec_reset(out); return -1; }
+        o = t2_op_step(p);
+        switch (o.cls) {
+        case T2OP_TRI:
+            p += 2;
+            if (cache[o.a] >= 0 && cache[o.b] >= 0 && cache[o.d] >= 0) {
+                if (ni + 3 > icap) {
+                    int nc = icap * 2 + 16;
+                    uint16_t *np = (uint16_t *) realloc(idx, (size_t) nc * sizeof *np);
+                    if (np == NULL) { free(v); free(idx); t2_dec_reset(out); return -1; }
+                    idx = np; icap = nc;
+                }
+                idx[ni++] = (uint16_t) cache[o.a];
+                idx[ni++] = (uint16_t) cache[o.b];
+                idx[ni++] = (uint16_t) cache[o.d];
+                out->ntri_emitted++;
+            } else out->tri_skipped++;
+            /* pair lookahead: consume a second TRI only if BOTH its bytes are in bounds (p+2<=end),
+             * else leave it for the loop-top truncated-opcode check (partial pair => -1, no OOB). */
+            if ((size_t) (end - p) >= 2 && (*p & 0x80)) {
+                T2Op o2 = t2_op_step(p);
+                p += 2;
+                if (cache[o2.a] >= 0 && cache[o2.b] >= 0 && cache[o2.d] >= 0) {
+                    if (ni + 3 > icap) {
+                        int nc = icap * 2 + 16;
+                        uint16_t *np = (uint16_t *) realloc(idx, (size_t) nc * sizeof *np);
+                        if (np == NULL) { free(v); free(idx); t2_dec_reset(out); return -1; }
+                        idx = np; icap = nc;
+                    }
+                    idx[ni++] = (uint16_t) cache[o2.a];
+                    idx[ni++] = (uint16_t) cache[o2.b];
+                    idx[ni++] = (uint16_t) cache[o2.d];
+                    out->ntri_emitted++;
+                } else out->tri_skipped++;
+            }
+            break;
+        case T2OP_VLOAD:
+            p += 2;
+            for (i = 0; i < o.cnt; i++) {
+                const Vtx_t *hv;
+                T2DecVtx *dv;
+                /* Defensive guards (D-4): unreachable for engine streams (vtx_count is the
+                 * PackedVertexCount of THIS stream; first<=31, cnt<=32 => first+i<=62), kept as
+                 * belt-and-braces against adversarial data. On a guard the slot is invalidated and
+                 * vtx_cursor does NOT advance (matches both former decoders). */
+                if (vtx_cursor >= vtx_count || o.first + i >= 64) {
+                    if (o.first + i < 64) cache[o.first + i] = -1;
+                    continue;
+                }
+                if (nv + 1 > vcap) {
+                    int nc = vcap * 2 + 16;
+                    T2DecVtx *np = (T2DecVtx *) realloc(v, (size_t) nc * sizeof *np);
+                    if (np == NULL) { free(v); free(idx); t2_dec_reset(out); return -1; }
+                    v = np; vcap = nc;
+                }
+                hv = &base_vtx[vtx_cursor++];
+                dv = &v[nv];
+                dv->x = hv->ob[0]; dv->y = hv->ob[1]; dv->z = hv->ob[2];
+                dv->s = (int64_t) hv->tc[0]; dv->t = (int64_t) hv->tc[1];
+                memcpy(dv->cn, hv->cn, 4);
+                dv->bone = (uint8_t) bone;
+                dv->src = (int32_t) nv;                 /* lineage: a load is its own source */
+                cache[o.first + i] = nv++;
+            }
+            break;
+        case T2OP_BONE:
+            bone = o.bone;
+            if (bone > out->max_bone) out->max_bone = bone;   /* D-6 census only (no matrix count plumbed) */
+            p += 2;
+            break;
+        case T2OP_MODIFY:
+            p += 5;
+            if (cache[o.first] >= 0) {
+                int srcidx = cache[o.first];
+                T2DecVtx dv = v[srcidx];
+                dv.s = t2_unquantize_uv((int64_t) (int16_t) (o.w >> 16), qs);   /* UNCLAMPED int64 (D-1) */
+                dv.t = t2_unquantize_uv((int64_t) (int16_t) o.w, qt);
+                dv.src = v[srcidx].src;                 /* carry source lineage (chained mods -> load) */
+                if (nv + 1 > vcap) {
+                    int nc = vcap * 2 + 16;
+                    T2DecVtx *np = (T2DecVtx *) realloc(v, (size_t) nc * sizeof *np);
+                    if (np == NULL) { free(v); free(idx); t2_dec_reset(out); return -1; }
+                    v = np; vcap = nc;
+                }
+                v[nv] = dv;
+                cache[o.first] = nv++;
+                out->mod_applied++;
+            }
+            break;
+        default:
+            p += 1;
+            out->unknown_ops++;                          /* D-10: counted skip (format's own rule) */
+            break;
+        }
+    }
+    out->v = v; out->nv = nv; out->vcap = vcap;
+    out->idx = idx; out->ni = ni; out->icap = icap;
+    return 0;
+}
+
+static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, int scaleS, int scaleT)
+{
+    unsigned long long packed_hash, vtx_hash, content_hash;
     float qs, qt;
     unsigned char *packed = (unsigned char *) part + sizeof(T2ModelPart);
     const unsigned char *frame_base = (const unsigned char *) part + part->frame_rel;
     const Vtx_t *base_vtx = (const Vtx_t *) (((textures && !s_cfg.nolitvert) ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
     int si = -1;
-    int i;
+    int i, k;
     TGfxVtxN64 *verts = NULL;
-    uint16_t *indices = NULL;
-    int nv = 0, ni = 0, vcap = 0, icap = 0;
-    int cache[64];
-    int bone = 0;
-    unsigned int vtx_cursor = 0;
-    const unsigned char *p;
-    unsigned char c;
+    T2DecOut out;
+    int nv, ni;
 
     packed_hash = t2_hash_bytes(packed, part->packed_len);
     vtx_hash = t2_hash_bytes(base_vtx, part->vtx_count * (unsigned int) sizeof(Vtx_t));
-    if (bone_base != NULL) {
-        pose_hash = t2_hash_bytes(bone_base, 32 * 64);
-    }
-    content_hash = packed_hash ^ (vtx_hash * 1099511628211ULL) ^ ((unsigned long long) part->vtx_count << 48) ^
-                   (pose_hash * 0x9E3779B97F4A7C15ULL);
+    /* Static cache key after cleanup (D-3/D-14): (part, vtx_base, packed_hash) + geom_hash =
+     * packed ^ vtx_hash*FNV ^ vtx_count<<48 ^ q-fold. The dead pose_hash (fixed 32*64 bone_base
+     * assumption) and the bone_base key term are gone -- the only caller passed bone_base=NULL. */
+    content_hash = packed_hash ^ (vtx_hash * 1099511628211ULL) ^ ((unsigned long long) part->vtx_count << 48);
     if (part->vtx_count == 0) content_hash ^= 0x9E3779B97F4A7C15ULL;
     /* Converted MODIFYVTX UVs depend on the effective per-material quantiser, so fold it into the
      * content hash: a part drawn under a different texture scale must not reuse a stale mesh. */
@@ -1233,112 +1651,38 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, cons
     if (!s_cfg.nomeshcache)
     for (i = 0; i < s_geo_count; i++) {
         if (s_geo_slots[i].part == part && s_geo_slots[i].vtx_base == (const void *) base_vtx &&
-            s_geo_slots[i].bone_base == bone_base && s_geo_slots[i].packed_hash == packed_hash) {
-            if (s_geo_slots[i].geom_hash == content_hash && s_geo_slots[i].mesh != TGFX_NULL)
+            s_geo_slots[i].packed_hash == packed_hash) {
+            if (s_geo_slots[i].geom_hash == content_hash && s_geo_slots[i].mesh != TGFX_NULL) {
+                s_geo_slots[i].last_use = (unsigned long) gFrameCount;   /* LRU touch */
+                if (s_cfg.dec_census) s_census_cache_hit++;
                 return s_geo_slots[i].mesh;
+            }
             si = i;
             break;
         }
     }
 
-    for (i = 0; i < 64; i++) cache[i] = -1;
-    vcap = (int) part->vtx_count + (int) (part->packed_len / 2) + 16;
-    icap = (int) (part->packed_len / 2) * 3 + 24;
-    verts = (TGfxVtxN64 *) malloc((size_t) vcap * sizeof *verts);
-    indices = (uint16_t *) malloc((size_t) icap * sizeof *indices);
-    if (verts == NULL || indices == NULL) { free(verts); free(indices); return TGFX_NULL; }
-
-    p = packed;
-    c = *p;
-    while (c != 0) {
-        if (c & 0x80) {
-            unsigned int w = ((unsigned int) p[0] << 8) | p[1];
-            int a = (int) ((w >> 10) & 31), b = (int) ((w >> 5) & 31), d = (int) (w & 31);
-            p += 2;
-            if (cache[a] >= 0 && cache[b] >= 0 && cache[d] >= 0) {
-                if (ni + 3 > icap) { icap = icap * 2 + 16; indices = (uint16_t *) realloc(indices, (size_t) icap * sizeof *indices); }
-                indices[ni++] = (uint16_t) cache[a];
-                indices[ni++] = (uint16_t) cache[b];
-                indices[ni++] = (uint16_t) cache[d];
-            }
-            if (*p & 0x80) {
-                w = ((unsigned int) p[0] << 8) | p[1];
-                a = (int) ((w >> 10) & 31); b = (int) ((w >> 5) & 31); d = (int) (w & 31);
-                p += 2;
-                if (cache[a] >= 0 && cache[b] >= 0 && cache[d] >= 0) {
-                    if (ni + 3 > icap) { icap = icap * 2 + 16; indices = (uint16_t *) realloc(indices, (size_t) icap * sizeof *indices); }
-                    indices[ni++] = (uint16_t) cache[a];
-                    indices[ni++] = (uint16_t) cache[b];
-                    indices[ni++] = (uint16_t) cache[d];
-                }
-            }
-        } else {
-            switch (c & 0x60) {
-            case 0x20: {
-                unsigned int w = ((unsigned int) p[0] << 8) | p[1];
-                int first = (int) ((w >> 5) & 31);
-                int cnt = (int) (w & 31);
-                if (cnt == 0) cnt = 32;
-                p += 2;
-                for (i = 0; i < cnt; i++) {
-                    const Vtx_t *hv;
-                    TGfxVtxN64 *v;
-                    if (nv + 1 > vcap) { vcap = vcap * 2 + 16; verts = (TGfxVtxN64 *) realloc(verts, (size_t) vcap * sizeof *verts); }
-                    if (vtx_cursor >= part->vtx_count || first + i >= 64) { if (first + i < 64) cache[first + i] = -1; continue; }
-                    hv = &base_vtx[vtx_cursor++];
-                    v = &verts[nv];
-                    if (bone_base != NULL) {
-                        float bm[16];
-                        float x = (float) hv->ob[0], y = (float) hv->ob[1], z = (float) hv->ob[2];
-                        turok_n64mtx_to_float((const unsigned char *) bone_base + (size_t) bone * 64, bm);
-                        v->x = (int16_t) (x * bm[0] + y * bm[4] + z * bm[8] + bm[12]);
-                        v->y = (int16_t) (x * bm[1] + y * bm[5] + z * bm[9] + bm[13]);
-                        v->z = (int16_t) (x * bm[2] + y * bm[6] + z * bm[10] + bm[14]);
-                    } else {
-                        v->x = hv->ob[0]; v->y = hv->ob[1]; v->z = hv->ob[2];
-                    }
-                    v->flag = (uint16_t) bone;
-                    v->s = hv->tc[0]; v->t = hv->tc[1];
-                    memcpy(v->cn.rgba, hv->cn, 4);
-                    cache[first + i] = nv++;
-                }
-                break;
-            }
-            case 0x40:
-                bone = (int) p[1];
-                p += 2;
-                break;
-            case 0x60: {
-                int first = (int) (c & 31);
-                unsigned int w;
-                p += 1;
-                w = ((unsigned int) p[0] << 24) | ((unsigned int) p[1] << 16) | ((unsigned int) p[2] << 8) | p[3];
-                p += 4;
-                if (cache[first] >= 0) {
-                    TGfxVtxN64 v = verts[cache[first]];
-                    long long rs = t2_unquantize_uv((long long) (int16_t) (w >> 16), qs);
-                    long long rt = t2_unquantize_uv((long long) (int16_t) w, qt);
-                    if (rs > 32767) rs = 32767; else if (rs < -32768) rs = -32768;
-                    if (rt > 32767) rt = 32767; else if (rt < -32768) rt = -32768;
-                    v.s = (int16_t) rs;
-                    v.t = (int16_t) rt;
-                    if (nv + 1 > vcap) { vcap = vcap * 2 + 16; verts = (TGfxVtxN64 *) realloc(verts, (size_t) vcap * sizeof *verts); }
-                    verts[nv] = v;
-                    cache[first] = nv++;
-                }
-                break;
-            }
-            default:
-                p += 1;
-                break;
-            }
-        }
-        c = *p;
+    /* Decode through the unified core. On failure (OOM/overrun) leave any existing slot/mesh
+     * untouched and return TGFX_NULL -- never stage a partial mesh (condition C). */
+    if (t2_packed_decode(packed, part->packed_len, base_vtx, part->vtx_count, qs, qt, &out) != 0)
+        return TGFX_NULL;
+    nv = out.nv; ni = out.ni;
+    if (s_cfg.dec_census) {
+        s_census_decode++;
+        s_census_tri_skipped += (unsigned long) out.tri_skipped;
+        s_census_unknown_ops += (unsigned long) out.unknown_ops;
+        s_census_nv_sum += (unsigned long) nv;
+        s_census_ni_sum += (unsigned long) ni;
+        if (out.max_bone > s_census_max_bone) s_census_max_bone = out.max_bone;
     }
+
+    verts = (TGfxVtxN64 *) malloc((size_t) (nv > 0 ? nv : 1) * sizeof *verts);
+    if (verts == NULL) { t2_dec_free(&out); return TGFX_NULL; }
+    for (k = 0; k < nv; k++) t2_dec_to_n64(&out.v[k], &verts[k]);
 
     if (s_cfg.debug_mesh && s_dbg_cur_flags == 0x54c && s_dbg_cur_tex == 27430044) {
         static int logged; static const void *seen[64]; static int ns;
-        int k, dup = 0;
+        int dup = 0;
         for (k = 0; k < ns; k++) if (seen[k] == part) { dup = 1; break; }
         if (!dup && ns < 64 && !logged) {
             seen[ns++] = part;
@@ -1346,7 +1690,7 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, cons
             for (k = 0; k < nv && k < 40; k++)
                 fprintf(stderr, "  mv%d xyz=%d,%d,%d st=%d,%d cn=%u,%u,%u,%u\n", k, verts[k].x, verts[k].y, verts[k].z, verts[k].s, verts[k].t, verts[k].cn.rgba[0], verts[k].cn.rgba[1], verts[k].cn.rgba[2], verts[k].cn.rgba[3]);
             for (k = 0; k < ni && k < 60; k += 3)
-                fprintf(stderr, "  mt%d %u,%u,%u\n", k/3, indices[k], indices[k+1], indices[k+2]);
+                fprintf(stderr, "  mt%d %u,%u,%u\n", k/3, out.idx[k], out.idx[k+1], out.idx[k+2]);
             if (ns >= 4) logged = 1;
         }
     }
@@ -1368,17 +1712,17 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, cons
      * flush, after every staged draw has replayed. */
     if (si < 0) {
         si = t2_geo_slot_alloc();
-        if (si < 0) { free(verts); free(indices); return TGFX_NULL; }
+        if (si < 0) { free(verts); t2_dec_free(&out); return TGFX_NULL; }
         s_geo_slots[si].part = part;
         s_geo_slots[si].vtx_base = (const void *) base_vtx;
-        s_geo_slots[si].bone_base = bone_base;
         s_geo_slots[si].packed_hash = packed_hash;
         s_geo_slots[si].nv = nv;
         s_geo_slots[si].ni = ni;
         tgfx_owner_begin(s_geo_slots[si].owner);
-        s_geo_slots[si].mesh = tgfx_mesh_create(verts, nv, indices, ni, content_hash);
+        s_geo_slots[si].mesh = tgfx_mesh_create(verts, nv, out.idx, ni, content_hash);
         tgfx_owner_end();
         s_geo_slots[si].geom_hash = content_hash;
+        if (s_cfg.dec_census) s_census_cache_rebuild++;
     } else {
         /* Hand the slot's current mesh back to the ledger (deferred release), then rebuild under the
          * same owner: a shared handle keeps its other owners' references, so the co-tenant survives, and
@@ -1387,12 +1731,14 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, cons
         s_geo_slots[si].nv = nv;
         s_geo_slots[si].ni = ni;
         tgfx_owner_begin(s_geo_slots[si].owner);
-        s_geo_slots[si].mesh = tgfx_mesh_create(verts, nv, indices, ni, content_hash);
+        s_geo_slots[si].mesh = tgfx_mesh_create(verts, nv, out.idx, ni, content_hash);
         tgfx_owner_end();
         s_geo_slots[si].geom_hash = content_hash;
+        if (s_cfg.dec_census) s_census_cache_rebuild++;
     }
+    s_geo_slots[si].last_use = (unsigned long) gFrameCount;
     free(verts);
-    free(indices);
+    t2_dec_free(&out);
     return s_geo_slots[si].mesh;
 }
 
@@ -1467,167 +1813,146 @@ static void t2_build_drawstate(TGfxDrawState *st)
 static void t2_build_material(TGfxMaterial *m, int scaleS, int scaleT);
 static void t2_build_drawstate(TGfxDrawState *st);
 static void t2_stage_dyn(const T2RVtx *v, int nv, int prim, const TGfxMaterial *mat, const TGfxDrawState *st);
+/* Per-load skinned vertex transform+shade, extracted VERBATIM from the former 0x20 handler
+ * (D-12/D-13: the shade formula must move verbatim -- any "cleanup" there changes pixels and is
+ * gated by the goldens). mode: 0 = cpu_shade (ambient lb[0..2] + max(0,d)*diffuse lb[8..10], the
+ * light direction rotated into bone space and normalised, the vertex normal NOT renormalised);
+ * 1 = lit (normal rotated by the bone matrix, renormalised to 127, stored as signed bytes);
+ * 2 = raw cn copy. Runs ONCE per LOAD vertex (lineage: src == own index). */
+static void t2_skin_vertex(const T2DecVtx *dv, const float bm[16], const unsigned char *lb,
+                           int mode, T2RVtx *o)
+{
+    float x = (float) dv->x, y = (float) dv->y, z = (float) dv->z;
+    o->x = x * bm[0] + y * bm[4] + z * bm[8] + bm[12];
+    o->y = x * bm[1] + y * bm[5] + z * bm[9] + bm[13];
+    o->z = x * bm[2] + y * bm[6] + z * bm[10] + bm[14];
+    o->u = (float) dv->s;
+    o->v = (float) dv->t;
+    if (mode == 0) {
+        float n0 = (float) (signed char) dv->cn[0];
+        float n1 = (float) (signed char) dv->cn[1];
+        float n2 = (float) (signed char) dv->cn[2];
+        float dv0 = (float) (signed char) lb[16] / 127.0f;
+        float dv1 = (float) (signed char) lb[17] / 127.0f;
+        float dv2 = (float) (signed char) lb[18] / 127.0f;
+        float c0 = dv0 * bm[0] + dv1 * bm[1] + dv2 * bm[2];
+        float c1 = dv0 * bm[4] + dv1 * bm[5] + dv2 * bm[6];
+        float c2 = dv0 * bm[8] + dv1 * bm[9] + dv2 * bm[10];
+        float clen = __builtin_sqrtf(c0 * c0 + c1 * c1 + c2 * c2);
+        float sh[3];
+        int kk;
+        if (clen > 0.0001f) { c0 /= clen; c1 /= clen; c2 /= clen; }
+        sh[0] = (float) lb[0]; sh[1] = (float) lb[1]; sh[2] = (float) lb[2];
+        {
+            float d = (n0 * c0 + n1 * c1 + n2 * c2) / 127.0f;
+            if (d > 0.0f) {
+                sh[0] += d * (float) lb[8];
+                sh[1] += d * (float) lb[9];
+                sh[2] += d * (float) lb[10];
+            }
+        }
+        for (kk = 0; kk < 3; kk++) {
+            int s8 = (int) (sh[kk] + 0.5f);
+            if (s8 < 0) s8 = 0; if (s8 > 255) s8 = 255;
+            o->rgba[kk] = (unsigned char) s8;
+        }
+        o->rgba[3] = dv->cn[3];
+    } else if (mode == 1) {
+        float nx = (float) (signed char) dv->cn[0];
+        float ny = (float) (signed char) dv->cn[1];
+        float nz = (float) (signed char) dv->cn[2];
+        float tx = nx * bm[0] + ny * bm[4] + nz * bm[8];
+        float ty = nx * bm[1] + ny * bm[5] + nz * bm[9];
+        float tz = nx * bm[2] + ny * bm[6] + nz * bm[10];
+        float len = __builtin_sqrtf(tx * tx + ty * ty + tz * tz);
+        int rx, ry, rz;
+        if (len > 0.0001f) { tx *= 127.0f / len; ty *= 127.0f / len; tz *= 127.0f / len; }
+        rx = (int) (tx + (tx >= 0 ? 0.5f : -0.5f));
+        ry = (int) (ty + (ty >= 0 ? 0.5f : -0.5f));
+        rz = (int) (tz + (tz >= 0 ? 0.5f : -0.5f));
+        if (rx > 127) rx = 127; if (rx < -127) rx = -127;
+        if (ry > 127) ry = 127; if (ry < -127) ry = -127;
+        if (rz > 127) rz = 127; if (rz < -127) rz = -127;
+        o->rgba[0] = (unsigned char) (signed char) rx;
+        o->rgba[1] = (unsigned char) (signed char) ry;
+        o->rgba[2] = (unsigned char) (signed char) rz;
+        o->rgba[3] = dv->cn[3];
+    } else {
+        o->rgba[0] = dv->cn[0]; o->rgba[1] = dv->cn[1];
+        o->rgba[2] = dv->cn[2]; o->rgba[3] = dv->cn[3];
+    }
+}
+
 static void t2_stage_skinned_part(const T2ModelPart *part, const void *textures, const void *bone_base,
                                  const void *lights, int scaleS, int scaleT)
 {
     unsigned char *packed = (unsigned char *) part + sizeof(T2ModelPart);
     const unsigned char *frame_base = (const unsigned char *) part + part->frame_rel;
     const Vtx_t *base_vtx = (const Vtx_t *) (((textures && !s_cfg.nolitvert) ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
-    T2RVtx cache[64];
-    int cache_valid[64];
-    T2RVtx *tris = NULL;
-    int ntris = 0, tcap = 0;
-    unsigned int vtx_cursor = 0;
-    int bone = 0;
-    const unsigned char *p = packed;
-    unsigned char c = *p;
-    int i;
     unsigned int geom = tgfx_native_geom_mode();
     int lit = (geom & T2_G_LIGHTING) != 0;
     int use_texgen = (geom & T2_G_TEXTURE_GEN) != 0;
     int cpu_shade = lit && !use_texgen && lights != NULL;
     const unsigned char *lb = (const unsigned char *) lights;
+    int mode = cpu_shade ? 0 : (lit ? 1 : 2);
     float qs, qt;
+    T2DecOut out;
+    T2RVtx *scratch = NULL, *tris = NULL;
+    int i, k;
 
     t2_effective_q(scaleS, scaleT, &qs, &qt);
-    for (i = 0; i < 64; i++) cache_valid[i] = 0;
-    while (c != 0) {
-        if (c & 0x80) {
-            unsigned int w = ((unsigned int) p[0] << 8) | p[1];
-            int idxs[3];
-            int t;
-            idxs[0] = (int) ((w >> 10) & 31); idxs[1] = (int) ((w >> 5) & 31); idxs[2] = (int) (w & 31);
-            p += 2;
-            if (cache_valid[idxs[0]] && cache_valid[idxs[1]] && cache_valid[idxs[2]]) {
-                if (ntris + 1 > tcap) { tcap = tcap ? tcap * 2 : 64; tris = (T2RVtx *) realloc(tris, (size_t) tcap * 6 * sizeof *tris); }
-                for (t = 0; t < 3; t++) tris[ntris * 3 + t] = cache[idxs[t]];
-                ntris++;
-            }
-            if (*p & 0x80) {
-                w = ((unsigned int) p[0] << 8) | p[1];
-                idxs[0] = (int) ((w >> 10) & 31); idxs[1] = (int) ((w >> 5) & 31); idxs[2] = (int) (w & 31);
-                p += 2;
-                if (cache_valid[idxs[0]] && cache_valid[idxs[1]] && cache_valid[idxs[2]]) {
-                    if (ntris + 1 > tcap) { tcap = tcap ? tcap * 2 : 64; tris = (T2RVtx *) realloc(tris, (size_t) tcap * 6 * sizeof *tris); }
-                    for (t = 0; t < 3; t++) tris[ntris * 3 + t] = cache[idxs[t]];
-                    ntris++;
-                }
-            }
-        } else {
-            switch (c & 0x60) {
-            case 0x20: {
-                unsigned int w = ((unsigned int) p[0] << 8) | p[1];
-                int first = (int) ((w >> 5) & 31);
-                int cnt = (int) (w & 31);
-                if (cnt == 0) cnt = 32;
-                p += 2;
-                for (i = 0; i < cnt; i++) {
-                    const Vtx_t *hv;
-                    T2RVtx *v;
-                    float bm[16];
-                    if (vtx_cursor >= part->vtx_count || first + i >= 64) { if (first + i < 64) cache_valid[first + i] = 0; continue; }
-                    hv = &base_vtx[vtx_cursor++];
-                    v = &cache[first + i];
-                    turok_n64mtx_to_float((const unsigned char *) bone_base + (size_t) bone * 64, bm);
-                    {
-                        float x = (float) hv->ob[0], y = (float) hv->ob[1], z = (float) hv->ob[2];
-                        v->x = x * bm[0] + y * bm[4] + z * bm[8] + bm[12];
-                        v->y = x * bm[1] + y * bm[5] + z * bm[9] + bm[13];
-                        v->z = x * bm[2] + y * bm[6] + z * bm[10] + bm[14];
-                    }
-                    v->u = (float) hv->tc[0];
-                    v->v = (float) hv->tc[1];
-                    if (cpu_shade) {
-                        float n0 = (float) (signed char) hv->cn[0];
-                        float n1 = (float) (signed char) hv->cn[1];
-                        float n2 = (float) (signed char) hv->cn[2];
-                        float dv0 = (float) (signed char) lb[16] / 127.0f;
-                        float dv1 = (float) (signed char) lb[17] / 127.0f;
-                        float dv2 = (float) (signed char) lb[18] / 127.0f;
-                        float c0 = dv0 * bm[0] + dv1 * bm[1] + dv2 * bm[2];
-                        float c1 = dv0 * bm[4] + dv1 * bm[5] + dv2 * bm[6];
-                        float c2 = dv0 * bm[8] + dv1 * bm[9] + dv2 * bm[10];
-                        float clen = __builtin_sqrtf(c0 * c0 + c1 * c1 + c2 * c2);
-                        float sh[3];
-                        int kk;
-                        if (clen > 0.0001f) { c0 /= clen; c1 /= clen; c2 /= clen; }
-                        sh[0] = (float) lb[0]; sh[1] = (float) lb[1]; sh[2] = (float) lb[2];
-                        {
-                            float d = (n0 * c0 + n1 * c1 + n2 * c2) / 127.0f;
-                            if (d > 0.0f) {
-                                sh[0] += d * (float) lb[8];
-                                sh[1] += d * (float) lb[9];
-                                sh[2] += d * (float) lb[10];
-                            }
-                        }
-                        for (kk = 0; kk < 3; kk++) {
-                            int s8 = (int) (sh[kk] + 0.5f);
-                            if (s8 < 0) s8 = 0; if (s8 > 255) s8 = 255;
-                            v->rgba[kk] = (unsigned char) s8;
-                        }
-                        v->rgba[3] = hv->cn[3];
-                    } else if (lit) {
-                        float nx = (float) (signed char) hv->cn[0];
-                        float ny = (float) (signed char) hv->cn[1];
-                        float nz = (float) (signed char) hv->cn[2];
-                        float tx = nx * bm[0] + ny * bm[4] + nz * bm[8];
-                        float ty = nx * bm[1] + ny * bm[5] + nz * bm[9];
-                        float tz = nx * bm[2] + ny * bm[6] + nz * bm[10];
-                        float len = __builtin_sqrtf(tx * tx + ty * ty + tz * tz);
-                        int rx, ry, rz;
-                        if (len > 0.0001f) { tx *= 127.0f / len; ty *= 127.0f / len; tz *= 127.0f / len; }
-                        rx = (int) (tx + (tx >= 0 ? 0.5f : -0.5f));
-                        ry = (int) (ty + (ty >= 0 ? 0.5f : -0.5f));
-                        rz = (int) (tz + (tz >= 0 ? 0.5f : -0.5f));
-                        if (rx > 127) rx = 127; if (rx < -127) rx = -127;
-                        if (ry > 127) ry = 127; if (ry < -127) ry = -127;
-                        if (rz > 127) rz = 127; if (rz < -127) rz = -127;
-                        v->rgba[0] = (unsigned char) (signed char) rx;
-                        v->rgba[1] = (unsigned char) (signed char) ry;
-                        v->rgba[2] = (unsigned char) (signed char) rz;
-                        v->rgba[3] = hv->cn[3];
-                    } else {
-                        v->rgba[0] = hv->cn[0]; v->rgba[1] = hv->cn[1];
-                        v->rgba[2] = hv->cn[2]; v->rgba[3] = hv->cn[3];
-                    }
-                    cache_valid[first + i] = 1;
-                }
-                break;
-            }
-            case 0x40:
-                bone = (int) p[1];
-                p += 2;
-                break;
-            case 0x60: {
-                int first = (int) (c & 31);
-                unsigned int w;
-                p += 1;
-                w = ((unsigned int) p[0] << 24) | ((unsigned int) p[1] << 16) | ((unsigned int) p[2] << 8) | p[3];
-                p += 4;
-                if (cache_valid[first]) {
-                    cache[first].u = (float) t2_unquantize_uv((long long) (int16_t) (w >> 16), qs);
-                    cache[first].v = (float) t2_unquantize_uv((long long) (int16_t) w, qt);
-                }
-                break;
-            }
-            default:
-                p += 1;
-                break;
-            }
-        }
-        c = *p;
+    if (t2_packed_decode(packed, part->packed_len, base_vtx, part->vtx_count, qs, qt, &out) != 0)
+        return;                                   /* OOM/overrun: nothing staged (condition C) */
+    if (s_cfg.dec_census) {
+        s_census_decode++;
+        s_census_tri_skipped += (unsigned long) out.tri_skipped;
+        s_census_unknown_ops += (unsigned long) out.unknown_ops;
+        s_census_nv_sum += (unsigned long) out.nv;
+        s_census_ni_sum += (unsigned long) out.ni;
+        if (out.max_bone > s_census_max_bone) s_census_max_bone = out.max_bone;
     }
-    if (tris != NULL && ntris > 0) {
+
+    /* Preserve the old staging gate (ntris > 0): a stream with zero emitted triangles must not
+     * build a material or stage a draw. */
+    if (out.ni <= 0) { t2_dec_free(&out); return; }
+
+    /* Heap scratch (no VLA -- nv = loads + applied mods is stream-controlled and can exceed
+     * vtx_count). Indexed by output index; only src==own (LOAD) entries are transformed/shaded,
+     * COW copies reuse their source's transformed result (rev3 condition 1-2). */
+    scratch = (T2RVtx *) malloc((size_t) out.nv * sizeof *scratch);
+    tris = (T2RVtx *) malloc((size_t) out.ni * sizeof *tris);
+    if (scratch == NULL || tris == NULL) { free(scratch); free(tris); t2_dec_free(&out); return; }
+
+    for (i = 0; i < out.nv; i++) {
+        if (out.v[i].src == i) {                  /* a LOAD event: transform+shade once (workload parity) */
+            float bm[16];
+            turok_n64mtx_to_float((const unsigned char *) bone_base + (size_t) out.v[i].bone * 64, bm);
+            t2_skin_vertex(&out.v[i], bm, lb, mode, &scratch[i]);
+            if (s_cfg.dec_census) s_census_shade_calls++;
+        }
+    }
+    /* Expand: each triangle corner copies its output vertex's SOURCE transform (position/rgba) and
+     * overwrites u/v with the output vertex's own (possibly MODIFYVTX-ed) UV. Matches the old path:
+     * a modify changed only u/v; position/rgba stayed as at load. */
+    for (k = 0; k < out.ni; k++) {
+        int oi = out.idx[k];
+        tris[k] = scratch[out.v[oi].src];
+        tris[k].u = (float) out.v[oi].s;
+        tris[k].v = (float) out.v[oi].t;
+    }
+    {
         TGfxMaterial mat;
         TGfxDrawState st;
         t2_build_material(&mat, scaleS, scaleT);
         if (cpu_shade) mat.key.flags &= ~TGFX_MF_LIGHTING;
         if (s_cfg.skin_notexgen) mat.key.flags &= ~TGFX_MF_TEXGEN;
         t2_build_drawstate(&st);
-        if (s_cfg.debug_skin_all) fprintf(stderr, "SK lit=%d geom=%x comb=%d texon=%d tex=%u flags=%x ntri=%d z=%.0f\n", lit, geom, R.combine_id, R.tex_on, (unsigned)R.tex, mat.key.flags, ntris, (double)tris[0].z);
-        t2_stage_dyn(tris, ntris * 3, 0, &mat, &st);
+        if (s_cfg.debug_skin_all) fprintf(stderr, "SK lit=%d geom=%x comb=%d texon=%d tex=%u flags=%x ntri=%d z=%.0f\n", lit, geom, R.combine_id, R.tex_on, (unsigned)R.tex, mat.key.flags, out.ni/3, (double)tris[0].z);
+        t2_stage_dyn(tris, out.ni, 0, &mat, &st);
     }
     free(tris);
+    free(scratch);
+    t2_dec_free(&out);
 }
 
 void T2R_StagePart(void *part_desc, const void *matrix, int segment, const void *lights, const void *textures, int scaleS, int scaleT, int pass)
@@ -1656,7 +1981,7 @@ void T2R_StagePart(void *part_desc, const void *matrix, int segment, const void 
                     fprintf(stderr, "  v%d ob=%d,%d,%d tc=%d,%d cn=%u,%u,%u,%u\n", k, bv[k].ob[0], bv[k].ob[1], bv[k].ob[2], bv[k].tc[0], bv[k].tc[1], bv[k].cn[0], bv[k].cn[1], bv[k].cn[2], bv[k].cn[3]);
             }
         }
-        mesh = t2_part_mesh(part, textures, NULL, scaleS, scaleT);
+        mesh = t2_part_mesh(part, textures, scaleS, scaleT);
         if (mesh == TGFX_NULL) return;
         t2_build_material(&mat, scaleS, scaleT);
         t2_build_drawstate(&st);
@@ -2618,6 +2943,190 @@ int T2R_TextureSelftest(void)
 
 #undef TX_CHECK
     fprintf(stderr, "[texselftest] %d checks, %d failure(s) -> %s\n", checks, fail, fail ? "FAIL" : "PASS");
+    fflush(stderr);
+    return fail;
+}
+
+/* ---- decoder selftest (TUROK_SELFTEST=decoder, todo-18) --------------------------------
+ * Pure checks on the unified packed-stream decode core -- no GL, no capture. Covers the shared
+ * opcode-step parser + scanner semantics (terminator-inclusive length, cnt==0->32), the decode
+ * core invariants (ni == 3*ntri_emitted; nv > ni is legal), triangle-pair lookahead, invalid-slot
+ * skip, unknown-opcode counted skip, bone latch at LOAD (vault 3ds-gpu-skinning §43.15),
+ * MODIFYVTX copy-on-write + load-source lineage (workload = loads, NOT loads+mods), the int64 UV
+ * width boundary (T2_QSCALE<1 debug => r > INT32_MAX survives unclamped), the static int16 clamp
+ * map (separate case per condition 7), and the flag==0 pad contract. Plant-and-fail per PD E-01 /
+ * 3ds_native_gfx_spec §9.5. */
+/* Decode a stream held in a heap buffer of EXACTLY `len` bytes, so any read past the last valid
+ * byte is a heap-buffer-overflow (ASAN-catchable). Returns the decoder result; the truncated cases
+ * expect -1 with no overread (rev3 condition 1). */
+static int t2_dec_truncated(const unsigned char *bytes, unsigned int len,
+                            const Vtx_t *vtx, unsigned int vcnt)
+{
+    T2DecOut out;
+    unsigned char *buf = (unsigned char *) malloc((size_t) (len ? len : 1));
+    int r;
+    if (buf == NULL) return -2;
+    if (len) memcpy(buf, bytes, (size_t) len);
+    r = t2_packed_decode(buf, len, vtx, vcnt, 1.0f, 1.0f, &out);
+    t2_dec_free(&out);   /* safe on the reset (NULL) out left by a -1 return */
+    free(buf);
+    return r;
+}
+
+int T2R_DecoderSelftest(void)
+{
+    int checks = 0, fail = 0;
+    Vtx_t vtx[40];
+    int i;
+    T2DecOut out;
+#define DC_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
+    fprintf(stderr, "[decselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
+
+    for (i = 0; i < 40; i++) {
+        memset(&vtx[i], 0, sizeof vtx[i]);
+        vtx[i].ob[0] = (s16) (i * 10); vtx[i].ob[1] = (s16) (i * 20); vtx[i].ob[2] = (s16) (i * 30);
+        vtx[i].tc[0] = (s16) (i * 100); vtx[i].tc[1] = (s16) (i * 200);
+        vtx[i].cn[0] = (u8) (i + 1); vtx[i].cn[1] = (u8) (i + 2);
+        vtx[i].cn[2] = (u8) (i + 3); vtx[i].cn[3] = 255;
+    }
+
+    /* (1) basic load + single triangle */
+    {
+        unsigned char s[] = { 0x20, 0x03,  0x80, 0x22,  0x00 };
+        DC_CHECK(T2Model_PackedLength(s) == 5, "basic PackedLength=%u want 5", T2Model_PackedLength(s));
+        DC_CHECK(T2Model_PackedVertexCount(s) == 3, "basic PackedVertexCount=%u want 3", T2Model_PackedVertexCount(s));
+        DC_CHECK(t2_packed_decode(s, 5, vtx, 3, 1.0f, 1.0f, &out) == 0, "basic decode ok");
+        DC_CHECK(out.nv == 3 && out.ni == 3, "basic nv=%d ni=%d want 3,3", out.nv, out.ni);
+        DC_CHECK(out.ni == 3 * out.ntri_emitted, "basic ni=%d != 3*ntri=%d", out.ni, 3 * out.ntri_emitted);
+        DC_CHECK(out.v[0].x == 0 && out.v[1].x == 10 && out.v[2].x == 20, "basic positions wrong");
+        DC_CHECK(out.idx[0] == 0 && out.idx[1] == 1 && out.idx[2] == 2, "basic indices wrong");
+        t2_dec_free(&out);
+    }
+
+    /* (2) cnt==0 -> 32 */
+    {
+        unsigned char s[] = { 0x20, 0x00,  0x00 };
+        DC_CHECK(T2Model_PackedVertexCount(s) == 32, "cnt0->32 = %u want 32", T2Model_PackedVertexCount(s));
+        DC_CHECK(t2_packed_decode(s, 3, vtx, 32, 1.0f, 1.0f, &out) == 0, "cnt0 decode ok");
+        DC_CHECK(out.nv == 32, "cnt0 nv=%d want 32", out.nv);
+        t2_dec_free(&out);
+    }
+
+    /* (3) MODIFYVTX workload + load-source lineage (rev3 condition 1) */
+    {
+        unsigned char s[] = {
+            0x20, 0x03,
+            0x60, 0x00, 0x00, 0x01, 0x00,
+            0x60, 0x00, 0x00, 0x02, 0x00,
+            0x80, 0x22,
+            0x00
+        };
+        int loads = 0;
+        DC_CHECK(t2_packed_decode(s, sizeof s, vtx, 3, 1.0f, 1.0f, &out) == 0, "mod workload decode");
+        DC_CHECK(out.nv == 5, "mod nv=%d want 5 (3 loads + 2 mods)", out.nv);
+        DC_CHECK(out.mod_applied == 2, "mod_applied=%d want 2", out.mod_applied);
+        DC_CHECK(out.ni == 3, "mod ni=%d want 3", out.ni);
+        for (i = 0; i < out.nv; i++) if (out.v[i].src == i) loads++;
+        DC_CHECK(loads == 3, "lineage loads=%d want 3 (shade count = loads, not loads+mods)", loads);
+        DC_CHECK(out.v[3].src == 0 && out.v[4].src == 0, "mod lineage src=%d,%d want 0,0", out.v[3].src, out.v[4].src);
+        DC_CHECK(out.idx[0] == 4, "mod tri references last-mod idx=%d want 4", out.idx[0]);
+        t2_dec_free(&out);
+    }
+
+    /* (4) int64 UV width boundary (T2_QSCALE<1 debug): r > INT32_MAX survives unclamped */
+    {
+        float q = 0.5f / 65536.0f;
+        long long r = t2_unquantize_uv(32767, q);
+        unsigned char s[] = { 0x20, 0x01,  0x60, 0x7F, 0xFF, 0x00, 0x00,  0x00 };
+        DC_CHECK(r > 2147483647LL, "int64 width: r=%lld must exceed INT32_MAX", r);
+        DC_CHECK((long long) __builtin_floorf((float) r * q) == 32767, "int64 round-trip floor(r*q)=%lld want 32767",
+                 (long long) __builtin_floorf((float) r * q));
+        DC_CHECK(t2_packed_decode(s, sizeof s, vtx, 1, q, q, &out) == 0, "int64 core decode");
+        DC_CHECK(out.nv == 2, "int64 core nv=%d want 2", out.nv);
+        DC_CHECK(out.v[1].s > 2147483647LL, "core stored unclamped int64 s=%lld", (long long) out.v[1].s);
+        t2_dec_free(&out);
+    }
+
+    /* (5) static int16 clamp map (SEPARATE case per condition 7) + flag==0 pad contract */
+    {
+        T2DecVtx dv; TGfxVtxN64 o;
+        memset(&dv, 0, sizeof dv);
+        dv.s = 40000; dv.t = -40000;
+        t2_dec_to_n64(&dv, &o);
+        DC_CHECK(o.s == 32767 && o.t == -32768, "static clamp over s=%d t=%d want 32767,-32768", o.s, o.t);
+        dv.s = 32767; dv.t = -32768;
+        t2_dec_to_n64(&dv, &o);
+        DC_CHECK(o.s == 32767 && o.t == -32768, "static clamp boundary s=%d t=%d want 32767,-32768", o.s, o.t);
+        dv.s = 32768; dv.t = -32769;
+        t2_dec_to_n64(&dv, &o);
+        DC_CHECK(o.s == 32767 && o.t == -32768, "static clamp +1 s=%d t=%d want 32767,-32768", o.s, o.t);
+        DC_CHECK(o.flag == 0, "flag pad must be 0 (D-2/D-3), got %u", (unsigned) o.flag);
+    }
+
+    /* (6) invalid-slot triangle skip */
+    {
+        unsigned char s[] = { 0x80, 0x22,  0x00 };
+        DC_CHECK(t2_packed_decode(s, 3, vtx, 0, 1.0f, 1.0f, &out) == 0, "invalid tri decode");
+        DC_CHECK(out.ni == 0 && out.tri_skipped == 1, "invalid tri ni=%d skip=%d want 0,1", out.ni, out.tri_skipped);
+        DC_CHECK(out.nv == 0, "invalid tri nv=%d want 0", out.nv);
+        t2_dec_free(&out);
+    }
+
+    /* (7) unknown opcode counted skip */
+    {
+        unsigned char s[] = { 0x01, 0x20, 0x01, 0x00 };
+        DC_CHECK(t2_packed_decode(s, 4, vtx, 1, 1.0f, 1.0f, &out) == 0, "unknown decode");
+        DC_CHECK(out.unknown_ops == 1, "unknown_ops=%d want 1", out.unknown_ops);
+        DC_CHECK(out.nv == 1, "unknown then load nv=%d want 1", out.nv);
+        t2_dec_free(&out);
+    }
+
+    /* (8) bone latch at LOAD time (vault §43.15) */
+    {
+        unsigned char s[] = { 0x40, 0x05,  0x20, 0x01,  0x00 };
+        DC_CHECK(t2_packed_decode(s, 5, vtx, 1, 1.0f, 1.0f, &out) == 0, "bone decode");
+        DC_CHECK(out.v[0].bone == 5, "bone latch=%d want 5", out.v[0].bone);
+        DC_CHECK(out.max_bone == 5, "max_bone=%d want 5", out.max_bone);
+        t2_dec_free(&out);
+    }
+
+    /* (9) triangle-pair lookahead */
+    {
+        unsigned char s[] = { 0x20, 0x03,  0x80, 0x22, 0x80, 0x22,  0x00 };
+        DC_CHECK(T2Model_PackedLength(s) == 7, "pair PackedLength=%u want 7", T2Model_PackedLength(s));
+        DC_CHECK(t2_packed_decode(s, 7, vtx, 3, 1.0f, 1.0f, &out) == 0, "pair decode");
+        DC_CHECK(out.ntri_emitted == 2 && out.ni == 6, "pair ntri=%d ni=%d want 2,6", out.ntri_emitted, out.ni);
+        DC_CHECK(out.ni == 3 * out.ntri_emitted, "pair ni==3*ntri");
+        t2_dec_free(&out);
+    }
+
+    /* (10) plant-and-fail: no terminator within packed_len => D-5 overrun => -1 */
+    {
+        unsigned char s[] = { 0x20, 0x01, 0x20, 0x01 };
+        DC_CHECK(t2_packed_decode(s, 4, vtx, 1, 1.0f, 1.0f, &out) == -1, "overrun must fail (plant-and-fail)");
+    }
+
+    /* (11) truncated opcodes (rev3 condition 1): each stream is decoded from a heap buffer sized
+     *      EXACTLY len, so a read past the last valid byte is an ASAN heap-buffer-overflow. Every
+     *      case must return -1 with no overread -- the loop-top opcode-length pre-check and the
+     *      pair-lookahead p+2<=end guard are what make these OOB-free. */
+    {
+        unsigned char a[] = { 0x20 };                          /* VLOAD needs 2 */
+        unsigned char b[] = { 0x40 };                          /* BONE needs 2 */
+        unsigned char c[] = { 0x60, 0x00, 0x00 };              /* MODIFY needs 5 */
+        unsigned char d[] = { 0x80 };                          /* TRI needs 2 */
+        unsigned char e[] = { 0x20, 0x03, 0x80, 0x22, 0x80 };  /* first tri ok, pair 2nd tri truncated */
+        unsigned char f[] = { 0x00 };                          /* packed_len==0 => no valid bytes */
+        DC_CHECK(t2_dec_truncated(a, 1, vtx, 1) == -1, "truncated VLOAD (1 byte) must fail OOB-free");
+        DC_CHECK(t2_dec_truncated(b, 1, vtx, 1) == -1, "truncated BONE (1 byte) must fail OOB-free");
+        DC_CHECK(t2_dec_truncated(c, 3, vtx, 1) == -1, "truncated MODIFY (3 of 5) must fail OOB-free");
+        DC_CHECK(t2_dec_truncated(d, 1, vtx, 1) == -1, "truncated TRI (1 byte) must fail OOB-free");
+        DC_CHECK(t2_dec_truncated(e, 5, vtx, 3) == -1, "partial TRI pair must fail OOB-free");
+        DC_CHECK(t2_dec_truncated(f, 0, vtx, 1) == -1, "packed_len==0 must fail (no valid bytes)");
+    }
+
+#undef DC_CHECK
+    fprintf(stderr, "[decselftest] %d checks, %d failure(s) -> %s\n", checks, fail, fail ? "FAIL" : "PASS");
     fflush(stderr);
     return fail;
 }

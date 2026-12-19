@@ -50,6 +50,11 @@ int T2NativeApp_Init(int width, int height)
      * the CI4+IA16 clamp helpers in t2native_render.c. */
     if (turokEnvHasWord(TENV_SELFTEST, "tex"))
         T2R_TextureSelftest();
+    /* The decoder selftest (todo-18) is pure (synthetic packed streams through the unified decode
+     * core -- no GL, no capture); it lives in the game bridge TU beside the others because it drives
+     * the static t2_packed_decode / scanner helpers in t2native_render.c. */
+    if (turokEnvHasWord(TENV_SELFTEST, "decoder"))
+        T2R_DecoderSelftest();
     gfx_start_frame();
     s_ready = 1;
     return 1;
