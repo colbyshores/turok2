@@ -139,8 +139,12 @@ static int s_census_samples[3][3];      /* [source][bucket]: tri / draw / stage,
 #define TGFX_CENSUS_SRC_TRI   0
 #define TGFX_CENSUS_SRC_DRAW  1
 #define TGFX_CENSUS_SRC_STAGE 2
-static unsigned long long s_census_tri[3];       /* per source triangle, straddle clip path */
-static unsigned long long s_census_mesh[2][3];   /* [stage_time][bucket] whole-mesh drops */
+/* Per VERTEX FORMAT (todo-19 D-P3-9): [fmt][...] with fmt 0 = s16 static mesh, 1 = retained float
+ * (skinned) mesh, so skinned straddles are separable from static ones, not aggregate-only. Any fmt
+ * other than 1 (including -1 dead) counts as 0. */
+static unsigned long long s_census_tri[2][3];       /* [fmt][bucket] per source triangle, straddle clip path */
+static unsigned long long s_census_mesh[2][2][3];   /* [fmt][stage_time][bucket] whole-mesh drops */
+#define TGFX_CENSUS_FMT(f) (((f) == 1) ? 1 : 0)
 static const char *const s_census_name[3] = { "straddle", "shell", "behind" };
 
 int tgfx_clipcensus_on(void)
@@ -164,12 +168,12 @@ int tgfx_clipcensus_on(void)
 /* Evidence line: the bucket, the mesh/triangle that fell in it, and the draw's own MP, so a shell or
  * behind count can be traced back to the transform that produced it. Budget-limited per bucket. */
 static void tgfx_clipcensus_dump(int src, const char *srcname, int bucket, int mesh_i, int tri_i,
-                                 const float d[3], const float w[3], const float *mp)
+                                 const float d[3], const float w[3], const float *mp, int fmt)
 {
     int k;
     if (s_census_samples[src][bucket] <= 0) return;
     s_census_samples[src][bucket]--;
-    fprintf(stderr, "[clipcensus] SAMPLE %s %s mesh=%d tri=%d", srcname, s_census_name[bucket], mesh_i, tri_i);
+    fprintf(stderr, "[clipcensus] SAMPLE %s %s mesh=%d tri=%d fmt=%d", srcname, s_census_name[bucket], mesh_i, tri_i, fmt);
     if (d) fprintf(stderr, " d=%.6g,%.6g,%.6g w=%.6g,%.6g,%.6g",
                    (double) d[0], (double) d[1], (double) d[2],
                    (double) w[0], (double) w[1], (double) w[2]);
@@ -178,7 +182,7 @@ static void tgfx_clipcensus_dump(int src, const char *srcname, int bucket, int m
     fprintf(stderr, "\n");
 }
 
-void tgfx_clipcensus_tri(const float d[3], const float w[3], const float *mp, int mesh_i, int tri_i)
+void tgfx_clipcensus_tri(const float d[3], const float w[3], const float *mp, int mesh_i, int tri_i, int fmt)
 {
     int neg = 0, shell = 1, b;
     if (!tgfx_clipcensus_on()) return;
@@ -188,8 +192,8 @@ void tgfx_clipcensus_tri(const float d[3], const float w[3], const float *mp, in
     }
     if (neg == 0) return;                       /* fully in front: no drop, no bucket */
     b = (neg < 3) ? TGFX_CENSUS_STRADDLE : (shell ? TGFX_CENSUS_SHELL : TGFX_CENSUS_BEHIND);
-    s_census_tri[b]++;
-    tgfx_clipcensus_dump(TGFX_CENSUS_SRC_TRI, "tri", b, mesh_i, tri_i, d, w, mp);
+    s_census_tri[TGFX_CENSUS_FMT(fmt)][b]++;
+    tgfx_clipcensus_dump(TGFX_CENSUS_SRC_TRI, "tri", b, mesh_i, tri_i, d, w, mp, TGFX_CENSUS_FMT(fmt));
 }
 
 void tgfx_clipcensus_meshdrop(int stage_time, TGfxMesh m, const float *mp)
@@ -205,10 +209,13 @@ void tgfx_clipcensus_meshdrop(int stage_time, TGfxMesh m, const float *mp)
         if (x * mp[3] + y * mp[7] + z * mp[11] + mp[15] <= 0.0f) shell = 0;
     }
     b = shell ? TGFX_CENSUS_SHELL : TGFX_CENSUS_BEHIND;
-    s_census_mesh[stage_time ? 1 : 0][b]++;
-    tgfx_clipcensus_dump(stage_time ? TGFX_CENSUS_SRC_STAGE : TGFX_CENSUS_SRC_DRAW,
-                         stage_time ? "stage" : "draw", b, (int) m, -1, (const float *) 0,
-                         (const float *) 0, mp);
+    {   /* the backend knows the slot's format (todo-19 D-P3-9): derive it, no extra plumbing */
+        const int f = TGFX_CENSUS_FMT(tgfx_mesh_format(m));
+        s_census_mesh[f][stage_time ? 1 : 0][b]++;
+        tgfx_clipcensus_dump(stage_time ? TGFX_CENSUS_SRC_STAGE : TGFX_CENSUS_SRC_DRAW,
+                             stage_time ? "stage" : "draw", b, (int) m, -1, (const float *) 0,
+                             (const float *) 0, mp, f);
+    }
 }
 
 /* One line per replayed frame, next to [drawstats]; resets the frame's counters. Host-only: the call
@@ -216,19 +223,23 @@ void tgfx_clipcensus_meshdrop(int stage_time, TGfxMesh m, const float *mp)
 #if !defined(PLATFORM_3DS)
 static void tgfx_clipcensus_report(unsigned frame_no, unsigned ndraws)
 {
-    int b;
+    int b, f;
     if (!tgfx_clipcensus_on() || !ndraws) return;   /* same gate as [drawstats]: drawn frames only */
-    fprintf(stderr, "[clipcensus] f=%u tri(straddle=%llu shell=%llu behind=%llu)"
-                    " drawBEHIND(shell=%llu behind=%llu) stageNEAR(shell=%llu behind=%llu)\n",
-            frame_no,
-            (unsigned long long) s_census_tri[TGFX_CENSUS_STRADDLE],
-            (unsigned long long) s_census_tri[TGFX_CENSUS_SHELL],
-            (unsigned long long) s_census_tri[TGFX_CENSUS_BEHIND],
-            (unsigned long long) s_census_mesh[0][TGFX_CENSUS_SHELL],
-            (unsigned long long) s_census_mesh[0][TGFX_CENSUS_BEHIND],
-            (unsigned long long) s_census_mesh[1][TGFX_CENSUS_SHELL],
-            (unsigned long long) s_census_mesh[1][TGFX_CENSUS_BEHIND]);
-    for (b = 0; b < 3; b++) { s_census_tri[b] = 0; s_census_mesh[0][b] = 0; s_census_mesh[1][b] = 0; }
+    /* one line per vertex format (todo-19 D-P3-9): fmt=0 static s16, fmt=1 retained float. The
+     * fmt=1 line is all zeros until the skinned mesh path (T2_SKIN_MESH=1) draws anything. */
+    for (f = 0; f < 2; f++)
+        fprintf(stderr, "[clipcensus] f=%u fmt=%d tri(straddle=%llu shell=%llu behind=%llu)"
+                        " drawBEHIND(shell=%llu behind=%llu) stageNEAR(shell=%llu behind=%llu)\n",
+                frame_no, f,
+                (unsigned long long) s_census_tri[f][TGFX_CENSUS_STRADDLE],
+                (unsigned long long) s_census_tri[f][TGFX_CENSUS_SHELL],
+                (unsigned long long) s_census_tri[f][TGFX_CENSUS_BEHIND],
+                (unsigned long long) s_census_mesh[f][0][TGFX_CENSUS_SHELL],
+                (unsigned long long) s_census_mesh[f][0][TGFX_CENSUS_BEHIND],
+                (unsigned long long) s_census_mesh[f][1][TGFX_CENSUS_SHELL],
+                (unsigned long long) s_census_mesh[f][1][TGFX_CENSUS_BEHIND]);
+    for (f = 0; f < 2; f++)
+        for (b = 0; b < 3; b++) { s_census_tri[f][b] = 0; s_census_mesh[f][0][b] = 0; s_census_mesh[f][1][b] = 0; }
 }
 #endif
 

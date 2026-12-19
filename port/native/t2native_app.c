@@ -55,6 +55,10 @@ int T2NativeApp_Init(int width, int height)
      * the static t2_packed_decode / scanner helpers in t2native_render.c. */
     if (turokEnvHasWord(TENV_SELFTEST, "decoder"))
         T2R_DecoderSelftest();
+    /* The skinmesh selftest (todo-19) needs the GL backend live (retained float mesh create/
+     * update/AABB) but stages NO draws: it runs here, after tgfx_init, before the first frame. */
+    if (turokEnvHasWord(TENV_SELFTEST, "skinmesh"))
+        T2R_SkinMeshSelftest();
     gfx_start_frame();
     s_ready = 1;
     return 1;

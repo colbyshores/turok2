@@ -8,8 +8,12 @@ typedef struct { GLuint vbo, ibo; GLsizei index_count; uint64_t hash; int used;
                  float mn[3], mx[3];
                  /* CPU copy for the near clipper: a straddling section cannot be handed to GL
                   * as-is (a vertex behind the eye sweeps a full-screen triangle) and the clip
-                  * interpolates attributes, so vertices and indices stay resident. */
-                 TGfxVtxN64 *verts; int nverts;
+                  * interpolates attributes, so vertices and indices stay resident.
+                  * ★ todo-19: the element type depends on `fmt` — 0 = TGfxVtxN64 (s16), 1 = float
+                  * (TGfxVtxDyn layout, 24 B). Stored as void* so every reader must consult fmt;
+                  * readers that assume s16 (near clipper, diagnostics) guard on fmt == 0. */
+                 int fmt;
+                 void *verts; int nverts;
                  uint16_t   *indices; int nindices; } GlMesh;
 typedef struct { GLuint tex; int w, h; uint64_t hash; int used; int refs;
                  /* decoded texel-alpha range (read by the dynamic-draw log) */

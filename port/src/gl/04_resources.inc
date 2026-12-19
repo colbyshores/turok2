@@ -123,9 +123,20 @@ void tgfx_tex_release(TGfxTex t) {
 }
 
 /* ============================ meshes ============================ */
+/* (content_hash, fmt) dedup (todo-19 D-P3-2): a float mesh NEVER dedups with an s16 mesh of the
+ * same hash — a planted cross-format collision must yield two live handles. fmt: 0 = TGfxVtxN64,
+ * 1 = float (TGfxVtxDyn layout). */
+static TGfxMesh mesh_find(uint64_t content_hash, int fmt) {
+    if (content_hash == 0) return TGFX_NULL;
+    for (int i = 0; i < s_nmesh; i++)
+        if (s_meshes[i].used && s_meshes[i].hash == content_hash && s_meshes[i].fmt == fmt)
+            return (TGfxMesh)(i + 1);
+    return TGFX_NULL;
+}
+
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t content_hash) {
     if (!s_inited) tgfx_init();
-    TGfxMesh h = tgfx_mesh_lookup(content_hash);
+    TGfxMesh h = mesh_find(content_hash, 0);
     if (h != TGFX_NULL) {
         /* dedup hit: another owner of the same GPU buffers */
         if (tgfx_owner_adopt(TGFX_RES_MESH, (uint32_t) h))
@@ -186,6 +197,7 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
         s_meshes[id].hash = content_hash;
         s_meshes[id].used = 1;
         s_meshes[id].refs = 1;
+        s_meshes[id].fmt = 0;          /* s16 (TGfxVtxN64) — also what memset already left */
         /* keep the CPU copy for the near-clip path (see the GlMesh comment) */
         s_meshes[id].verts = (TGfxVtxN64 *)malloc((size_t)nv * sizeof(TGfxVtxN64));
         s_meshes[id].nverts = s_meshes[id].verts ? nv : 0;
@@ -215,10 +227,108 @@ TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int 
     }
 }
 TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
-    if (content_hash == 0) return TGFX_NULL;
-    for (int i = 0; i < s_nmesh; i++)
-        if (s_meshes[i].used && s_meshes[i].hash == content_hash) return (TGfxMesh)(i + 1);
-    return TGFX_NULL;
+    /* s16-only lookup (documented contract): the static path's dedup probe. */
+    return mesh_find(content_hash, 0);
+}
+
+/* Retained FLOAT mesh (todo-19 D-P3-7): the TGfxVtxDyn 24-B layout, world-space positions.
+ * ATOMIC by contract (see turok_gfx.h): args are validated before anything is allocated; the CPU
+ * copies are allocated BEFORE the GPU objects, so the only failure left after glGenBuffers is one
+ * GL cannot report; any failure frees everything and returns TGFX_NULL with NO ledger entry (the
+ * s16 create's silent nverts=0 behavior is NOT copied); owner adopt is the LAST step, so a failed
+ * create never leaves a phantom owner ref for an object that does not exist. A slot claimed from
+ * the table (freed slot or the s_nmesh++ entry) is left used==0 on failure — the same state a
+ * release leaves, and the next create reuses it. */
+TGfxMesh tgfx_mesh_create_f(const TGfxVtxDyn *v, int nv, const uint16_t *idx, int ni,
+                            uint64_t content_hash) {
+    if (!s_inited) tgfx_init();
+    if (!v || nv <= 0 || ni < 0 || (idx == NULL && ni > 0)) return TGFX_NULL;
+    TGfxMesh h = mesh_find(content_hash, 1);
+    if (h != TGFX_NULL) {
+        if (tgfx_owner_adopt(TGFX_RES_MESH, (uint32_t) h))
+            s_meshes[(int)h - 1].refs++;
+        return h;
+    }
+    {
+        int id = -1;
+        for (int i = 0; i < s_nmesh; i++) if (!s_meshes[i].used) { id = i; break; }
+        if (id < 0) {
+            if (s_nmesh == s_capmesh) {
+                int nc = s_capmesh ? s_capmesh * 2 : 256;
+                GlMesh *nm;
+                if (!tgfx_resid_reserve(TGFX_RK_MESH, nc)) return TGFX_NULL;
+                nm = (GlMesh *)realloc(s_meshes, nc * sizeof(GlMesh));
+                if (!nm) return TGFX_NULL;
+                s_meshes = nm; s_capmesh = nc;
+            }
+            id = s_nmesh++;
+        }
+        memset(&s_meshes[id], 0, sizeof(s_meshes[id]));
+        /* CPU copies FIRST (the atomic rule): at this point nothing GPU-side exists, so a malloc
+         * failure needs no GL rollback and no ledger unwind. */
+        TGfxVtxDyn *cv = (TGfxVtxDyn *)malloc((size_t)nv * sizeof(TGfxVtxDyn));
+        uint16_t *ci = (ni > 0) ? (uint16_t *)malloc((size_t)ni * sizeof(uint16_t)) : NULL;
+        if (!cv || (ni > 0 && !ci)) {
+            free(cv); free(ci);
+            return TGFX_NULL;
+        }
+        memcpy(cv, v, (size_t)nv * sizeof(TGfxVtxDyn));
+        if (ci) memcpy(ci, idx, (size_t)ni * sizeof(uint16_t));
+        /* Same VAO/array-buffer save-restore and name-alias guard as the s16 create (see the
+         * s7-wedge note there): a mid-frame create must not leave the static VBO bound. */
+        GLint cre_vao = 0, cre_abuf = 0;
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &cre_vao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &cre_abuf);
+        glBindVertexArray(s_vao);
+        glGenBuffers(1, &s_meshes[id].vbo);
+        for (int j = 0; j < s_nmesh; j++)
+            if (j != id && s_meshes[j].used && s_meshes[j].vbo &&
+                s_meshes[j].vbo == s_meshes[id].vbo)
+                fprintf(stderr, "[vboalias] create_f slot=%d name=%u already held by live slot=%d (hash=%016llx)\n",
+                        id, (unsigned) s_meshes[id].vbo, j, (unsigned long long) s_meshes[j].hash);
+        glBindBuffer(GL_ARRAY_BUFFER, s_meshes[id].vbo);
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)nv * sizeof(TGfxVtxDyn)), cv, GL_STATIC_DRAW);
+        {
+            GLuint ibo = 0;
+            if (ni > 0) {
+                glGenBuffers(1, &ibo);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+                glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)ni * sizeof(uint16_t)), ci, GL_STATIC_DRAW);
+            }
+            s_meshes[id].ibo = ibo;
+        }
+        glBindVertexArray((GLuint) cre_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, (GLuint) cre_abuf);
+        s_meshes[id].index_count = (GLsizei)ni;
+        s_meshes[id].hash = content_hash;
+        s_meshes[id].used = 1;
+        s_meshes[id].refs = 1;
+        s_meshes[id].fmt = 1;          /* float (TGfxVtxDyn layout) */
+        s_meshes[id].verts = cv;
+        s_meshes[id].nverts = nv;
+        s_meshes[id].indices = ci;
+        s_meshes[id].nindices = (ci ? ni : 0);
+        { float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+          for (int i = 0; i < nv; i++) {
+              const float p[3] = { cv[i].x, cv[i].y, cv[i].z };
+              for (int k = 0; k < 3; k++) { if (p[k] < mn[k]) mn[k] = p[k]; if (p[k] > mx[k]) mx[k] = p[k]; }
+          }
+          for (int k = 0; k < 3; k++) { s_meshes[id].mn[k] = mn[k]; s_meshes[id].mx[k] = mx[k]; } }
+        tgfx_resid_track(TGFX_RK_MESH, id, TGFX_RC_PINNED);
+        tgfx_resid_set_bytes(TGFX_RK_MESH, id, TGFX_HEAP_GPU,
+                             (uint32_t) ((size_t) nv * sizeof(TGfxVtxDyn) + (size_t) ni * sizeof(uint16_t)));
+        tgfx_resid_set_bytes(TGFX_RK_MESH, id, TGFX_HEAP_MAIN,
+                             (uint32_t) ((size_t) nv * sizeof(TGfxVtxDyn)
+                                         + (size_t) s_meshes[id].nindices * sizeof(uint16_t)));
+        tgfx_owner_adopt(TGFX_RES_MESH, (uint32_t)(id + 1));   /* LAST step (atomic rule) */
+        return (TGfxMesh)(id + 1);
+    }
+}
+
+int tgfx_mesh_format(TGfxMesh m) {
+    int i = (int)m - 1;
+    if (i < 0 || i >= s_nmesh || !s_meshes[i].used) return -1;
+    return s_meshes[i].fmt;
 }
 /* Morph destination sections (CGeometry__Morph) blend new positions and normals into the live
  * Vtx array each frame. Refresh the static VBO in place, and the CPU copy and AABB the
@@ -226,6 +336,7 @@ TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
 void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
     int i = (int)m - 1;
     if (!s_inited || i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
+    if (s_meshes[i].fmt != 0) return;   /* float mesh: the s16 update must not reinterpret it */
     if (!v || nv <= 0 || nv != s_meshes[i].nverts || !s_meshes[i].verts) return;
     {
         GLint cre_vao = 0, cre_abuf = 0;
@@ -246,6 +357,37 @@ void tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv) {
       }
       for (int k = 0; k < 3; k++) { s_meshes[i].mn[k] = mn[k]; s_meshes[i].mx[k] = mx[k]; } }
 }
+/* Float counterpart of tgfx_mesh_update_verts (todo-19): same live-handle + nv-equality contract,
+ * fmt == 1 only. Refreshes the VBO, the CPU copy and the AABB the near clipper and the section
+ * cull read — a skinned pose that moved the mesh must move its bounds with it. Does NOT refresh
+ * the stored content hash (same stale-dedup hazard as the s16 update: a content change that could
+ * collide must rebuild under a new hash). */
+void tgfx_mesh_update_verts_f(TGfxMesh m, const TGfxVtxDyn *v, int nv) {
+    int i = (int)m - 1;
+    if (!s_inited || i < 0 || i >= s_nmesh || !s_meshes[i].used) return;
+    if (s_meshes[i].fmt != 1) return;
+    if (!v || nv <= 0 || nv != s_meshes[i].nverts || !s_meshes[i].verts) return;
+    {
+        GLint cre_vao = 0, cre_abuf = 0;
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &cre_vao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &cre_abuf);
+        glBindVertexArray(s_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, s_meshes[i].vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0,
+                        (GLsizeiptr)((size_t)nv * sizeof(TGfxVtxDyn)), v);
+        glBindVertexArray((GLuint) cre_vao);
+        glBindBuffer(GL_ARRAY_BUFFER, (GLuint) cre_abuf);
+    }
+    memcpy(s_meshes[i].verts, v, (size_t)nv * sizeof(TGfxVtxDyn));
+    { float mn[3] = { 1e30f, 1e30f, 1e30f }, mx[3] = { -1e30f, -1e30f, -1e30f };
+      for (int j = 0; j < nv; j++) {
+          const TGfxVtxDyn *pv = (const TGfxVtxDyn *)s_meshes[i].verts;
+          const float p[3] = { pv[j].x, pv[j].y, pv[j].z };
+          for (int k = 0; k < 3; k++) { if (p[k] < mn[k]) mn[k] = p[k]; if (p[k] > mx[k]) mx[k] = p[k]; }
+      }
+      for (int k = 0; k < 3; k++) { s_meshes[i].mn[k] = mn[k]; s_meshes[i].mx[k] = mx[k]; } }
+}
+
 void tgfx_mesh_release(TGfxMesh m) {
     int i = (int)m - 1;
     if (i < 0 || i >= s_nmesh || !s_meshes[i].used) return;

@@ -93,6 +93,12 @@ int T2R_TextureSelftest(void);
  * copy-on-write + load-source lineage (shade count = loads), int64 UV width boundary, the static
  * int16 clamp map (separate case), and the flag==0 pad contract. Pure (no GL); returns failures. */
 int T2R_DecoderSelftest(void);
+/* skinmesh selftest (TUROK_SELFTEST=skinmesh, todo-19): retained FLOAT skinned mesh path --
+ * create_f atomic falsifiers, fmt-tagged dedup + planted cross-format collision, wrong-format
+ * update no-ops, AABB refresh + two-instance isolation, shared UV expression, claim table,
+ * ctx-hash rules, T2_SKIN_MESH parse, and retained-upd vs dyn-expansion bit identity (modes
+ * 0/1/2). Needs the GL backend live; stages nothing. */
+int T2R_SkinMeshSelftest(void);
 /* pure material-tail render-mode selector (decision tree extracted from T2R_SetupMaterial) */
 int t2_pick_tail_enum(int mat_flags, int gBlendState, int gRenderZModeInter, int gRenderImageRead);
 

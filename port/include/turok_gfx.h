@@ -42,7 +42,12 @@ typedef struct {
     union { uint8_t rgba[4]; int8_t nrm[3]; } cn;   /* color OR normal, per material LIT flag */
 } TGfxVtxN64;           /* 16 bytes */
 
-typedef struct {         /* dynamic path: particles, fx, HUD */
+/* Dynamic path: particles, fx, HUD. ★ ALIAS CONTRACT (todo-19): this 24-byte layout is ALSO the
+ * vertex format of the retained FLOAT mesh (tgfx_mesh_create_f / TGFX3DS_VF_MESHF): float x,y,z
+ * (w defaults to 1), float u,v UNQUANTISED, u8 rgba. An alias, not a new struct — the CPU-skinned
+ * path stages (dyn) and retains (mesh) the SAME layout, so the two paths' numerics are identical
+ * by construction. */
+typedef struct {
     float    x, y, z;
     float    u, v;
     uint8_t  rgba[4];
@@ -250,6 +255,17 @@ typedef struct {
      * `s * tex_scale` differs by up to 1/32 texel. `tex_q* == 0` means "no quantizer". */
     float    tex_q_s, tex_q_t;           /* multU/multV / 65536 = Fast3D's integer UV quantizer */
 } TGfxMaterial;
+
+/* Per-axis CPU UV quantisation (todo-19 D-P3-5): the EXACT expression the vertex shader evaluates
+ * as floor(a_uv*u_texQ)*u_uvStep (+ the half-texel bias), evaluated in float32. Shared by the s16
+ * and float clipv_uv bodies (gl/07_draw_mesh.inc), the dyn pre-projection body
+ * (gl/08_draw_dyn.inc) and the skinmesh self-test, so a CPU-baked uv and the shader's uv cannot
+ * drift — the one place CPU-vs-shader numerics could (R4). q == 0 disables the quantiser (the
+ * scale branch); `steps` is scale/q (1/(32*width)) when q != 0. */
+static inline float turok_uv_cpu(float tc, float q, float scale, float steps, float bias)
+{
+    return ((q != 0.0f) ? __builtin_floorf(tc * q) * steps : tc * scale) + bias;
+}
 
 /* ---------- frame ---------- */
 void tgfx_init(void);
@@ -491,6 +507,31 @@ void     tgfx_mesh_release(TGfxMesh m);
  * (CGeometry__Morph). Re-upload the live array and refresh the object-space AABB so the
  * near-clip path sees the current pose. `nv` must equal the count the mesh was created with. */
 void     tgfx_mesh_update_verts(TGfxMesh m, const TGfxVtxN64 *v, int nv);
+
+/* ---------- retained FLOAT mesh (todo-19 HAL Phase 3: CPU-skinned geometry) ----------
+ * CPU-skinned vertices are float (post-bone-matrix) — the s16 TGfxVtxN64 would truncate them.
+ * The retained float mesh stores the TGfxVtxDyn layout (24 B, see the alias note above).
+ * Positions are world space (bone already applied); the draw submits the camera MP with model
+ * identity, exactly like the dyn path. Dedup key is (content_hash, fmt): a float mesh NEVER
+ * dedups with an s16 mesh of the same hash — tgfx_mesh_create matches fmt 0, tgfx_mesh_create_f
+ * matches fmt 1. The same-format 2^-64 content-hash collision residual is the static path's
+ * existing one (the hash is the only identity), documented, not claimed solved.
+ * ★ ATOMIC: invalid args (v == NULL, nv <= 0, idx == NULL with ni > 0, negative counts) are
+ * rejected BEFORE any copy or GPU object; a CPU-copy (verts OR indices) or table-growth failure
+ * frees everything and returns TGFX_NULL with NO owner-ledger entry (the s16 create's silent
+ * nverts=0 behavior at gl/04_resources.inc is NOT copied); owner adopt is the LAST step. */
+TGfxMesh tgfx_mesh_create_f(const TGfxVtxDyn *v, int nv, const uint16_t *idx, int ni,
+                            uint64_t content_hash);
+/* Float counterpart of tgfx_mesh_update_verts: same live-handle + nv-equality contract, and it
+ * REFUSES a fmt != 1 mesh (as tgfx_mesh_update_verts now refuses fmt != 0). Like the s16 update
+ * it does NOT refresh the stored content hash — a content change must rebuild under a new hash
+ * (the stale-dedup hazard noted at t2native_render.c's rebuild comment). */
+void     tgfx_mesh_update_verts_f(TGfxMesh m, const TGfxVtxDyn *v, int nv);
+/* Vertex format of a live mesh: 0 = TGfxVtxN64 (s16), 1 = float (TGfxVtxDyn layout), -1 = dead.
+ * The GL executor reads the slot's fmt at draw time; the future C3D backend must query this at
+ * record-build time or propagate the tag into the record (lift/turok-hal.md C-06). */
+int      tgfx_mesh_format(TGfxMesh m);
+
 void     tgfx_bind_material(const TGfxMaterial *m);   /* dedups against last bound key */
 
 /* ---------- PD-revision 4: resource ownership (cart-cache eviction) ----------
@@ -598,6 +639,11 @@ void     tgfx_mat_invalidate_alpha(void);   /* alpha test only: a direct C3D_Alp
  *   DYN   TGfxVtxDyn, 24 bytes: float x,y,z (w defaults to 1), float u,v, u8 rgba[4]. */
 #define TGFX3DS_VF_MESH 1
 #define TGFX3DS_VF_DYN  2
+/* ★ todo-19: retained FLOAT mesh (tgfx_mesh_create_f) — the TGfxVtxDyn 24-B layout on a retained
+ * VBO+IBO. GL records do NOT carry this tag (the executor reads tgfx_mesh_format from the slot);
+ * the future C3D backend must query tgfx_mesh_format() at record-build time or propagate the tag
+ * into the record, and mirror create/update/near-clip/AABB for the float format (lift C-06). */
+#define TGFX3DS_VF_MESHF 3
 void     tgfx_native_end_frame(void);       /* rewind the staging list + drain deferred frees
                                              * AFTER both eyes replay (PD-revision 4); also
                                              * drops the recorded frame-clear intent (S4) */
@@ -805,10 +851,14 @@ enum { TGFX_NEAR_IN = 0, TGFX_NEAR_STRADDLE = 1, TGFX_NEAR_BEHIND = 2 };
 #define TGFX_CENSUS_BEHIND   2
 /* 1 when TUROK_CLIPCENSUS is set; every census entry point is a no-op when it is not. */
 int  tgfx_clipcensus_on(void);
-/* d[3]/w[3] are the caller's own predicate values for the source triangle's three vertices. */
-void tgfx_clipcensus_tri(const float d[3], const float w[3], const float *mp, int mesh_i, int tri_i);
+/* d[3]/w[3] are the caller's own predicate values for the source triangle's three vertices.
+ * `fmt` is the mesh's vertex format (tgfx_mesh_format: 0 s16, 1 float; any other value counts as
+ * 0) so skinned (float-mesh) straddles are separable from static ones, not aggregate-only
+ * (todo-19 D-P3-9). */
+void tgfx_clipcensus_tri(const float d[3], const float w[3], const float *mp, int mesh_i, int tri_i, int fmt);
 /* Record a whole-mesh near drop: stage_time 1 = the section frustum cull, 0 = the draw-time BEHIND
- * drop. The mesh's AABB is re-read to split SHELL from BEHIND. */
+ * drop. The mesh's AABB is re-read to split SHELL from BEHIND; the bucket counters are split per
+ * vertex format via tgfx_mesh_format(m) (todo-19 D-P3-9). */
 void tgfx_clipcensus_meshdrop(int stage_time, TGfxMesh m, const float *mp);
 /* The same per-mesh object-space AABB (built at create, rebuilt by tgfx_mesh_update_verts), for the
  * section frustum cull in tgfx_native_stage_state. Returns the vertex count; 0 = no such mesh or no

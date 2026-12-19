@@ -50,6 +50,18 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   int16 clamp lives only in the static map (D-1 documented divergence). No matched-C edit. Selftest TUROK_SELFTEST=decoder
   (46 checks). Goldens byte-identical: default/NOSHADOW/NOMESHCACHE = 4525fa3e..9d3d (MAE 0.5602), NOSKIN = bbce72e6..4845,
   NOLITVERT = a93bb585..3d64; census tri_skip=0 unknown=0; force-reload flush pixel-neutral. See docs/decisions.md todo-18.
+- Todo 19 (HAL Phase 3a retained FLOAT skinned mesh, `T2_SKIN_MESH` default OFF): HAL meshes carry a vertex-format
+  tag (0 s16 / 1 float `TGfxVtxDyn` alias); atomic `tgfx_mesh_create_f`/`tgfx_mesh_update_verts_f`/`tgfx_mesh_format`
+  with `(hash,fmt)` dedup and owner-ledger-aware rollback; every s16-stride reader fmt-guarded; clip/project paths
+  fmt-aware sharing one CPU uv expression (`turok_uv_cpu`); CLIPCENSUS per-format with `fmt=` tags. Game bridge:
+  skinned geo slots (kind-tagged, pointer+hash persistent key WITHOUT light bytes, per-frame {frame,ctx} claim,
+  decode only on slot miss, TEXGEN/ni<=0 carve-outs before slot work, owner-aware rollback). Goldens byte-identical
+  with the arm off (4525fa3e / bbce72e6 / a93bb585); A/B `T2_SKIN_MESH=1` frame 13201 differs by exactly 1 px
+  (562,368, max delta 4, PSNR 93.15) — arm stays OFF, mesh-vs-dyn near-clip/cull policy is a separate todo. rev4 verification: goldens re-captured byte-identical, forced flush (`T2_GEO_FORCE_RELOAD=4003` -> `[geocensus] flush frame=4003 why=force slots=244`) pixel-neutral on the skinned arm (capture 13201 byte-identical `708eec033515d3d1`; dedup-hit stale-buffer fix), ASAN re-run clean.
+  Selftest `TUROK_SELFTEST=skinmesh` (62 checks: + mesh-live leak baseline, + expanded uv vectors) + full suite PASS; census frame-1378 A/B decode 110->0,
+  shade 4228->3479; force-reload leak probe bounded; ASAN clean (selftest + 1500-frame boot). UNTESTED in vivo:
+  fmt-1 near-clip straddle path (fmt=1 census zero at benchmark frames), claim ctx-conflict (ctxconf=0 in vivo);
+  C3D float-format contract documented only (no C3D source in repo). See docs/decisions.md todo-19.
 
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),

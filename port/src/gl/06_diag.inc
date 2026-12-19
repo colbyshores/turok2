@@ -62,7 +62,10 @@ static void meshlog_draw(int i, const TGfxMaterial *mat, const float *mp)
         int vbehind = 0, maxidx = -1, nbadidx = 0, vbodiff = -1, bmatch = -1, vbo_size = -1;
         float bx0 = 1e30f, bx1 = -1e30f, by0 = 1e30f, by1 = -1e30f;
         rmn[0] = rmn[1] = rmn[2] = 1e30f; rmx[0] = rmx[1] = rmx[2] = -1e30f;
-        if (s_meshes[i].verts) {
+        /* fmt 0 only (todo-19): the cross-check reads the CPU copy and the VBO readback as
+         * TGfxVtxN64; a float mesh prints fmt=1 with the (fmt-independent) AABB/NDC half and
+         * skips the s16 stride half (vbodiff stays -1). */
+        if (s_meshes[i].verts && s_meshes[i].fmt == 0) {
             for (int k = 0; k < s_meshes[i].nverts; k++) {
                 const TGfxVtxN64 *v = &s_meshes[i].verts[k];
                 const float p[3] = { (float) v->x, (float) v->y, (float) v->z };
@@ -138,7 +141,7 @@ static void meshlog_draw(int i, const TGfxMaterial *mat, const float *mp)
                         " depth=%d,%d,%d,%d zm=%d ndc=(%.2f..%.2f, %.2f..%.2f) wmin=%.3f zwmax=%.6f"
                         " aabb_re=((%.1f,%.1f,%.1f)..(%.1f,%.1f,%.1f))"
                         " ndc_v=(%.2f..%.2f, %.2f..%.2f) wbehind=%d maxidx=%d nbadidx=%d vbodiff=%d"
-                        " vbo_ndc=(%.2f..%.2f, %.2f..%.2f) vbo_src=%d\n",
+                        " vbo_ndc=(%.2f..%.2f, %.2f..%.2f) vbo_src=%d fmt=%d\n",
                 s_draw++, s_framesdraw++, i, (unsigned long long) s_meshes[i].hash,
                 (unsigned) s_meshes[i].vbo, (int) s_meshes[i].index_count, s_meshes[i].nverts,
                 mat ? mat->key.combine : 0u, mat ? mat->key.render : 0u,
@@ -153,7 +156,8 @@ static void meshlog_draw(int i, const TGfxMaterial *mat, const float *mp)
                 (double) rmx[0], (double) rmx[1], (double) rmx[2],
                 (double) vx0, (double) vx1, (double) vy0, (double) vy1,
                 vbehind, maxidx, nbadidx, vbodiff,
-                (double) bx0, (double) bx1, (double) by0, (double) by1, bmatch);
+                (double) bx0, (double) bx1, (double) by0, (double) by1, bmatch,
+                s_meshes[i].fmt);
     }
 }
 
@@ -224,7 +228,10 @@ static int      s_wnclip;
 static void pixwatch_cover(const GlMesh *g, int i, const TGfxMaterial *mat, const float *mp,
                            const int evp[4])
 {
-    if (!g || !g->verts || !g->indices || !mat || !mp) return;
+    /* fmt 1 (float mesh) skips this probe (todo-19): its mesh-verts branch reads the CPU copy as
+     * TGfxVtxN64. The clip-fan branch is format-free, but the probe exists for s16 mesh forensics;
+     * skipping the whole probe for fmt 1 is the documented choice. */
+    if (!g || !g->verts || !g->indices || !mat || !mp || g->fmt != 0) return;
     /* the run in progress may be the CPU clip/project fan, whose vertices are ALREADY clip-space
      * under an identity MVP; otherwise the mesh verts go through mp exactly as the shader does. */
     const int use_clip = (s_wnclip >= 3 && s_wclipv != NULL);
@@ -365,7 +372,8 @@ static void pixwatch_draw(char kind, int id, const TGfxMaterial *mat, const floa
          * U is q->s*tex_q_s, the staged (tc*sc)>>16. Comparing them separates a wrong staging scale
          * from wrong staged texcoords. */
         float q0 = 0, q1 = 0, p0 = 0, p1 = 0;
-        if (kind == 'M' && id >= 1 && id <= s_nmesh && s_meshes[id - 1].verts && s_meshes[id - 1].indices) {
+        if (kind == 'M' && id >= 1 && id <= s_nmesh && s_meshes[id - 1].verts && s_meshes[id - 1].indices
+            && s_meshes[id - 1].fmt == 0) {   /* s16 readback (todo-19) */
             const GlMesh *g = &s_meshes[id - 1];
             int first = 1;
             for (int k = 0; k < g->index_count; k++) {
@@ -414,7 +422,8 @@ static void pixwatch_draw(char kind, int id, const TGfxMaterial *mat, const floa
                     (int) (mat->tex_q_t * 65536.0f + (mat->tex_q_t < 0 ? -0.5f : 0.5f)),
                     (double) q0, (double) q1, (double) p0, (double) p1,
                     (double) mat->tex_q_s, (double) mat->tex_q_t);
-        if (mat && kind == 'M' && id >= 1 && id <= s_nmesh && s_meshes[id - 1].verts && s_meshes[id - 1].indices)
+        if (mat && kind == 'M' && id >= 1 && id <= s_nmesh && s_meshes[id - 1].verts && s_meshes[id - 1].indices
+            && s_meshes[id - 1].fmt == 0)     /* s16 readback (todo-19) */
         {   /* the staged SET, same shape as the reference's `uvset`: the mesh's own (q->s*tex_q,
              * q->t*tex_q) for every DISTINCT vertex it draws, so the two arms' texcoords can be
              * compared value-for-value and not only as spans. */

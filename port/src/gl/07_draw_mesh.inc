@@ -81,8 +81,22 @@ static void clipv_uv(ClipVtx *o, const TGfxVtxN64 *v, const TGfxMaterial *mat,
         o->v = (d1 + 1.0f) * 0.25f * tt * 65536.0f + biasT;
         return;
     }
-    o->u = ((qs != 0.0f) ? floorf((float) v->s * qs) * steps : (float) v->s * ts) + biasS;
-    o->v = ((qt != 0.0f) ? floorf((float) v->t * qt) * stept : (float) v->t * tt) + biasT;
+    o->u = turok_uv_cpu((float) v->s, qs, ts, steps, biasS);
+    o->v = turok_uv_cpu((float) v->t, qt, tt, stept, biasT);
+}
+
+/* Float (fmt 1) counterpart (todo-19 D-P3-5): the SAME per-axis expression via turok_uv_cpu,
+ * reading the mesh's own UNQUANTISED float uv. No TEXGEN branch: the float format carries no
+ * normal, and the skinned path keeps TEXGEN parts on the dyn path (t2native_render.c carve-out),
+ * so a TEXGEN material never reaches a fmt-1 mesh; if one ever did the mesh's own uv is used —
+ * a documented behavior delta, not a silent reinterpretation. */
+static void clipv_uv_f(ClipVtx *o, const TGfxVtxDyn *v, const TGfxMaterial *mat,
+                       float ts, float tt, float qs, float qt, float steps, float stept,
+                       float biasS, float biasT)
+{
+    (void)mat;
+    o->u = turok_uv_cpu(v->u, qs, ts, steps, biasS);
+    o->v = turok_uv_cpu(v->v, qt, tt, stept, biasT);
 }
 
 /* Transform every vertex once, clip triangle by triangle, fan the results. Returns vertex count. */
@@ -107,9 +121,15 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
         if (!p) return 0;
         s_tv = p; s_tvcap = nv;
     }
+    /* fmt-aware readback (todo-19): fmt 0 = TGfxVtxN64, fmt 1 = float (TGfxVtxDyn). Same
+     * transform, same uv expression (turok_uv_cpu), same rgba — only the storage differs. */
+    const int fmt = gm->fmt;
+    const TGfxVtxN64 *sv = (const TGfxVtxN64 *)gm->verts;
+    const TGfxVtxDyn  *fv = (const TGfxVtxDyn *)gm->verts;
     for (int k = 0; k < nv; k++) {
-        const TGfxVtxN64 *v = &gm->verts[k];
-        const float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
+        const float px = (fmt == 1) ? fv[k].x : (float) sv[k].x;
+        const float py = (fmt == 1) ? fv[k].y : (float) sv[k].y;
+        const float pz = (fmt == 1) ? fv[k].z : (float) sv[k].z;
         ClipVtx *o = &s_tv[k];
         /* Apply the X aspect adjustment before clipping, so clip and depth are computed on the same x
          * the transform stores. */
@@ -118,8 +138,9 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
         o->z = px * mp[2] + py * mp[6] + pz * mp[10] + mp[14];
         o->w = px * mp[3] + py * mp[7] + pz * mp[11] + mp[15];
         o->x = aspect_adjust_x(o->x, o->w);
-        clipv_uv(o, v, mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
-        memcpy(o->c, v->cn.rgba, 4);
+        if (fmt == 1) clipv_uv_f(o, &fv[k], mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
+        else          clipv_uv (o, &sv[k], mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
+        memcpy(o->c, (fmt == 1) ? (const void *)fv[k].rgba : (const void *)sv[k].cn.rgba, 4);
     }
     {   /* worst case: every triangle fans to two, i.e. 6 output vertices per input triangle */
         const int need = (ni / 3) * 6 + 6;
@@ -151,7 +172,7 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
             /* mesh= is the 1-based TGfxMesh handle, the same number tgfx_clipcensus_meshdrop reports.
              * `i` here is the 0-based s_meshes[] index (i = (int)m - 1), and it is also what [mesh]
              * rows from TUROK_NATIVE_MESHLOG print, so a census mesh=N line matches meshlog mesh=N-1. */
-            tgfx_clipcensus_tri(cd, cw, mp, i + 1, t / 3);
+            tgfx_clipcensus_tri(cd, cw, mp, i + 1, t / 3, gm->fmt);
         }
         np = clipv_tri(in, cl);
         /* Fan, do not append the polygon: a 4-vertex (quad) clip result must become two triangles.
@@ -201,9 +222,14 @@ static int build_projected(int i, const TGfxMaterial *mat, const float *mp, Clip
         if (!p) return 0;
         s_out = p; s_outcap = ni;
     }
+    /* fmt-aware readback (todo-19), same rule as build_clipped. */
+    const int fmt = gm->fmt;
+    const TGfxVtxN64 *sv = (const TGfxVtxN64 *)gm->verts;
+    const TGfxVtxDyn  *fv = (const TGfxVtxDyn *)gm->verts;
     for (int k = 0; k < nv; k++) {
-        const TGfxVtxN64 *v = &gm->verts[k];
-        const float px = (float) v->x, py = (float) v->y, pz = (float) v->z;
+        const float px = (fmt == 1) ? fv[k].x : (float) sv[k].x;
+        const float py = (fmt == 1) ? fv[k].y : (float) sv[k].y;
+        const float pz = (fmt == 1) ? fv[k].z : (float) sv[k].z;
         ClipVtx *o = &s_tv[k];
         /* The association of the sum matters: `ob . MP[:,c]` as written, then the X aspect adjustment
          * x = (ofs*w + x) * scale / ratio. */
@@ -212,8 +238,9 @@ static int build_projected(int i, const TGfxMaterial *mat, const float *mp, Clip
         o->z = px * mp[2] + py * mp[6] + pz * mp[10] + mp[14];
         o->w = px * mp[3] + py * mp[7] + pz * mp[11] + mp[15];
         o->x = aspect_adjust_x(o->x, o->w);
-        clipv_uv(o, v, mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
-        memcpy(o->c, v->cn.rgba, 4);
+        if (fmt == 1) clipv_uv_f(o, &fv[k], mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
+        else          clipv_uv (o, &sv[k], mat, ts, tt, qs, qt, steps, stept, biasS, biasT);
+        memcpy(o->c, (fmt == 1) ? (const void *)fv[k].rgba : (const void *)sv[k].cn.rgba, 4);
     }
     for (int t = 0; t < ni; t++) {
         const int vi = gm->indices[t];
@@ -367,7 +394,9 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
             glDrawArrays(GL_TRIANGLES, 0, s_nclip);
         } else {
             glBindBuffer(GL_ARRAY_BUFFER, s_meshes[i].vbo);
-            attribs_static();
+            /* fmt-aware attribs (todo-19): the float mesh VBO carries the TGfxVtxDyn 24-B layout,
+             * which is exactly what attribs_dyn describes. */
+            if (s_meshes[i].fmt == 1) attribs_dyn(); else attribs_static();
             if (s_meshes[i].ibo) {
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_meshes[i].ibo);
                 glDrawElements(GL_TRIANGLES, s_meshes[i].index_count, GL_UNSIGNED_SHORT, (void*)0);

@@ -241,8 +241,9 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
                 o->z = q->x * mp[2] + q->y * mp[6] + q->z * mp[10] + mp[14];
                 o->w = q->x * mp[3] + q->y * mp[7] + q->z * mp[11] + mp[15];
                 o->x = aspect_adjust_x(o->x, o->w);
-                o->u = ((qs != 0.0f) ? floorf(q->u * qs) * steps : q->u * ts) + biasS;
-                o->v = ((qt != 0.0f) ? floorf(q->v * qt) * stept : q->v * tt) + biasT;
+                /* shared expression with the mesh clip paths (turok_uv_cpu, todo-19 D-P3-5) */
+                o->u = turok_uv_cpu(q->u, qs, ts, steps, biasS);
+                o->v = turok_uv_cpu(q->v, qt, tt, stept, biasT);
                 memcpy(o->c, q->rgba, 4);
             }
             dclip = s_dclip; ndclip = nv; watch_proj = 1;
