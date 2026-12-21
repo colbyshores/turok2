@@ -78,6 +78,9 @@ typedef struct {
                         * clipv_uv path (todo-20 S3 / D3). */
     int force_aa;      /* TUROK_NATIVE_FORCE_AA=1: test hook, force gRenderAntiAlias=1 per frame */
     int rmcensus;      /* T2_RMCENSUS: log every render-mode emit (id, word, AA) and dump at exit */
+    int ccmensus;      /* T2_CCMENSUS (todo-21): combine-id emit census + texture-kind attribution,
+                        * dumped at exit. VALUE-parsed (t2_env_value_parse), NOT mere presence, so
+                        * T2_CCMENSUS=0 really means off -- unlike T2_RMCENSUS / T2_DEC_CENSUS. */
     float qscale;
     int skip_exact_set;  unsigned int skip_exact;
     int skip_mat_set;    unsigned int skip_mat;
@@ -166,6 +169,88 @@ static void t2_rm_census_dump(void)
                 s_rm_rows[i].id, s_rm_rows[i].aa, s_rm_rows[i].word, s_rm_rows[i].n);
     fflush(stderr);
 }
+/* T2_CCMENSUS (todo-21 HAL Phase 5): combine-mode census.
+ *
+ * Three counters per engine combine id 0..41 -- the ROM's Render_SetCombineMode case numbers, which
+ * is exactly what g_turok_cc_selectors is indexed by:
+ *   set   — EVERY write of an id into R.combine_id, counted at the one funnel t2_cc_set(), which is
+ *           fed by the T2R_SetCombineModeId chokepoint plus the two direct writes that bypass it
+ *           (T2R_DrawModelFlat and T2R_DrawModelShared). It counts WRITES, so a repeated
+ *           write of the SAME id counts again: T2R_SetupMaterial calls T2R_SetCombineModeId on every
+ *           material setup, so an id a material keeps re-selecting is counted once per setup, not
+ *           once per state change. The gCurrentCombineMode early-out lives in matched-C
+ *           Render_SetCombineMode (src/us/code/Render/Render.c:13-18) and gates ONLY the callers
+ *           that go through that function (e.g. T2R_DrawShadowQuad, T2R_DecalBegin);
+ *           the port's own T2R_SetCombineModeId calls never reach it and are counted unconditionally.
+ *           The two `R.combine_id = -1` invalidations are not writes of an id and are not counted.
+ *   setup — how many of those writes came from a SUCCESSFUL T2R_SetupMaterial (the counters are
+ *           noted at its single success point), which separates an id the material system really
+ *           drives from one an emitter happens to poke. `setup` counts material setups, so it also
+ *           re-counts an id a material keeps; `set - setup` is emitter-driven, not "wasted" writes.
+ *   kind  — texture-frame kind histogram at the write: 0..5 = info.frame->kind, 6 = no texture
+ *           bound, 7 = out-of-range kind. This is the evidence behind the TEX1/LOD NOT_TESTED note:
+ *           id 35 (the two-tile LOD blend) is only reachable from kinds 4/5, and the shipped ROM
+ *           has no kind 4/5 assets, so its row is never exercised by any capture.
+ * The dump prints ALL 42 rows including the zero ones, so "never emitted" is stated rather than
+ * inferred from a missing line. Dumped once at process exit like t2_rm_census_dump.
+ */
+#define T2_CC_N         42          /* == TGFX_CC_COUNT: the ROM's 42 Render_SetCombineMode cases */
+#define T2_CC_KINDS      8
+#define T2_CC_NO_TEX     6          /* kind bucket: no texture bound at the write */
+#define T2_CC_ODD_KIND   7          /* kind bucket: kind outside 0..5 */
+static unsigned long s_cc_set[T2_CC_N];
+static unsigned long s_cc_setup[T2_CC_N];
+static unsigned long s_cc_kind[T2_CC_N][T2_CC_KINDS];
+static unsigned long s_cc_other;    /* writes with an id outside 0..41 (must stay 0) */
+static int s_cc_kind_now = T2_CC_NO_TEX;
+
+/* Called by T2R_SetupMaterial's TEXTURE branch only, to label the kind of the texture the combine
+ * writes below will read. A kind outside 0..5 lands in ODD_KIND; the no-texture path assigns
+ * NO_TEX directly (t2_cc_notex) — routing 6 through this clamp would relabel it as ODD_KIND. */
+static void t2_cc_texkind(int kind)
+{
+    s_cc_kind_now = (kind >= 0 && kind <= 5) ? kind : T2_CC_ODD_KIND;
+}
+static void t2_cc_notex(void) { s_cc_kind_now = T2_CC_NO_TEX; }
+
+/* The census funnel: EVERY write of an id into R.combine_id goes through here. */
+static void t2_cc_set(int id)
+{
+    R.combine_id = id & 0xFFFF;
+    if (!s_cfg.ccmensus) return;
+    if (id < 0 || id >= T2_CC_N) { s_cc_other++; return; }
+    s_cc_set[id]++;
+    s_cc_kind[id][s_cc_kind_now]++;
+}
+
+/* Noted at T2R_SetupMaterial's single success point; also clears the kind label so emitters that
+ * run outside a material setup (shadow quad, decal, flat model) are attributed NO_TEX. */
+static void t2_cc_setup_done(void)
+{
+    if (s_cfg.ccmensus && R.combine_id >= 0 && R.combine_id < T2_CC_N) s_cc_setup[R.combine_id]++;
+    s_cc_kind_now = T2_CC_NO_TEX;
+}
+
+static void t2_cc_census_dump(void)
+{
+    int i, k, live = 0;
+    unsigned long total = 0;
+    fprintf(stderr, "[ccmensus] set = every write of an id into R.combine_id (repeats included),"
+                    " setup = writes from a successful T2R_SetupMaterial, kinds = %d..%d / %d no-tex / %d other\n",
+            0, 5, T2_CC_NO_TEX, T2_CC_ODD_KIND);
+    for (i = 0; i < T2_CC_N; i++) {
+        total += s_cc_set[i];
+        if (s_cc_set[i]) live++;
+        fprintf(stderr, "[ccmensus] id=%2d set=%-8lu setup=%-8lu kinds=",
+                i, s_cc_set[i], s_cc_setup[i]);
+        for (k = 0; k < T2_CC_KINDS; k++) fprintf(stderr, "%s%lu", k ? "," : "", s_cc_kind[i][k]);
+        fprintf(stderr, "%s\n", s_cc_set[i] ? "" : "   <-- NEVER EMITTED");
+    }
+    fprintf(stderr, "[ccmensus] %d/%d ids emitted, %lu writes total, %lu out-of-range\n",
+            live, T2_CC_N, total, s_cc_other);
+    fflush(stderr);
+}
+
 /* ---- CI4+IA16 baseline LoadBlock clamp (todo-13 P1a/P1b) -----------------------------
  * The BASELINE (tag pre-native-baseline, src/us/code/Texture/Texture.c case 3, TARGET_PORT arm)
  * expands a fmt-3 (CI4 texels + IA16 TLUT) bank into a w*h IA16 image with
@@ -275,11 +360,15 @@ static void t2_dbg_init(void)
     e = getenv("TUROK_NATIVE_FORCE_AA");
     s_cfg.force_aa = (e != NULL && strcmp(e, "1") == 0) ? 1 : 0;
     s_cfg.rmcensus = getenv("T2_RMCENSUS") != NULL;
+    /* VALUE-parsed on purpose (see the T2_CCMENSUS block): a census that a harness script passes
+     * through must be switchable off with =0, unlike the older presence-parsed censuses. */
+    s_cfg.ccmensus = t2_env_value_parse(getenv("T2_CCMENSUS"));
     s_cfg.dec_census = getenv("T2_DEC_CENSUS") != NULL;
     s_cfg.skin_mesh = t2_skin_mesh_parse(getenv("T2_SKIN_MESH"));
     e = getenv("T2_GEO_FORCE_RELOAD");
     s_cfg.geo_force_reload = e ? (int) strtol(e, NULL, 10) : 0;
     if (s_cfg.rmcensus) atexit(t2_rm_census_dump);
+    if (s_cfg.ccmensus) atexit(t2_cc_census_dump);
 }
 
 /* Cross-file accessors for the GL material-bind path (gl/05_material.inc), which must not call
@@ -429,7 +518,7 @@ void T2R_SetRenderModeWord(unsigned int word, int render_id)
 
 void T2R_SetCombineModeId(int id)
 {
-    R.combine_id = id & 0xFFFF;
+    t2_cc_set(id);   /* the census funnel — the only place R.combine_id takes an id */
 }
 int T2R_DebugCombine(void) { return R.combine_id; }
 int T2R_DebugRender(void) { return R.render_id; }
@@ -958,6 +1047,7 @@ int T2R_SetupMaterial(void *material, int pass)
         if (node == 0) return 0;
         Texture_GetInfo(node, &info);
         speed = info.frame->speed;
+        t2_cc_texkind((int) info.frame->kind);   /* T2_CCMENSUS: label the combine writes below */
         if (pass < 0) pass = (s32) gFrameCountGameplay / info.frame->speed;
         if (info.count != 0) a = pass % info.count; else a = 0;
         if (info.palettes != 0) b = pass % info.palettes; else b = 0;
@@ -1057,6 +1147,7 @@ int T2R_SetupMaterial(void *material, int pass)
             CCache__Unlock(0, node);
         }
     } else {
+        t2_cc_notex();                           /* T2_CCMENSUS: no texture bound on this path */
         if (gPrimColorOverride != 0) {
             if (gPrimAlphaOverride != 0) {
                 T2R_SetPrimColor(0, gPrimColorOverrideR, gPrimColorOverrideG, gPrimColorOverrideB, gPrimAlphaOverrideValue);
@@ -1143,6 +1234,7 @@ int T2R_SetupMaterial(void *material, int pass)
     if (!(mat->flags & 4)) mode |= 0x400;
     if (mat->flags & 0x10) mode |= 0x60000;
     T2R_SetGeometryMode(0, mode);
+    t2_cc_setup_done();   /* T2_CCMENSUS: attribute the surviving combine id to a material setup */
     R.mat_valid = 1;
     return 1;
 }
@@ -2416,7 +2508,7 @@ void T2R_DrawModelFlat(int alpha, void **resource, void *matrix, int segment, vo
     CCache__LockForDisplayList(0, resource);
     lodParts = (void **) CISet__GetBlock((s32 *) parts, lod);
     count = *(s32 *) lodParts;
-    R.combine_id = TGFX_CC_PRIMITIVE;
+    t2_cc_set(TGFX_CC_PRIMITIVE);   /* direct write (flat model) — counted by T2_CCMENSUS */
     {
         /* Baseline (HEAD Render_DrawModelFlat) emitted the raw word
          * gFogRenderModeShadeA | 0x104E50, which is exactly canonical case 24
@@ -2473,7 +2565,7 @@ void T2R_DrawModelShared(void **resource, void *matrix, int segment, void *light
         gCurrentRenderMode = cache_save;
         turok_native_walk_render_mode(0x0C184F50u);
     }
-    R.combine_id = 2;
+    t2_cc_set(2);                   /* direct write (flat model path) — counted by T2_CCMENSUS */
     header = *resource;
     parts = (void **) CISet__GetBlock(header, 2);
     if (parts == NULL || lod < 0 || lod >= *(s32 *) parts) return;
@@ -3212,6 +3304,289 @@ int T2R_RenderModesSelftest(void)
             rm_checks, rm_fail, rm_fail ? "FAIL" : "PASS");
     fflush(stderr);
     return rm_fail;
+}
+
+/* ================= TUROK_SELFTEST=recipes (todo-21 HAL Phase 5) =================
+ * Drift guard for the generated combine selector table (port/src/t2_cc_selectors.c, produced by
+ * tools/gen_cc_selectors.py). `--check` catches a hand edit at build time; this catches it at RUN
+ * time and, more importantly, re-derives all 42 rows from the pinned RAW G_SETCOMBINE words with an
+ * INDEPENDENT C implementation of the normalization — so a decode bug in the generator itself (the
+ * one way a wrong table could ship without anyone editing the .c) fails here too.
+ *
+ * The pinned facts below are the ones the migration depends on; each is stated as a check so a
+ * future re-derivation that changes one of them has to be a deliberate edit, not a silent drift.
+ * Pure: no GL, no capture, no environment. Returns the failure count.
+ */
+/* Field layout from GCCc0w0/GCCc1w0/GCCc0w1/GCCc1w1 (lib/ultralib/include/PR/gbi.h:3045-3059):
+ *   w0[23:20]=a_rgb0 [19:15]=c_rgb0 [14:12]=A_a0 [11:9]=C_a0 [8:5]=a_rgb1 [4:0]=c_rgb1
+ *   w1[31:28]=b_rgb0 [27:24]=b_rgb1 [23:21]=A_a1 [20:18]=C_a1 [17:15]=d_rgb0 [14:12]=B_a0
+ *      [11:9]=D_a0  [8:6]=d_rgb1  [5:3]=B_a1  [2:0]=D_a1
+ * Written in a deliberately different shape from the generator's decoder so a shared typo in one
+ * of the two cannot hide. */
+#define T2_CCF(w, shift, mask)  (unsigned int)(((w) >> (shift)) & (mask))
+/* libultra builds an rgb mux slot with _SHIFTL(value, shift, width), which TRUNCATES G_CCMUX_0 (31)
+ * into the field: a/b 4-bit 0xF, c 5-bit 0x1F, d 3-bit 0x7 all MEAN ZERO. Alpha slots are verbatim
+ * because G_ACMUX_0 is already 7. The rule is derived from the width, never from a per-row table. */
+static unsigned int t2_cc_norm_rgb(unsigned int raw, unsigned int width)
+{
+    return raw == ((((unsigned int) 1) << width) - 1u) ? 31u : raw;
+}
+static void t2_cc_decode(const unsigned int w[2], unsigned char out[16])
+{
+    const unsigned int w0 = w[0] & 0xFFFFFFu;      /* w0[31:24] is the G_SETCOMBINE opcode 0xFC */
+    const unsigned int w1 = w[1];
+    out[0]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w0, 20, 0xFu), 4);
+    out[1]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w1, 28, 0xFu), 4);
+    out[2]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w0, 15, 0x1Fu), 5);
+    out[3]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w1, 15, 0x7u), 3);
+    out[4]  = (unsigned char) T2_CCF(w0, 12, 0x7u);
+    out[5]  = (unsigned char) T2_CCF(w1, 12, 0x7u);
+    out[6]  = (unsigned char) T2_CCF(w0,  9, 0x7u);
+    out[7]  = (unsigned char) T2_CCF(w1,  9, 0x7u);
+    out[8]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w0,  5, 0xFu), 4);
+    out[9]  = (unsigned char) t2_cc_norm_rgb(T2_CCF(w1, 24, 0xFu), 4);
+    out[10] = (unsigned char) t2_cc_norm_rgb(T2_CCF(w0,  0, 0x1Fu), 5);
+    out[11] = (unsigned char) t2_cc_norm_rgb(T2_CCF(w1,  6, 0x7u), 3);
+    out[12] = (unsigned char) T2_CCF(w1, 21, 0x7u);
+    out[13] = (unsigned char) T2_CCF(w1,  3, 0x7u);
+    out[14] = (unsigned char) T2_CCF(w1, 18, 0x7u);
+    out[15] = (unsigned char) T2_CCF(w1,  0, 0x7u);
+}
+
+/* Rows whose RAW d_rgb slot is 7 (== truncated G_CCMUX_0). Copying the 7 verbatim would silently
+ * turn "add zero" into "add the previous cycle's alpha" (G_CCMUX_COMBINED_ALPHA is also 7) on 18
+ * rows, 16 of which are emittable — this is the single most consequential normalization rule. */
+static const int kCcD7Rows[] = { 3, 4, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 27, 33, 34, 36, 37, 40 };
+/* Rows that read the SECOND texture tile, and the rows that read LOD_FRACTION. Documented in
+ * docs/decisions.md todo-21 as the TEX1/LOD surface the 3DS backend must reproduce. The scan that
+ * validates them (section (6) below) covers EVERY selector position, not only the slots these rows
+ * happen to read, so a re-derivation that moves a selector to another slot or the other cycle is
+ * caught. Slot numbering: 0..3 = cycle-0 rgb a,b,c,d; 4..7 = cycle-0 alpha A,B,C,D;
+ * 8..11 = cycle-1 rgb a,b,c,d; 12..15 = cycle-1 alpha A,B,C,D. */
+static const int kCcTex1Rgb[] = { 5, 12, 26, 35 };
+static const int kCcTex1A[]   = { 5, 12, 27, 36, 37 };
+static const int kCcLodRgb[]  = { 5, 12, 35 };
+/* The exact (row, slot) occurrences behind those row sets: row membership alone would not notice
+ * TEXEL1 moving from `c` to `b`, or from cycle 0 to cycle 1, so the positions are pinned too. */
+typedef struct { unsigned char row, slot; } T2CcSlotPin;
+static const T2CcSlotPin kCcTex1RgbSlots[] = { {5, 0}, {12, 0}, {26, 2}, {35, 0} };
+static const T2CcSlotPin kCcTex1ASlots[]   = { {5, 4}, {12, 4}, {27, 4}, {36, 4}, {37, 4} };
+static const T2CcSlotPin kCcLodRgbSlots[]  = { {5, 2}, {12, 2}, {35, 2} };
+static int t2_cc_slot_pinned(const T2CcSlotPin *pins, int n, int row, int slot)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        if (pins[i].row == (unsigned char) row && pins[i].slot == (unsigned char) slot) return 1;
+    }
+    return 0;
+}
+
+int T2R_CcSelectorsSelftest(void)
+{
+    int checks = 0, fail = 0;
+    int i, k, id;
+    unsigned char dec[16];
+    /* Keep the census out of the test's own emits, exactly like the render-mode test does, so an
+     * atexit dump under T2_CCMENSUS=1 shows only real gameplay writes. */
+    int save_census = s_cfg.ccmensus;
+    int save_comb_id = R.combine_id;
+    s32 save_cur = gCurrentCombineMode;
+    s_cfg.ccmensus = 0;
+#define CC_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
+    fprintf(stderr, "[ccselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
+
+    CC_CHECK(TGFX_CC_COUNT == T2_CC_N, "TGFX_CC_COUNT=%d must stay 1:1 with the ROM's 42 cases",
+             (int) TGFX_CC_COUNT);
+    CC_CHECK((int) TGFX_CC_PRIMITIVE == 25 && (int) TGFX_CC_T2_35 == 35 &&
+             (int) TGFX_CC_BLACK_PRIMALPHA_PASS2 == 34,
+             "enum pins moved: PRIMITIVE=%d T2_35=%d BLACK_PRIMALPHA_PASS2=%d",
+             (int) TGFX_CC_PRIMITIVE, (int) TGFX_CC_T2_35, (int) TGFX_CC_BLACK_PRIMALPHA_PASS2);
+
+    /* (1) the independent decode must reproduce every generated row */
+    for (id = 0; id < TGFX_CC_COUNT; id++) {
+        t2_cc_decode(g_turok_cc_rawwords[id], dec);
+        for (k = 0; k < 16; k++) {
+            CC_CHECK(dec[k] == g_turok_cc_selectors[id][k],
+                     "id %d slot %d: raw %08X/%08X decodes to %u, table has %u",
+                     id, k, g_turok_cc_rawwords[id][0], g_turok_cc_rawwords[id][1],
+                     dec[k], g_turok_cc_selectors[id][k]);
+        }
+        CC_CHECK((g_turok_cc_rawwords[id][0] >> 24) == 0xFCu,
+                 "id %d: raw w0 top byte is 0x%02X, not the G_SETCOMBINE opcode 0xFC",
+                 id, g_turok_cc_rawwords[id][0] >> 24);
+    }
+
+    /* (2) the d-slot normalization: the pinned rows are exactly the rows with a raw d of 7, and each
+     *     must normalize to 31 (ZERO), never to 7 (COMBINED_ALPHA) */
+    {
+        int nd7 = (int) (sizeof kCcD7Rows / sizeof kCcD7Rows[0]);
+        int seen = 0;
+        for (id = 0; id < TGFX_CC_COUNT; id++) {
+            unsigned int d0 = T2_CCF(g_turok_cc_rawwords[id][1], 15, 0x7u);
+            unsigned int d1 = T2_CCF(g_turok_cc_rawwords[id][1],  6, 0x7u);
+            int pinned = 0;
+            for (k = 0; k < nd7; k++) if (kCcD7Rows[k] == id) pinned = 1;
+            if (d0 == 7u || d1 == 7u) {
+                CC_CHECK(pinned, "id %d has a raw d slot of 7 but is not in the pinned d7 list", id);
+                seen++;
+            } else {
+                CC_CHECK(!pinned, "pinned d7 id %d no longer has a raw d slot of 7", id);
+            }
+            if (d0 == 7u) CC_CHECK(g_turok_cc_selectors[id][3] == 31,
+                                   "id %d d_rgb0 raw 7 must normalize to 31 (ZERO), got %u",
+                                   id, g_turok_cc_selectors[id][3]);
+            if (d1 == 7u) CC_CHECK(g_turok_cc_selectors[id][11] == 31,
+                                   "id %d d_rgb1 raw 7 must normalize to 31 (ZERO), got %u",
+                                   id, g_turok_cc_selectors[id][11]);
+        }
+        CC_CHECK(seen == nd7, "d7 rows: %d raw-7 rows present, %d pinned", seen, nd7);
+    }
+
+    /* (3) case 30 is the ROM's only fall-through: it stores FCFFFFFF/FFFDFCFE, has no `jr $ra`, and
+     *     falls into case 31, which stores FCFFFFFF/FFFEFD7E through the common tail. The LAST write
+     *     wins, so the table must store case 31's word — the pre-fix table stored the discarded one. */
+    CC_CHECK(g_turok_cc_rawwords[30][0] == g_turok_cc_rawwords[31][0] &&
+             g_turok_cc_rawwords[30][1] == g_turok_cc_rawwords[31][1],
+             "id 30 must store the SURVIVING (case 31) raw word, got %08X/%08X vs %08X/%08X",
+             g_turok_cc_rawwords[30][0], g_turok_cc_rawwords[30][1],
+             g_turok_cc_rawwords[31][0], g_turok_cc_rawwords[31][1]);
+    for (k = 0; k < 16; k++)
+        CC_CHECK(g_turok_cc_selectors[30][k] == g_turok_cc_selectors[31][k],
+                 "id 30 slot %d must equal id 31 (fall-through, last write wins)", k);
+    {
+        unsigned char disc[16];
+        int diff[16], ndiff = 0;
+        t2_cc_decode(g_turok_cc_discarded30, disc);
+        for (k = 0; k < 16; k++) if (disc[k] != g_turok_cc_selectors[30][k]) diff[ndiff++] = k;
+        CC_CHECK(ndiff == 2 && diff[0] == 3 && diff[1] == 11,
+                 "the discarded case-30 word must differ from the stored row in exactly d_rgb0/d_rgb1"
+                 " (slots 3 and 11); got %d difference(s)", ndiff);
+        CC_CHECK(disc[3] == 3 && disc[11] == 3,
+                 "the discarded case-30 word's d slots must be PRIMITIVE (3), got %u/%u",
+                 disc[3], disc[11]);
+        CC_CHECK(g_turok_cc_selectors[30][3] == 5 && g_turok_cc_selectors[30][11] == 5,
+                 "the surviving case-31 row's d slots must be ENVIRONMENT (5), got %u/%u",
+                 g_turok_cc_selectors[30][3], g_turok_cc_selectors[30][11]);
+    }
+
+    /* (4) raw-word aliasing: the jump table has 42 DISTINCT targets, so the only way two rows can
+     *     share a raw word is case 30's fall-through. Any new alias means a decode bug. */
+    {
+        int aliases = 0;
+        for (i = 0; i < TGFX_CC_COUNT; i++)
+            for (k = i + 1; k < TGFX_CC_COUNT; k++)
+                if (g_turok_cc_rawwords[i][0] == g_turok_cc_rawwords[k][0] &&
+                    g_turok_cc_rawwords[i][1] == g_turok_cc_rawwords[k][1]) {
+                    aliases++;
+                    CC_CHECK(i == 30 && k == 31, "unexpected raw-word alias between ids %d and %d", i, k);
+                }
+        CC_CHECK(aliases == 1, "expected exactly one raw-word alias pair (30/31), found %d", aliases);
+    }
+
+    /* (5) id 35 is the two-tile LOD blend the kind-4/5 material path selects (T2R_SetupMaterial,
+     *     flags&2 && flags&0x2000 && kind 4/5), and it is NOT a libultra modulate mode: libultra has
+     *     G_CC_MODULATERGB == G_CC_MODULATEI == `TEXEL0,0,SHADE,0, 0,0,0,SHADE` and G_CC_MODULATERGBA
+     *     == G_CC_MODULATEIA == `TEXEL0,0,SHADE,0, TEXEL0,0,SHADE,0` (gbi.h:481-485), and case 35 is
+     *     neither of them. Cycle 0 IS the F3DEX2
+     *     two-tile blend (TEXEL1-TEXEL0)*LOD_FRACTION+TEXEL0 with alpha = prim.a; cycle 1 then lerps
+     *     PRIM over ENV by that cycle-0 result ((PRIM-ENV)*COMBINED+ENV) and carries the alpha
+     *     through, so the pixel that survives is a PRIM/ENV lerp with A = prim.a — NOT TEXEL0.a,
+     *     which is what the retired TGFX_CC_MODULATERGBA name implied. */
+    CC_CHECK(g_turok_cc_selectors[35][0] == 2 && g_turok_cc_selectors[35][1] == 1 &&
+             g_turok_cc_selectors[35][2] == 13 && g_turok_cc_selectors[35][3] == 1,
+             "id 35 CYCLE-0 rgb must be (TEXEL1-TEXEL0)*LOD_FRACTION+TEXEL0, got %u,%u,%u,%u",
+             g_turok_cc_selectors[35][0], g_turok_cc_selectors[35][1],
+             g_turok_cc_selectors[35][2], g_turok_cc_selectors[35][3]);
+    CC_CHECK(g_turok_cc_selectors[35][8] == 3 && g_turok_cc_selectors[35][9] == 5 &&
+             g_turok_cc_selectors[35][10] == 0 && g_turok_cc_selectors[35][11] == 5,
+             "id 35 cycle-1 rgb must be (PRIM-ENV)*COMBINED+ENV, got %u,%u,%u,%u",
+             g_turok_cc_selectors[35][8], g_turok_cc_selectors[35][9],
+             g_turok_cc_selectors[35][10], g_turok_cc_selectors[35][11]);
+    CC_CHECK(g_turok_cc_selectors[35][7] == 3,
+             "id 35 cycle-0 alpha d must be PRIMITIVE (A = prim.a), got %u",
+             g_turok_cc_selectors[35][7]);
+    CC_CHECK(g_turok_cc_selectors[35][15] == 0,
+             "id 35 cycle-1 alpha d must be COMBINED (carry the cycle-0 alpha), got %u",
+             g_turok_cc_selectors[35][15]);
+
+    /* (6) the TEX1 / LOD_FRACTION surface, pinned so the 3DS TEV lowering (todo-23) is written
+     *     against a fixed surface. The scan covers ALL 16 selector positions — rgb a,b,c,d of BOTH
+     *     cycles (slots 0..3 and 8..11) for TEXEL1 and LOD_FRACTION, alpha A,B,C,D of BOTH cycles
+     *     (slots 4..7 and 12..15) for TEXEL1 — not just the a/c slots the shipped rows happen to
+     *     use, so a re-derivation that moves a selector to another slot or the other cycle changes
+     *     the census and fails here. The exact (row, slot) pairs are pinned as well. LOD_FRACTION is
+     *     scannable in rgb only: G_ACMUX_LOD_FRACTION is 0 (it aliases COMBINED) and the alpha
+     *     fields are 3-bit, so 13 cannot be stored in an alpha slot — the loop asserts the decoded
+     *     table never contains one. */
+    {
+        int n_tex1_rgb = 0, n_tex1_a = 0, n_lod = 0;
+        int occ_rgb = 0, occ_a = 0, occ_l = 0;
+        int want_tex1_rgb = (int) (sizeof kCcTex1Rgb / sizeof kCcTex1Rgb[0]);
+        int want_tex1_a = (int) (sizeof kCcTex1A / sizeof kCcTex1A[0]);
+        int want_lod = (int) (sizeof kCcLodRgb / sizeof kCcLodRgb[0]);
+        int want_occ_rgb = (int) (sizeof kCcTex1RgbSlots / sizeof kCcTex1RgbSlots[0]);
+        int want_occ_a = (int) (sizeof kCcTex1ASlots / sizeof kCcTex1ASlots[0]);
+        int want_occ_l = (int) (sizeof kCcLodRgbSlots / sizeof kCcLodRgbSlots[0]);
+        for (id = 0; id < TGFX_CC_COUNT; id++) {
+            const unsigned char *r = g_turok_cc_selectors[id];
+            int t_rgb = 0, t_a = 0, l = 0, s;
+            int pin_rgb = 0, pin_a = 0, pin_l = 0;
+            for (s = 0; s < 16; s++) {
+                const int rgb_slot = (s < 4) || (s >= 8 && s < 12);
+                if (r[s] == 2) {           /* G_CCMUX_TEXEL1 / G_ACMUX_TEXEL1 */
+                    if (rgb_slot) {
+                        t_rgb = 1; occ_rgb++;
+                        CC_CHECK(t2_cc_slot_pinned(kCcTex1RgbSlots, want_occ_rgb, id, s),
+                                 "id %d slot %d reads TEXEL1 in rgb but is not a pinned occurrence", id, s);
+                    } else {
+                        t_a = 1; occ_a++;
+                        CC_CHECK(t2_cc_slot_pinned(kCcTex1ASlots, want_occ_a, id, s),
+                                 "id %d slot %d reads TEXEL1 in alpha but is not a pinned occurrence", id, s);
+                    }
+                } else if (r[s] == 13) {   /* G_CCMUX_LOD_FRACTION */
+                    CC_CHECK(rgb_slot, "id %d alpha slot %d holds 13: LOD_FRACTION is not a G_ACMUX"
+                             " value (G_ACMUX_LOD_FRACTION aliases 0) and alpha fields are 3-bit", id, s);
+                    if (rgb_slot) {
+                        l = 1; occ_l++;
+                        CC_CHECK(t2_cc_slot_pinned(kCcLodRgbSlots, want_occ_l, id, s),
+                                 "id %d slot %d reads LOD_FRACTION but is not a pinned occurrence", id, s);
+                    }
+                }
+            }
+            /* row membership, now DERIVED from the full 16-position scan above */
+            for (k = 0; k < want_tex1_rgb; k++) if (kCcTex1Rgb[k] == id) pin_rgb = 1;
+            for (k = 0; k < want_tex1_a; k++)   if (kCcTex1A[k] == id)   pin_a = 1;
+            for (k = 0; k < want_lod; k++)      if (kCcLodRgb[k] == id)  pin_l = 1;
+            CC_CHECK(t_rgb == pin_rgb, "id %d TEXEL1-in-rgb membership changed (%d vs %d)", id, t_rgb, pin_rgb);
+            CC_CHECK(t_a == pin_a, "id %d TEXEL1-in-alpha membership changed (%d vs %d)", id, t_a, pin_a);
+            CC_CHECK(l == pin_l, "id %d LOD_FRACTION-in-rgb membership changed (%d vs %d)", id, l, pin_l);
+            n_tex1_rgb += t_rgb; n_tex1_a += t_a; n_lod += l;
+        }
+        /* Every occurrence found above had to be pinned, and each (row, slot) is visited exactly
+         * once, so equal occurrence counts mean the sets are equal — the pinned positions are both
+         * necessary and sufficient. */
+        CC_CHECK(occ_rgb == want_occ_rgb && occ_a == want_occ_a && occ_l == want_occ_l,
+                 "TEX1/LOD slot occurrences: rgb=%d/%d alpha=%d/%d lod=%d/%d",
+                 occ_rgb, want_occ_rgb, occ_a, want_occ_a, occ_l, want_occ_l);
+        CC_CHECK(n_tex1_rgb == want_tex1_rgb && n_tex1_a == want_tex1_a && n_lod == want_lod,
+                 "TEX1/LOD row counts: rgb=%d/%d alpha=%d/%d lod=%d/%d",
+                 n_tex1_rgb, want_tex1_rgb, n_tex1_a, want_tex1_a, n_lod, want_lod);
+    }
+
+    /* (7) the live setter path: every id must round-trip through T2R_SetCombineModeId unchanged
+     *     (the census funnel added in todo-21 must not alter the value it stores). */
+    for (id = 0; id < TGFX_CC_COUNT; id++) {
+        T2R_SetCombineModeId(id);
+        CC_CHECK(T2R_DebugCombine() == id, "setter round-trip: id %d stored %d", id, T2R_DebugCombine());
+    }
+    R.combine_id = save_comb_id;
+    gCurrentCombineMode = save_cur;
+    s_cfg.ccmensus = save_census;
+#undef CC_CHECK
+    fprintf(stderr, "[ccselftest] %d checks, %d failure(s) -> %s\n", checks, fail,
+            fail ? "FAIL" : "PASS");
+    fflush(stderr);
+    return fail;
 }
 
 /* ---- texture selftest (TUROK_SELFTEST=tex, todo-13) --------------------------------------

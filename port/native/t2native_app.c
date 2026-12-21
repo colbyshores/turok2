@@ -65,6 +65,10 @@ int T2NativeApp_Init(int width, int height)
      * light state lives. */
     if (turokEnvHasWord(TENV_SELFTEST, "lit"))
         T2R_LightSelftest();
+    /* The combine-selector selftest (todo-21) is pure (raw-word re-decode + pinned invariants on the
+     * generated table) and needs no GL, so it runs with the other table tests before the first frame. */
+    if (turokEnvHasWord(TENV_SELFTEST, "recipes"))
+        T2R_CcSelectorsSelftest();
     gfx_start_frame();
     s_ready = 1;
     return 1;

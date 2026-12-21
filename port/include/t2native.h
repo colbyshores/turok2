@@ -113,6 +113,13 @@ int T2R_SkinMeshSelftest(void);
  * half-texel bias). Pure (no GL, no capture, no environment); returns the failure count. The
  * TUROK_NATIVE_LITZERO half of the same word is tgfx_lightzero_selftest() in tgfx_common.c. */
 int T2R_LightSelftest(void);
+/* combine-selector selftest (TUROK_SELFTEST=recipes, todo-21 HAL Phase 5): re-decodes the 42 pinned
+ * raw G_SETCOMBINE words with an independent C implementation and compares against the GENERATED
+ * table port/src/t2_cc_selectors.c, then pins the facts the migration depends on — case 30's
+ * fall-through stores case 31's word, the 18 rows whose raw d slot is 7 normalize to G_CCMUX_0 (31)
+ * not COMBINED_ALPHA, id 35 is the kind-4/5 two-tile LOD blend (alpha = prim.a), the TEXEL1 /
+ * LOD_FRACTION row sets, and the setter round-trip. Pure (no GL, no capture); returns failures. */
+int T2R_CcSelectorsSelftest(void);
 /* pure material-tail render-mode selector (decision tree extracted from T2R_SetupMaterial) */
 int t2_pick_tail_enum(int mat_flags, int gBlendState, int gRenderZModeInter, int gRenderImageRead);
 

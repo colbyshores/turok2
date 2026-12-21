@@ -96,6 +96,44 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   rebuild 0 errors. NOT_RUN: `make verify`
   (no matched-C files touched), ASAN. See docs/decisions.md todo-20.
 
+- **todo-21 (HAL Phase 5) — the combine selector table is now GENERATED from the ROM, with a drift selftest and an
+  emit census.** `port/src/t2_cc_selectors.c` is produced by `tools/gen_cc_selectors.py` (stdlib-only; `--check`
+  fails on drift, `--write` regenerates, `--rom baserom.us.z64` re-derives every raw word with a delay-slot-aware
+  mini-emulator) from `Render_SetCombineMode` (VMA 0x207A70 = ROM 0x8670, 42 cases, jump table of 42 distinct
+  targets at ROM 0xA5E10). **One shipped-table defect, and it is the only row the regeneration changed: row 30.**
+  **(1)** case 30 has no `jr $ra` and falls through into case 31, so it emits TWO `G_SETCOMBINE` entries and the last
+  write wins — the table stored the DISCARDED word (`d_rgb` slots PRIMITIVE instead of ENVIRONMENT); row 30 now equals
+  row 31 and the discarded word is kept as `g_turok_cc_discarded30` for the selftest. Two further rules are
+  requirements on the **generator/decoder**, not shipped defects — the old table already held the right values, but a
+  naive re-derivation would not: **(2)** every case puts its second word in a DELAY SLOT (three emit shapes), so a
+  delay-slot-blind decode loses 9 of 42 second words; **(3)** an rgb `d` slot of 7 is libultra's `G_CCMUX_0` (31)
+  truncated into the 3-bit field, NOT `G_CCMUX_COMBINED_ALPHA` (also 7) — 18 rows carry a raw 7 there and the old
+  table already normalized all 18 to 31; the rule is derived from the field width, never hardcoded.
+  `TGFX_CC_MODULATERGBA` renamed to `TGFX_CC_T2_35`: libultra's pairs are `G_CC_MODULATERGB == G_CC_MODULATEI`
+  (`TEXEL0,0,SHADE,0, 0,0,0,SHADE`) and `G_CC_MODULATERGBA == G_CC_MODULATEIA` (`TEXEL0,0,SHADE,0,
+  TEXEL0,0,SHADE,0`) (gbi.h:481-485), and the ROM's case 35 is NEITHER — it is the kind-4/5 two-tile LOD blend
+  `(TEXEL1-TEXEL0)*LOD_FRACTION+TEXEL0` with alpha = prim.a (not `TEXEL0.a`); the symbol had zero references, and the
+  S10 HUD comment claimed a dependency that does not exist. New `TUROK_SELFTEST=recipes` (`T2R_CcSelectorsSelftest`,
+  990 checks PASS) re-decodes the pinned raw words with an independent C implementation and pins the case-30
+  fall-through, the 18-row `d == 7` set, id 35's formulas, the TEXEL1/LOD_FRACTION row sets AND their exact selector
+  slots (scanned over all 16 positions: rgb a,b,c,d of both cycles, alpha A,B,C,D of both cycles), and the setter
+  round-trip; `_Static_assert` pins the enum numbering. New `T2_CCMENSUS` (value-parsed, inert by default,
+  pixel-neutral) prints all 42 rows at exit: `set` counts every write of an id into `R.combine_id`, repeated
+  same-id `T2R_SetupMaterial` writes included — only `Render_SetCombineMode` callers apply the `gCurrentCombineMode`
+  early-out. Frame 13201 emits **16/42** ids (134 621 writes, 0 out-of-range), attract 1201 emits 10/42; **id 34 IS
+  reachable** (`T2R_DrawShadowQuad` :2637 call at :2642, `T2R_DecalBegin` :3069 call at :3074 — 309 writes), so the
+  unreachable set is 30/31/38/39 only, correcting the research report.
+  **DEFERRED `NOT_TESTED`:** the TEX1/`LOD_FRACTION` second-tile LOD level — `Texture.c:126-146` computes `level` then
+  discards it, `Texture_Load` ignores it, the US ROM has no kind 4/5 assets (`{0:1831,1:3,2:1,3:4}`) and the census
+  shows ids 35/36/37 never emitted, so no capturable scene can falsify an LOD model. Goldens byte-identical:
+  default/NOSHADOW/NOMESHCACHE `4525fa3e`, NOSKIN `bbce72e6`, NOLITVERT `a93bb585`, `T2_SKIN_MESH=1` `708eec03`,
+  attract 1201 `1e6cd146`. NOT_RUN: `make verify` (no matched-C files touched), ASAN.
+  **rev2 (verifier APPROVED-WITH-CONDITIONS):** the claims above were re-measured — the shipped table had ONE defect
+  (row 30), not three (the delay-slot and `d == 7 → 31` rules are generator/decoder requirements; the old table
+  already held those values); `set` counts every `R.combine_id` write including repeated same-id material writes; the
+  TEXEL1/LOD predicates now scan all 16 selector positions and pin `(row, slot)` occurrences (990 checks, row sets
+  unchanged); stale line refs corrected. Goldens re-captured byte-identical. See docs/decisions.md todo-21 rev2.
+
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
    env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants

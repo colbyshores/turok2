@@ -683,3 +683,231 @@ noise). Reference `/tmp/t2out/base_game.ppm.13201.ppm` (`b5b8f4f4936da9cc`). Log
 **Uncalled / untested (documented per policy).** S3 texgen trunc now HAS a visible-scene A/B (attract 1201) and the result is NEGATIVE: the MAE rises 0.217173 → 0.217429, so the arm is unvalidated and the unmodelled scene parameters (tile `shift`/`shiftt`, tile origin, the raw-scale mapping for this element) are open — the vector selftest pins the trunc's arithmetic, not its parameters. S2 `u_qlit` is untested at 13201 (no `TGFX_MF_LIGHTING` draw reaches the rasteriser in that frame) but IS live at attract 1201, where it moves 383 px and improves the MAE — corroborated by one small delta, not pinned. The `u_qfog` improvement is measured but NOT adopted, so the golden still carries the unquantised fog. S5(a) is a frame-13201-only negative control; the int8 residual above is a host computation, not an in-game measurement. `turok_native_walk_pop`'s newly-correct dirty flag has zero callers, so it is dead code kept for fidelity. rev6 selftest hygiene: `tgfx_lightzero_selftest` now saves and restores the coefficient caches AND the whole published snapshot (`s_nat_pub_*`) and puts `s_nat_mtx_dirty` back exactly as it was; before rev6 it left `s_nat_pub_*` holding selftest values while restoring `s_nat_pub_valid`, so a caller whose publish was valid at entry would have handed the next draw the selftest's zero/NaN coefficients (harmless in practice — the selftest runs at init, before any publish — but a real contract violation, and `save_dirty` was read by nothing). **NOT_RUN: `make verify` (matched-C ROM SHA1) — this change touches only `port/` native-renderer files and no matched-C source, so the ROM is unaffected; it was not re-linked or re-hashed in this session.** ASAN was not re-run for this change.
 
 **Files.** `port/game/t2native_render.c`, `port/include/t2native.h`, `port/include/turok_env.h`, `port/include/turok_gfx.h`, `port/src/tgfx_common.c`, `port/src/turok_env.c`, `port/src/gl/01_state.inc`, `02_program.inc`, `05_material.inc`, `07_draw_mesh.inc`, `port/native/t2native_app.c`, `port/tests/t2_vp_harness.c`, `docs/migration-switches.md`, `docs/STATUS.md`, `docs/decisions.md`.
+
+## 2026-12-21: todo-21 — HAL Phase 5: the combine selector table is regenerated from the ROM (case-30 fall-through fixed), with a reproducible generator, a runtime drift selftest and a `T2_CCMENSUS` emit census; TEX1/LOD lowering DEFERRED as NOT_TESTED
+
+★ **Implemented; goldens byte-identical; awaiting independent verification; not committed.** No render behaviour
+changes: the one table row that was wrong (id 30) is unreachable at runtime, so every capture is bit-identical.
+
+**Why the table needed re-derivation.** `port/src/t2_cc_selectors.c` is the authority every backend lowers a
+combine id through, and its header claimed it was "built in geometry.c from the game's own `G_CC_*` macros via the
+SAME token-paste `gDPSetCombineMode` uses, so it can never drift". That claim was false on both halves: the rows are
+Turok 2 ids 24..41 that `geometry.h` does not define, and one of them (row 30) did not match the ROM. The authority for
+these ids is `Render_SetCombineMode` — VMA `0x207A70` = ROM `0x8670`, guard `gCurrentCombineMode` `0x800AB880`,
+bound `sltiu $v0,$a0,0x2a` at `0x207A7C` (42 cases), jump table of **42 distinct targets** at VMA `0x800A5210` =
+ROM `0xA5E10`, display-list cursor global `0x800D8E24`, common tail `0x207FD0`.
+
+**One shipped-table defect (fixed), one wrong enum name (fixed), and two decoder requirements.** The distinction
+matters and is measured: regenerating the table changed **exactly one row** (row 30) out of 42. The delay-slot and
+`d == 7` rules are requirements on the **decoder** — a naive re-derivation from the ROM gets them wrong — not values
+the shipped table got wrong: the old table already stored 31 in all 18 `d` slots and already had the correct second
+words, so a naive decoder would have REGRESSED the table rather than fixed it.
+
+1. **Shipped-table defect — id 30 stored the wrong word.** Case 30 is the function's only fall-through: it stores `FCFFFFFF/FFFDFCFE` at
+   `0x207E6C/0x207E70`, has **no `jr $ra`**, and falls into case 31 at `0x207E74`, which appends a SECOND entry
+   `FCFFFFFF/FFFEFD7E` through the common tail. A case-30 call therefore writes two consecutive `G_SETCOMBINE`
+   commands and the last write wins, so the effective RDP state is case 31's. The table stored the DISCARDED first
+   word: `d_rgb0`/`d_rgb1` read PRIMITIVE (3) instead of ENVIRONMENT (5). Row 30 now equals row 31, and the
+   discarded word is emitted alongside as `g_turok_cc_discarded30` so the selftest can pin that the surviving word
+   is the one stored (they differ in exactly slots 3 and 11). **Runtime impact: none** — the census shows ids 30 and
+   31 are never emitted by any code path (`Render_SetCombineMode` is never called with 30 or 31 from `src/` or the
+   port), which is exactly why the defect survived: it is unreachable, not unmeasured.
+2. **Wrong enum name, right row — `TGFX_CC_MODULATERGBA` (id 35).** Row 35 itself was already correct (it is
+   unchanged by the regeneration); what was wrong is the name and the identity it asserted. libultra's two modulate
+   pairs are `G_CC_MODULATERGB == G_CC_MODULATEI == TEXEL0,0,SHADE,0, 0,0,0,SHADE` and
+   `G_CC_MODULATERGBA == G_CC_MODULATEIA == TEXEL0,0,SHADE,0, TEXEL0,0,SHADE,0`
+   (`../turok/lib/ultralib/include/PR/gbi.h:481-485`) — the A-suffixed pair differs from the RGB one only in its
+   alpha row. ROM case 35 (`FC26FE60/15FCF778`) is **neither of them**: it decodes to cycle-0 rgb
+   `(TEXEL1-TEXEL0)*LOD_FRACTION+TEXEL0` — the F3DEX2 two-tile LOD blend, not a `TEXEL0*SHADE` modulate — with
+   cycle-0 alpha `(0-0)*0+PRIMITIVE_ALPHA`, i.e. **A = prim.a, NOT the `TEXEL0.a` that `G_CC_MODULATERGBA` would
+   require**, and cycle 1 lerping PRIM over ENV by that result (`(PRIM-ENV)*COMBINED+ENV`). The enum entry's comment
+   claimed the opposite (that the alpha row "must be `TEXEL0.a`" for the S10 HUD 16-bit blocks) and named a
+   dependency that does not exist: the symbol had **zero references anywhere in the repo**, and id 35 is set in
+   exactly one place — `T2R_SetupMaterial` for texture frame kinds 4/5 with `flags & 2 && flags & 0x2000`
+   (`port/game/t2native_render.c:1088-1094`, the `T2R_SetCombineModeId(0x23)` at `:1091`). Renamed to the neutral
+   `TGFX_CC_T2_35` and the comment rewritten from the decoded row. Any future S10 alpha dependency must be re-derived
+   from the row, not from the name.
+3. **Decoder requirement — the rgb `d` slot must be normalized, on 18 rows.** NOT a shipped defect: the old table
+   already stored 31 in every one of those 18 slots (rows 3, 4, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 27, 33, 34,
+   36, 37, 40 — the union of `d_rgb0 == 31` and `d_rgb1 == 31` in the pre-change file), so the rule below is what the
+   GENERATOR must model to reproduce those rows from the ROM. libultra builds each mux slot with
+   `_SHIFTL(value, shift, width)`, which TRUNCATES `G_CCMUX_0` (= 31) into the field: a/b 4-bit `0xF`, c 5-bit
+   `0x1F`, d 3-bit `0x7` all mean ZERO. A raw `d` of 7 is `G_CCMUX_0`, **not** `G_CCMUX_COMBINED_ALPHA` (which is
+   also 7). Raw `d == 7` occurs in 18 rows — 3, 4, 12, 13, 14, 15, 16, 17, 19, 20, 21, 23, 27, 33, 34, 36, 37, 40 —
+   and copying the 7 would turn "add zero" into "add the previous cycle's alpha" on every one of them. The rule is
+   DERIVED from the field width (`all_ones == G_CCMUX_0 >> width`), never hardcoded per row; alpha slots are verbatim
+   because `G_ACMUX_0` is already 7. Field layout: `gbi.h:3045-3059`; port evaluator numbering:
+   `port/src/gl/02_program.inc` `cc_rgb` :174-191, `cc_a` :194-203.
+
+**The generator is the single authority now: `tools/gen_cc_selectors.py`.** Stdlib-only, no capstone dependency.
+`--write` regenerates the file, `--check` fails with a unified diff on drift (exit 1), `--dump` prints the decoded
+table, and `--rom baserom.us.z64` **re-derives every raw word from the ROM** with a delay-slot-aware mini-emulator
+and fails on any drift from the pinned table, so the pinned data stays provably ROM-derived without making the ROM a
+build-time input. The emulator had to model three things a naive decoder misses, and each one silently loses data:
+`j` is MIPS opcode **0x02** with a 26-bit word index; 16-bit immediates need sign extension; and **every one of the
+42 cases puts the second `G_SETCOMBINE` word in a delay slot**, in three different shapes — (a) the `ori` in the
+`j 0x207fd0` delay slot, (b) cases 10/16/29/41: the `ori` in the `j 0x207fc0` delay slot at `0x207FCC`, (c) cases
+13/19/27/33/34: `w1` from `addiu $v0,$zero,K` stored by `sw $v0,4($a0)` in the `jr $ra` delay slot at `0x207C60`.
+Distinguishing the DL store from the cursor update in the tails needs the cursor register to be *tracked* through the
+`move` that copies it (`addu`/`or` with `rt == 0`).
+
+**Runtime drift guard: `TUROK_SELFTEST=recipes` → `T2R_CcSelectorsSelftest`.** 990 checks, PASS. It re-decodes all
+42 pinned raw words with an **independent C implementation** of the normalization (deliberately a different code
+shape from the generator, so a shared typo cannot hide) and compares against the generated table, then pins: the
+enum ids, the `0xFC` opcode byte on every row, the 18-row `d == 7` set and its normalization to 31, case 30 == case
+31 plus the discarded word's exact 2-slot difference, the fact that the raw words have exactly ONE alias pair
+(`{30, 31}` — the jump table itself has no aliasing), the id-35 cycle-0/cycle-1 formulas, the TEXEL1 and
+LOD_FRACTION surface, and a setter round-trip over all 42 ids. The TEXEL1 / LOD_FRACTION predicates scan **all 16
+selector positions** — rgb a,b,c,d of BOTH cycles (slots 0..3, 8..11) for TEXEL1 and LOD_FRACTION, alpha A,B,C,D of
+BOTH cycles (slots 4..7, 12..15) for TEXEL1 — not only the a/c slots the shipped rows happen to read, and they pin
+the exact `(row, slot)` occurrences, not just row membership (moving TEXEL1 from `c` to `b`, or to the other cycle,
+now fails instead of silently re-labelling the surface todo-23 is written against). `LOD_FRACTION` is scanned in rgb
+only, because `G_ACMUX_LOD_FRACTION` is 0 (it aliases COMBINED) and the alpha fields are 3-bit, so 13 cannot be
+stored in an alpha slot; the loop asserts the decoded table never contains one. The row sets the wider scan finds are
+**unchanged** (rgb 5/12/26/35, alpha 5/12/27/36/37, LOD 5/12/35) — the extension adds coverage without changing the
+documented surface; the check count rose 974 → 990 (12 pinned-occurrence checks + an rgb-slot assertion on each LOD
+occurrence + the occurrence-count check). `_Static_assert` pins in `turok_gfx.h` cover the
+enum numbering at compile time. **The selftest earned its keep immediately:** my first version asserted the LOD blend
+in cycle 1 (slots 8..11) and it failed — the blend is cycle 0, cycle 1 is the PRIM/ENV lerp. The generator's
+invariant and the header comment were wrong in the same way and are corrected.
+
+**`T2_CCMENSUS` — the emit census.** Counters per id: `set` (writes into `R.combine_id`), `setup` (writes from a
+successful `T2R_SetupMaterial`), and an 8-bucket texture-kind histogram at the write (0..5 = `info.frame->kind`,
+6 = no texture, 7 = out-of-range). Every write funnels through one helper `t2_cc_set()`, fed by the
+`T2R_SetCombineModeId` chokepoint plus the two direct writes that bypass it (`T2R_DrawModelFlat`,
+`T2R_DrawModelShared`). `set` counts **writes**, so a repeated write of the SAME id counts again: `T2R_SetupMaterial`
+calls `T2R_SetCombineModeId` on every material setup, so an id a material keeps re-selecting is counted once per
+setup, not once per state change. The `gCurrentCombineMode` early-out lives in matched-C `Render_SetCombineMode`
+(`src/us/code/Render/Render.c:13-18`) and gates ONLY the callers that go through that function (e.g.
+`T2R_DrawShadowQuad`, `T2R_DecalBegin`); the port's own `T2R_SetCombineModeId` calls never reach it and are counted
+unconditionally. So `set` is neither a count of distinct state changes nor of call sites — it is the number of times
+that id landed in `R.combine_id`, and `set - setup` is the emitter-driven part, not wasted work. The
+`R.combine_id = -1` invalidations are not id writes and are not counted. The dump prints **all 42 rows including the zero ones**, so "never emitted" is stated rather than
+inferred from a missing line. It is **VALUE-parsed** (`t2_env_value_parse`: unset/`0`/garbage = OFF, nonzero = ON),
+deliberately unlike the presence-parsed `T2_RMCENSUS` / `T2_DEC_CENSUS`, so a harness can pass it through uniformly
+with the todo-20 arms; measured `=0` and `=garbage` → 0 rows, `=1` and `=7` → 42 rows. The census also caught a bug
+in its own bucketing: routing the no-texture label through the kind clamp relabelled 6 as 7, so ids 18/19 were
+misattributed; fixed with an explicit `t2_cc_notex()`.
+
+**Measured emit census (this build).** Frame 13201: **16 of 42 ids emitted**, 134 621 writes, 0 out-of-range.
+Material-driven: 2 (2235), 4 (2031), 6 (3799), 13 (89 573 — kinds 0 and 1 only), 18 (642), 19 (5399). Emitter-driven
+(`setup=0`): 24, 25 (10 469), 26, 27, 28, 29, 32, 34 (309), 40, 41. **Never emitted: 0, 1, 3, 5, 7-12, 14-17, 20-23,
+30, 31, 33, 35, 36, 37, 38, 39.** At attract frame 1201: 10 of 42 (6, 13, 19, 25, 26, 27, 28, 29, 34, 41), 2434
+writes. Two corrections to the research report follow from this: **id 34 IS reachable** — `Render_SetCombineMode(34)`
+at `t2native_render.c:2642` (`T2R_DrawShadowQuad`, function at `:2637`) and `:3074` (`T2R_DecalBegin`, function at
+`:3069`), 309 writes at 13201 — so the
+unreachable set is **30, 31, 38, 39 only**, not "30/31/34/38/39"; and of the 18 `d == 7` rows, 16 are emittable at
+this frame, so the normalization is load-bearing, not theoretical.
+
+**TEX1 / LOD_FRACTION lowering: DEFERRED, `NOT_TESTED` (Option B — baseline parity).** Scanned over all 16
+selector positions (see the selftest paragraph), four rows read the second tile in rgb (5, 12, 26, 35 — slots
+`(5,0) (12,0) (26,2) (35,0)`), five read it in alpha (5, 12, 27, 36, 37 — all slot 4, cycle-0 `A`), three read
+`LOD_FRACTION` (5, 12, 35 — all slot 2, cycle-0 `c`). The
+GL evaluator already implements all of them, so the PC path is not blocked. What is unresolved is the **level** the
+second tile should carry: `src/us/code/Texture/Texture.c:126-146` computes a `level` from `info[0]` and then
+`(void) level;` **discards it**, and `Texture_Load` (the UAPI the port calls) ignores level entirely, so the port
+has no LOD fraction to feed `LOD_FRACTION` and `TEXEL1` is whatever the second bound tile happens to be. The shipped
+US ROM contains **no kind 4/5 texture assets** (kind histogram `{0: 1831, 1: 3, 2: 1, 3: 4}`), and the census
+confirms ids 35/36/37 are never emitted, so **no capturable scene exercises this**. Decision: keep baseline parity
+(the discard is the baseline's behaviour) and record the lowering as `NOT_TESTED` rather than invent an LOD model
+that no scene can falsify. The selftest pins the row sets so the 3DS TEV lowering (todo-23) is written against a
+fixed surface; the PD constant-budget constraint that makes it a real design question is cited below.
+
+**Sources consulted (knowledge base first, per policy).** Obsidian MCP `obsidian_search_notes` (the Cognee MCP
+`cognee_recall` endpoint returned `409 Conflict` for this session, so the lookup is Obsidian-only — a degraded
+lookup, recorded as such): `10-projects/turok/findings/blend-derived-fog-gate-and-trilerp-collapse.md` (a selector
+that reads an unbound resource collapses to a flat colour — the same failure class as the `d == 7` misread) and
+`30-architecture/patterns/a-selector-mapped-to-an-unbound-resource-is-a-flat-colour.md` (the pattern note — it
+lives under `30-architecture/patterns/`, not in the turok findings folder). Perfect Dark reference
+(`../perfect-dark-native`, read-only): `docs/recipes.md` rev 0.5 (combine/recipe table conventions; D64/D65 blend
+vs D67/D68 `n64_wrap` at :94-105, :136-144, :194-198), `docs/lift/turok-hal.md:94,107-110` (P7: the TEV constant
+budget — a two-cycle F3DEX2 combiner row does not lower 1:1 onto C3D stages, which is why the TEX1/LOD rows are a
+3DS design question and not a transcription), `tools/recipes/ccref.c` (the mux-symbol reference generator whose
+role `tools/gen_cc_selectors.py` now fills for Turok 2). Adopted: the "generate, never hand-edit, and re-prove from
+the binary" pattern. Not adopted: PD's own selector numbering, which is PD's game-specific table.
+
+**Evidence (host, Xvfb `:601`, `T2_NO_SWAP=1`, manifest recipe).** Build `ninja -C /tmp/t2build -j8 turok2
+t2_vp_harness`: 0 errors, no new warnings. `python3 tools/gen_cc_selectors.py --check` → `CHECK OK ... (42 rows)`;
+`--rom baserom.us.z64` → `ROM re-proof OK ... all 42 effective raw pairs and the case-30 double emit match the
+pinned table`. Selector table vs the pre-change file: **exactly one row differs** (row 30). Selftests
+`TUROK_SELFTEST=recipes` → `[ccselftest] 990 checks, 0 failure(s) -> PASS`. Both drift guards were
+negatively tested: moving the generator's pinned `(26, TEXEL1)` slot from `c` to `b` makes `check_invariants()` fail,
+injecting `TEXEL1` into row 0's rgb `b` slot (a position the old a/c-only predicate never looked at) is invisible to
+the old predicate and caught by the new one, and mutating the C selftest's `kCcTex1RgbSlots` pin the same way gives
+`[ccselftest] FAIL: id 26 slot 2 reads TEXEL1 in rgb but is not a pinned occurrence -> 990 checks, 1 failure(s)`
+(both mutants reverted; the shipped pins are the ROM-derived ones). Goldens frame 13201, all byte-identical
+to the recorded baselines: default / `T2_NOSHADOW` / `T2_NOMESHCACHE` `4525fa3e96335656`, `T2_NOSKIN`
+`bbce72e6cab8bfd2`, `T2_NOLITVERT` `a93bb58560c73b15`, `T2_SKIN_MESH=1` `708eec033515d3d1`; attract frame 1201
+default `1e6cd146bd3ace83` (unchanged). The census run itself is pixel-neutral: `T2_CCMENSUS=1` at 13201 →
+`4525fa3e96335656`, at 1201 → `1e6cd146bd3ace83`. Captures and logs: `/tmp/phase5_impl/`; the
+verifier-condition fixes and their re-runs are in `/tmp/phase5_impl2/`.
+
+**rev2 (verifier APPROVED-WITH-CONDITIONS fixes, same day, `/tmp/phase5_impl2/`).** Five corrections, no behaviour
+change and no new toggles:
+
+1. **Historical claim corrected.** The shipped table had **one** defect (row 30): diffing
+   `git show HEAD:port/src/t2_cc_selectors.c` against the generated file shows exactly one differing row (row 30,
+   slots 3 and 11, `3 → 5`). The delay-slot decoding and the `d == 7 → 31` normalization are requirements on the
+   **generator/decoder**, not shipped defects — the pre-change table already stored 31 in all 18 `d` slots (the union
+   of `d_rgb0 == 31`: 13, 14, 15, 16, 17, 19, 20, 21, 23, 27, 33, 34, 36, 37, 40; and `d_rgb1 == 31`: 3, 4, 12, 33,
+   40) and already carried the correct second words, so a delay-slot-blind or truncation-blind decoder would have
+   REGRESSED the table. STATUS.md and this section no longer claim three shipped-table defects.
+2. **libultra equivalences corrected** (the id-35 comment in `turok_gfx.h` and item 2 above), re-read against
+   `../turok/lib/ultralib/include/PR/gbi.h:481-485`: `G_CC_MODULATERGB == G_CC_MODULATEI ==
+   TEXEL0,0,SHADE,0, 0,0,0,SHADE` and `G_CC_MODULATERGBA == G_CC_MODULATEIA == TEXEL0,0,SHADE,0, TEXEL0,0,SHADE,0`.
+   The earlier text asserted `G_CC_MODULATERGBA == G_CC_MODULATEI`, which is wrong — the A-suffixed pair's alpha row
+   is `TEXEL0,0,SHADE,0`. The valid point stands: ROM case 35 is **neither** pair (rgb is the two-tile LOD blend,
+   alpha `d` is PRIMITIVE, so A = prim.a).
+3. **Census semantics re-worded, counters untouched.** `set` counts every write of an id into `R.combine_id`,
+   repeated same-id `T2R_SetupMaterial` writes included; the `gCurrentCombineMode` early-out lives in matched-C
+   `Render_SetCombineMode` (`src/us/code/Render/Render.c:13-18`) and gates only the callers that go through it. Fixed
+   in the census block comment, the `t2_cc_census_dump` header line, `docs/migration-switches.md` and this section.
+   The census numbers are byte-identical before/after (`/tmp/phase5_impl2/census_diff.txt` shows only the header
+   sentence; all 42 `id=` lines and the `16/42 ids emitted, 134621 writes total, 0 out-of-range` line diff clean).
+4. **TEXEL1 / LOD_FRACTION predicates widened** in both `T2R_CcSelectorsSelftest` and
+   `tools/gen_cc_selectors.py`: they scan all 16 selector positions (rgb a,b,c,d of both cycles for TEXEL1 and
+   LOD_FRACTION, alpha A,B,C,D of both cycles for TEXEL1) and pin the exact `(row, slot)` occurrences, not just row
+   membership. The row sets are unchanged (rgb 5/12/26/35, alpha 5/12/27/36/37, LOD 5/12/35); the recipes count rose
+   **974 → 990** and every doc count now reads 990. Negative tests: moving the generator pin `(26,2) → (26,1)` fails
+   `check_invariants()`; injecting `TEXEL1` into row 0's rgb `b` slot is invisible to the old a/c-only predicate and
+   caught by the new one; mutating the C pin the same way yields `[ccselftest] FAIL: id 26 slot 2 reads TEXEL1 in rgb
+   but is not a pinned occurrence` (both mutants reverted; `--check` and the selftest are clean afterwards).
+5. **Stale references fixed.** `t2native_render.c:998-1003` → the kind-4/5 switch is at `:1088-1094`
+   (`T2R_SetCombineModeId(0x23)` at `:1091`); shadow `:2550` → `:2642` (`T2R_DrawShadowQuad` at `:2637`); decal
+   `:2982` → `:3074` (`T2R_DecalBegin` at `:3069`). The +5 shift is this rev's own census-comment block, so the
+   numbers were re-measured after the last source edit instead of copied. The vault pattern note is
+   `30-architecture/patterns/a-selector-mapped-to-an-unbound-resource-is-a-flat-colour.md` (re-confirmed with
+   `obsidian_search_notes`; Cognee `cognee_recall` still answers `409 Conflict` in this session, so the lookup stays
+   Obsidian-only).
+
+rev2 re-run: build `ninja -C /tmp/t2build -j8 turok2 t2_vp_harness` 0 errors, warning parity (`t2native_render.c` 3,
+`tgfx_common.c` 26); `--check` and `--rom baserom.us.z64` OK; the full selftest word list
+`clip,frame,owner,rendermodes,dcr,tex,vp,decoder,skinmesh,lit,recipes` PASSes with `[ccselftest] 990 checks, 0
+failure(s)`; `t2_vp_harness` horiz/vert/ndc/degen/zerovp/cull rc=0 and `ctrldegen` rc=0 armed with
+`TUROK_NATIVE_VPSCGLOBAL=1` (unarmed it exits rc=2 with its own precondition message — documented, not a regression);
+frame 13201 goldens byte-identical: default / `T2_NOSHADOW` / `T2_NOMESHCACHE` `4525fa3e96335656`, `T2_NOSKIN`
+`bbce72e6cab8bfd2`, `T2_NOLITVERT` `a93bb58560c73b15`, `T2_SKIN_MESH=1` `708eec033515d3d1`, `T2_CCMENSUS=1` = the
+default hash, attract 1201 `1e6cd146bd3ace83`. rev2 touched only `port/include/turok_gfx.h`,
+`port/game/t2native_render.c`, `tools/gen_cc_selectors.py`, `docs/decisions.md`, `docs/STATUS.md` and
+`docs/migration-switches.md`; `port/src/t2_cc_selectors.c`, `port/include/t2native.h`, `port/include/turok_env.h` and
+`port/native/t2native_app.c` are untouched by rev2 and `--check` still passes against the generated file.
+
+**NOT_TESTED / NOT_RUN.** (a) TEX1 / `LOD_FRACTION` second-tile lowering and the LOD level: no ROM asset and no code
+path reaches it (census ids 35/36/37 = 0), so it is unexercised by construction — see the deferral above. (b) Ids 30,
+31, 38, 39 are unreachable from any current emitter, so their rows are ROM-verified but never runtime-exercised; the
+row-30 fix is proven by the ROM re-proof and the selftest, not by a pixel delta. (c) The census `setup` attribution
+counts a successful `T2R_SetupMaterial`, so an id written by a material path that later returns 0 is attributed to
+`set` only — intended, but it means `set != setup` does not imply a bug. Likewise `set > setup` is normal: `set`
+counts repeated writes of the same id, so a material that keeps its combine id re-counts it on every setup. (d) **`make verify` (matched-C ROM SHA1)
+NOT_RUN**: this change touches only `port/` native-renderer files plus a new `tools/` script — no matched-C source —
+so the ROM is unaffected; it was not re-linked or re-hashed. (e) ASAN not re-run for this change. (f) The census and
+selftest are host-side instruments; the C3D backend (todo-22/23) consumes the table but was not built here.
+
+**Temporary toggles left behind:** none. `T2_CCMENSUS` is a permanent registered diagnostic (see
+`docs/migration-switches.md`, owner todo-21, removable with the todo-23 C3D combine lowering once its recipe table is
+accepted), not a throwaway.
+
+**Files.** `tools/gen_cc_selectors.py` (new), `port/src/t2_cc_selectors.c` (generated),
+`port/include/turok_gfx.h`, `port/game/t2native_render.c`, `port/include/t2native.h`,
+`port/include/turok_env.h`, `port/native/t2native_app.c`, `docs/migration-switches.md`, `docs/STATUS.md`,
+`docs/decisions.md`.
