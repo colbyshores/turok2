@@ -33,3 +33,73 @@ Rules:
   (`litellm/qwen` / `litellm/deepseek-v4.1-flash-cc`) or restart Kilo so the new agents load.
 - Verifier runs on `litellm/deepseek-v4.1-flash-cc`, not on qwen, so the check is
   cross-model by construction.
+
+## Autonomous 40-item migration checklist
+
+The migration runs to completion without stopping at checkpoints. Labels `T01`..`T40` are
+stable: assigned once, never reused or renumbered.
+
+### Policy
+- Work autonomously through every item until all 40 are completed.
+- Each item has a stable label `T01`..`T40`, assigned once and never reused.
+- Status is recorded in this checklist and in the Kilo todo list; keep the two in sync.
+- Do not stop at checkpoints. Stop only for a tool failure, a permission block, or a real
+  blocker, and file an explicit report when you do.
+- Every production output goes through `t2-verifier` before commit.
+- Each completed stage gets its own git commit with rationale, evidence, and PD (Perfect
+  Dark) / vault citations.
+- Untested behavior is documented as `NOT_TESTED`, never fabricated or claimed as passing.
+
+### Status legend
+`COMPLETED` = verified and committed · `IN PROGRESS` = active now · `PENDING` = not started
+
+### Checklist
+- **T01** Capture verified baseline captures and HAL trace manifest — COMPLETED
+- **T02** HAL Phase 1a: parse-once renderer env config — COMPLETED
+- **T03** Wire HAL owner selftest dispatch and validate — COMPLETED
+- **T04** HAL Phase 1b: remove render-id heuristic and hardcoded mode literals — COMPLETED
+- **T05** HAL Phase 1c: retire duplicate T2RState fields using HAL state publication — COMPLETED
+- **T06** Finish floor/water pattern residual after MODIFYVTX fix — COMPLETED
+- **T07** Fix shadow quad parity — COMPLETED
+- **T08** Implement deferred-alpha as staged material pass — COMPLETED
+- **T09** Fix skinned weapon/hand rendering correctness — COMPLETED
+- **T10** Re-derive F3DEX2 near-clip plane and verify clip parity — COMPLETED
+- **T11** Add AA/RA render-mode axis and validate all 31 modes — COMPLETED
+- **T12** Implement rect-scoped depth clear (HAL and GL) — COMPLETED
+- **T13** Complete texture kinds 4/5 mip chains, palette animation, HUD masks — COMPLETED
+- **T14** Finish HUD/2D, automap lines, menus, cinema, font seams — COMPLETED
+- **T15** Finish particles, emitters, trails, decals, sky, sun/flare, screen effects — COMPLETED
+- **T16** Implement split-screen N-view staging and replay — COMPLETED
+- **T17** Implement retained self-patched scene geometry sub-list (documented superseded single-player / NOT_TESTED split-screen 2P follow-ups) — COMPLETED (documented supersession; 2P split-screen NOT_TESTED)
+- **T18** HAL Phase 2: unify packed-stream decoder and fix bone flag overload — COMPLETED
+- **T19** HAL Phase 3: move skinned parts to retained TGfxMesh plus update_verts — COMPLETED
+- **T20** HAL Phase 4: align CPU lighting and TEXGEN with HAL light coefficients — IN PROGRESS
+- **T21** HAL Phase 5: complete recipe tables, TEX1/LOD, index35 alias, generator — PENDING
+- **T22** HAL Phase 6: import C3D/PICA backend and 3DS shaders into CMake — PENDING
+- **T23** C3D: classify T2 selectors/render modes, line expansion, F3DEX2 clip — PENDING
+- **T24** C3D: integrate 3DS heap/FCRAM, owner ledger, split-screen, capture — PENDING
+- **T25** 3DS runtime: resolve libctru pthreads and Mandarine BOOT_OK capture — PENDING
+- **T26** Adapt Mandarine runbook and hardware soak/cycle/perf scripts — PENDING
+- **T27** GBI removal: convert remaining GBI emitters across all files — PENDING
+- **T28** GBI removal: delete gDList/GFX opcodes and static display-list generators — PENDING
+- **T29** GBI removal: map CCache lock lifetime to owner ledger — PENDING
+- **T30** Remove Fast3D interpreter and unlink it from native PC build — PENDING
+- **T31** Remove temporary debug toggles and update switches doc — PENDING
+- **T32** Adapt and pass verification gates: census, no_fast3d, golden captures — PENDING
+- **T33** Run headless golden captures against baseline — PENDING
+- **T34** Run scripted whole-game playthrough with draw enabled — PENDING
+- **T35** Rerun ASAN build and tests and fix findings — PENDING
+- **T36** Re-run matched-C make verify and confirm identical ROM — PENDING
+- **T37** Verify non-blocking swap or document secondary-display path — PENDING
+- **T38** Update status, decisions, inventory, and spec docs; final deepseek verification — PENDING
+- **T39** Commit verified changes after deepseek approval — PENDING
+- **T40** Cross-check findings against ../perfect-dark-native and record adopted/cherry-picked sources in docs/decisions.md — PENDING
+
+### Notes
+- Agent definitions load at session start; after editing `.kilo/agent/*.md`, restart Kilo or
+  pass the model explicitly on Task calls so the new agents load.
+- Maintain the Kilo todo list with `todowrite`/`todoread` and make one commit per stage.
+- Untested/parked behavior follows the written-handoff pattern (park the residual, document
+  it as `NOT_TESTED`, let the loop move on) — see vault note
+  `50-tooling/park-a-stubborn-residual-with-a-written-handoff-before-the-loop-moves-on.md`.
+- This task is documentation only: no source edits were made here.
