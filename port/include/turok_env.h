@@ -34,7 +34,7 @@ typedef enum TurokEnvId {
     TENV_RETAIN_CHECK,          /* TUROK_RETAIN_CHECK: 1 = WORLD-RETAIN replay-vs-slow-path check, 2 = counters (host) */
     TENV_SECT_CHECK,            /* TUROK_SECT_CHECK: 1 = SECTION-FAST replay-vs-slow-path check, 2 = counters (host) */
     TENV_NATIVE_RANGE,          /* TUROK_NATIVE_RANGE: "a,b" replays only staged records [a,b) */
-    TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: clip,frame,owner,rendermodes,dcr,tex,vp,decoder,skinmesh */
+    TENV_SELFTEST,              /* TUROK_SELFTEST: comma list of renderer self-tests to run: clip,frame,owner,rendermodes,dcr,tex,vp,decoder,skinmesh,lit */
     TENV_MEMW,                  /* TUROK_MEMW: N = a [memw] residency line every N frames, plus [memlvl] (host) */
     TENV_P1VERIFY,              /* TUROK_P1VERIFY: re-run the in-stage cull test and report any disagreement
                                  * with the hoisted one (item 1, docs/merge-evidence/p1-hoisted-cull.md) */
@@ -51,6 +51,13 @@ typedef enum TurokEnvId {
                                  * viewport/scissor globals to EVERY staged draw (the pre-todo-16 behaviour:
                                  * every view replays at the main camera's full-target rect). Reproduces the
                                  * pre-fix frames byte for byte. Regression A/B arm, todo 16. */
+    TENV_NATIVE_LITZERO,        /* TUROK_NATIVE_LITZERO: "1" = a ZERO-LENGTH light / look-at
+                                 * direction publishes a zero coefficient instead of the baseline's
+                                 * 0/0 NaN (turok_normalize3 in tgfx_common.c). The baseline
+                                 * NormalizeVector has no zero guard either, and on GL the NaN is
+                                 * inert (the consumer's `d > 0` test is false for NaN), so this is
+                                 * C3D-readiness, not a parity fix. Default OFF, host-only (inert on
+                                 * 3DS). todo-20 S6. */
     TENV_COUNT
 } TurokEnvId;
 

@@ -30,11 +30,15 @@ static GLint  s_u_mvp, s_u_texScale, s_u_fogMul, s_u_fogOff, s_u_useFog,
               s_u_lit, s_u_nlights, s_u_ambient, s_u_lcoeff, s_u_lcol, s_u_cc, s_u_edge, s_u_amask,
               s_u_2cyc,
               s_u_lod, s_u_primlod, s_u_idc, s_u_fogvis, s_u_texgen, s_u_lookat, s_u_shadeGain,
-              s_u_texQ, s_u_uvStep, s_u_qlit, s_u_qfog, s_u_uvBias, s_u_edgeref, s_u_f3pt, s_u_texSize;
+              s_u_texQ, s_u_uvStep, s_u_qlit, s_u_qfog, s_u_uvBias, s_u_edgeref, s_u_f3pt, s_u_texSize,
+              /* todo-20: S10.5 texgen trunc arm (T2_TEXGENTRUNC) -- the select and the raw
+               * texture_scaling_factor grid it truncates against. */
+              s_u_qtexgen, s_u_texgenMult;
 
 /* Fragment-shader constants (the shader keeps the matching uniforms): shade gain 1, alpha-edge
- * threshold 0.19 (the RDP's TEX_EDGE coverage rule). UVs are always quantised (u_texQ); lit and fog
- * truncation are off. */
+ * threshold 0.19 (the RDP's TEX_EDGE coverage rule). UVs are always quantised (u_texQ); shade-byte
+ * (u_qlit), fog-byte (u_qfog) and texgen S10.5 (u_qtexgen) truncation are all OFF by default and
+ * armed only by the todo-20 T2_QLIT / T2_QFOG / T2_TEXGENTRUNC A/B arms. */
 #define TGFX_GL_EDGE_REF 0.19f
 /* Look-at axes for texgen (see tgfx_native_set_lookat). s_tg_valid is 0 until the first native
  * marker publishes them; the texgen branch is then skipped and the mesh's own texcoords sample. */

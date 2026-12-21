@@ -169,6 +169,17 @@ static void upload_uv_uniforms(const TGfxMaterial *m, float ts, float tt) {
     if (qt != 0.0f) st = tt / qt; else qt = 0.0f;
     if (s_u_texQ   >= 0) glUniform2f(s_u_texQ,   qs, qt);
     if (s_u_uvStep >= 0) glUniform2f(s_u_uvStep, ss, st);
+    /* todo-20 S3: the texgen S10.5 trunc grid. The baseline truncates `U = (int32)(dotx * multU)`
+     * BEFORE the /32 and the tile-width divide, so the trunc needs the RAW texture_scaling_factor,
+     * which the folded u_texScale (multU/65536/32/texW) cannot express. multU is exactly
+     * tex_q * 65536 -- the raw scale word, reflect-map `1<<(6+widthShift)` override included, since
+     * that override reaches the material through T2R_SetTextureScale. With q == 0 the trunc gives 0
+     * and the uv collapses to the half-texel bias, which is what the untruncated path also gives, so
+     * the q == 0 case needs no special case. u_uvStep is 1/(32*texW) whenever q != 0 (and the
+     * material's tex_scale when q == 0, which is then multiplied by 0). Default OFF (T2_TEXGENTRUNC
+     * unset -> u_qtexgen == 0 -> the untouched u_texScale branch). */
+    if (s_u_texgenMult >= 0) glUniform2f(s_u_texgenMult, qs * 65536.0f, qt * 65536.0f);
+    if (s_u_qtexgen  >= 0) glUniform1i(s_u_qtexgen, t2_native_env_texgentrunc() ? 1 : 0);
 }
 
 /* Half-texel centre offset (the shader's u_uvBias): the RDP adds 0.5 to u and v of every
@@ -202,8 +213,13 @@ static void set_frame_uniforms(const TGfxMaterial *m, float texscale_s, float te
     if (s_u_texScale >= 0) glUniform2f(s_u_texScale, texscale_s, texscale_t);
     upload_uv_uniforms(m, texscale_s, texscale_t);
     upload_uv_bias(m);
-    if (s_u_qlit >= 0) glUniform1i(s_u_qlit, 0);
-    if (s_u_qfog >= 0) glUniform1i(s_u_qfog, 0);
+    /* todo-20 S2: the shade-byte / fog-byte quantisation arms. Both shader branches already existed
+     * and were hardwired 0; the value-parsed T2_QLIT / T2_QFOG arms (default OFF -> upload 0, so the
+     * default path is byte-identical) arm them. u_qlit==1 seeds the accumulator with
+     * floor(u_ambient*255+0.5) and truncates once per light, which is the baseline byte
+     * (interpreter.cpp:1538-1597 + the /255 upload at :2155-2157). */
+    if (s_u_qlit >= 0) glUniform1i(s_u_qlit, t2_native_env_qlit() ? 1 : 0);
+    if (s_u_qfog >= 0) glUniform1i(s_u_qfog, t2_native_env_qfog() ? 1 : 0);
     if (s_u_useTex >= 0) glUniform1i(s_u_useTex, use_tex);
     if (s_u_f3pt >= 0) glUniform1i(s_u_f3pt, (use_tex && t2_native_env_f3pt()) ? 1 : 0);
     if (s_u_texSize >= 0) {

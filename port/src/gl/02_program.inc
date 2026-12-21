@@ -53,11 +53,16 @@ static GLuint build_program(void) {
         "uniform vec3 u_ambient;\n"
         "uniform vec3 u_lcoeff[8];\n"
         "uniform vec3 u_lcol[8];\n"
-        /* u_qlit / u_qfog select integer shade / fog truncation; both are always 0. The UV
-         * quantiser (u_texQ) is always on: tex_scale carries the RDP tile shift. */
+        /* u_qlit / u_qfog select integer shade / fog truncation; both default 0 and are armed by
+         * the value-parsed T2_QLIT / T2_QFOG A/B arms (todo-20 S2, docs/migration-switches.md).
+         * u_qtexgen (todo-20 S3) selects the S10.5 texgen trunc, whose grid comes in as
+         * u_texgenMult = the raw texture_scaling_factor (multU, multV). The UV quantiser (u_texQ)
+         * is always on: tex_scale carries the RDP tile shift. */
         "uniform int u_qlit;\n"
         "uniform float u_shadeGain;\n"
         "uniform int u_qfog;\n"
+        "uniform int u_qtexgen;\n"
+        "uniform vec2 u_texgenMult;\n"
         "out vec2 v_uv;\n"
         "out vec4 v_color;\n"
         "out float v_fog;\n"
@@ -94,7 +99,22 @@ static GLuint build_program(void) {
         "  if (u_texgen == 1) {\n"
         "    float dx = clamp(dot(nrm, u_lookat[0]) / 127.0, -1.0, 1.0);\n"
         "    float dy = clamp(dot(nrm, u_lookat[1]) / 127.0, -1.0, 1.0);\n"
-        "    v_uv = vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texScale * 65536.0 + u_uvBias;\n"
+        /* todo-20 S3 (T2_TEXGENTRUNC): the baseline truncates the generated texcoord to the S10.5
+         * INTEGER grid BEFORE the /32 and the tile-width divide --
+         *   U = (int32_t)(dotx * texture_scaling_factor.s)   (interpreter.cpp:1626)
+         *   u = U / 32.0                                     (interpreter.cpp:2012)
+         * then the tile shift, then /texW. The folded u_texScale (multU/65536/32/texW) cannot
+         * express that grid, so the trunc runs on u_texgenMult (= raw multU = tex_q*65536) and the
+         * normalisation runs on u_uvStep (= 1/(32*texW)). trunc() matches the (int32_t) cast
+         * (toward zero). Tile shifts/shiftt and the tile origin stay unmodeled here, exactly as in
+         * the u_texQ branch below -- pre-existing, documented in docs/decisions.md todo-20.
+         * The CPU-baked twin of this branch is turok_uv_cpu_texgen (include/turok_gfx.h), used by
+         * clipv_uv (gl/07_draw_mesh.inc) for the near-clip-straddle and pre-projection paths. */
+        "    if (u_qtexgen == 1) {\n"
+        "      v_uv = trunc(vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texgenMult) * u_uvStep + u_uvBias;\n"
+        "    } else {\n"
+        "      v_uv = vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texScale * 65536.0 + u_uvBias;\n"
+        "    }\n"
         "  } else if (u_texQ.x != 0.0 && u_texQ.y != 0.0) {\n"
         "    v_uv = floor(a_uv * u_texQ) * u_uvStep + u_uvBias;\n"
         "  } else {\n"
@@ -288,6 +308,8 @@ void tgfx_init(void) {
         s_u_uvBias   = glGetUniformLocation(s_prog, "u_uvBias");
         s_u_qlit     = glGetUniformLocation(s_prog, "u_qlit");
         s_u_qfog     = glGetUniformLocation(s_prog, "u_qfog");
+        s_u_qtexgen  = glGetUniformLocation(s_prog, "u_qtexgen");
+        s_u_texgenMult = glGetUniformLocation(s_prog, "u_texgenMult");
         s_u_idc      = glGetUniformLocation(s_prog, "u_idc");
         s_u_fogvis   = glGetUniformLocation(s_prog, "u_fogvis");
         s_u_f3pt     = glGetUniformLocation(s_prog, "u_f3pt");

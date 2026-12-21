@@ -77,8 +77,18 @@ static void clipv_uv(ClipVtx *o, const TGfxVtxN64 *v, const TGfxMaterial *mat,
         if (d1 < -1.0f) d1 = -1.0f; else if (d1 > 1.0f) d1 = 1.0f;
         /* The half-texel offset also applies to the generated uv: 0.5 in U units before the /width
          * normalisation, i.e. a 0.5/texW bias on the normalised coordinate (biasS/biasT). */
-        o->u = (d0 + 1.0f) * 0.25f * ts * 65536.0f + biasS;
-        o->v = (d1 + 1.0f) * 0.25f * tt * 65536.0f + biasT;
+        if (t2_native_env_texgentrunc()) {
+            /* todo-20 S3: the CPU twin of the shader's u_qtexgen branch. This path feeds the
+             * near-clip-straddle and pre-projection fans, which clear u_texgen for the draw, so the
+             * value baked HERE is what lands -- fixing only the shader would leave clipped
+             * reflect-map draws un-truncated. `steps`/`stept` are 1/(32*texW) (the same value the
+             * shader gets as u_uvStep) and qs/qt are tex_q = multU/65536. */
+            o->u = turok_uv_cpu_texgen((d0 + 1.0f) * 0.25f, qs * 65536.0f, steps, biasS);
+            o->v = turok_uv_cpu_texgen((d1 + 1.0f) * 0.25f, qt * 65536.0f, stept, biasT);
+        } else {
+            o->u = (d0 + 1.0f) * 0.25f * ts * 65536.0f + biasS;
+            o->v = (d1 + 1.0f) * 0.25f * tt * 65536.0f + biasT;
+        }
         return;
     }
     o->u = turok_uv_cpu((float) v->s, qs, ts, steps, biasS);

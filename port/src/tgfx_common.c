@@ -58,6 +58,11 @@ void tgfx_native_init(void)
      * geometry it saves/restores and stages probe records it rewinds. */
     if (turokEnvHasWord(TENV_SELFTEST, "vp"))
         tgfx_vp_selftest();
+    /* Todo 20 S6: the TUROK_NATIVE_LITZERO zero-length coefficient guard. Pure light-state math,
+     * same rule; the CPU-shade / texgen-grid half of the same `lit` word lives in the game bridge TU
+     * (T2R_LightSelftest, dispatched from T2NativeApp_Init) because it drives statics there. */
+    if (turokEnvHasWord(TENV_SELFTEST, "lit"))
+        tgfx_lightzero_selftest();
 #endif
 }
 
@@ -1341,12 +1346,22 @@ void turok_native_walk_pop(void)
 {
     /* The RSP floors a POP at the base (gfx_sp_pop_matrix refuses to pop the camera away). */
     if (s_nmtx_depth > 0) { s_nmtx_depth--; s_nat_mp_valid = 0; }
-    /* ★ A POP DOES NOT INVALIDATE THE CACHED COEFFICIENTS. The interpreter's POP
-     * (gfx_sp_pop_matrix) does NOT set `lights_changed` — so the coefficients it keeps cached
-     * stay keyed to the modelview from BEFORE the pop. The native path must do the same: dirtying
-     * here would recompute from the post-pop modelview and disagree with the interpreter on
-     * exactly the draws that follow a pop. (Measured: the disagreement was 10 of 45 093 draws —
-     * the group that follows a pop.) */
+    /* ★ A POP DOES DIRTY THE CACHED COEFFICIENTS (todo-20 D6/S7). An earlier version of this
+     * comment claimed the opposite — that the interpreter's POP does NOT set `lights_changed`, and
+     * that matching the baseline meant NOT dirtying here. That claim was FACTUALLY WRONG:
+     * `Interpreter::GfxSpPopMatrix` sets `mRsp->lights_changed = true` UNCONDITIONALLY, after the pop
+     * loop, so it dirties even when nothing was popped
+     * (/tmp/t2base_build/_deps/libultraship-src/src/fast/interpreter.cpp:1457-1467, the assignment at
+     * :1466). The port now matches: the modelview changed, so the cached coefficients are stale and
+     * must be recomputed from the POST-pop modelview.
+     * PIXEL-NEUTRAL IN T2 BY CONSTRUCTION: `turok_native_walk_pop` has NO caller anywhere in this
+     * tree — `grep -rn walk_pop` returns only this definition, the turok_gfx.h declaration, one line
+     * of docs/inventory/turok-renderer.md and the docs/decisions.md todo-20 S6 / uncalled notes — i.e. no POPMTX emission reaches the native walk at
+     * all, so no draw can observe the difference. Independently, the game writes NUMLIGHT before
+     * every lit draw (turok_native_walk_num_lights dirties it), so the coefficient is refreshed per
+     * draw regardless of the pop. The alignment is here so a future POPMTX emitter cannot silently
+     * inherit a divergent cache. */
+    s_nat_mtx_dirty = 1;
 }
 
 /* The native modelview stack's current depth (the RSP's level index). */
@@ -1414,6 +1429,22 @@ static uint8_t s_nat_light[TUROK_NATIVE_MAX_LIGHTS][TUROK_N64_LIGHT_SZ];
 static uint8_t s_nat_lookat[2][TUROK_N64_LIGHT_SZ];
 static int    s_nat_lookat_enabled = 0;
 
+/* TUROK_NATIVE_LITZERO (todo-20 S6) — parsed once and cached. turokEnv() is already a cached table
+ * read, but this sits on the per-draw coefficient path, so the word match is not repeated per draw.
+ * ★ PARSE RULE, unlike the four `T2_*` todo-20 arms: this one goes through
+ * `turokEnvHasWord(TENV_NATIVE_LITZERO, "1")`, which splits the value on commas and arms when ANY comma-separated word equals "1" -- so "1" or "1,2" arm it, while unset, "0",
+ * "2", "7" and garbage all leave it OFF (there is no `turokEnvValue` and no strtol here --
+ * `turokEnvHasWord` matches a whole comma-separated word, not a substring and not the whole value). The `T2_*` arms use
+ * `t2_env_value_parse` (strtol, any nonzero arms). Both are OFF by default; they are not the same
+ * rule and the docs must not describe them as one. On 3DS turokEnvHasWord() is a stub returning 0,
+ * so the guard is inert there by construction. */
+static int s_nat_litzero = -1;
+static int turok_native_litzero(void)
+{
+    if (s_nat_litzero < 0) s_nat_litzero = turokEnvHasWord(TENV_NATIVE_LITZERO, "1") ? 1 : 0;
+    return s_nat_litzero;
+}
+
 static void turok_normalize3(float v[3])
 {
     /* The interpreter's `gfx_normalize_vector` (gfx_pc.cpp:1598) — `sqrtf`, NO zero guard.
@@ -1425,6 +1456,23 @@ static void turok_normalize3(float v[3])
      * draw. The builtin is the same IEEE single-precision sqrt the interpreter's `sqrtf` performs,
      * with no header and no implicit declaration. */
     float s = __builtin_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    /* ★ TUROK_NATIVE_LITZERO (todo-20 S6, default OFF, C3D-readiness NOT a parity fix). A
+     * zero-length direction makes `s` exactly 0 and the three divides publish NaN coefficients — the
+     * baseline `NormalizeVector` (interpreter.cpp:1368-1373) is the SAME three divides with no zero
+     * guard, so the DEFAULT arm here is not a divergence at all: port and baseline both publish NaN.
+     * ARMING the guard is the deliberate divergence — it writes an exact zero where the baseline
+     * leaves NaN, which is a C3D-readiness change, NOT an agreement with the interpreter, and must
+     * never be described as closing a parity gap. On GL the NaN is harmless
+     * because every consumer gates on `d > 0.0`, which is false for NaN. Boot/menu frames do hit it
+     * (zero light dir -> 0/0; the state trace shows `lc0 = -nan` there). On PICA a NaN in a
+     * fixed-function lighting coefficient is not something to inherit, so the guard exists to be
+     * ARMED before the C3D backend lands. Armed, a zero direction publishes a ZERO coefficient,
+     * which contributes nothing on GL exactly like the NaN does today — so arming it must be
+     * pixel-neutral on GL, and the selftest pins that. Default OFF keeps the golden byte-identical.
+     * Scope: this covers the PUBLISHED coefficient and look-at path (both go through
+     * turok_native_calculate_normal_dir below). The mode-0 CPU shade in t2_skin_vertex already
+     * guards zero itself (`clen > 0.0001f`) and is deliberately untouched. */
+    if (s == 0.0f && turok_native_litzero()) { v[0] = v[1] = v[2] = 0.0f; return; }
     v[0] /= s; v[1] /= s; v[2] /= s;
 }
 
@@ -1455,7 +1503,11 @@ void turok_native_walk_num_lights(int n)
 {
     s_nat_num_lights = n;
     s_nat_pub_valid = 0;
-    /* The interpreter sets `lights_changed` on the NUMLIGHT word (gfx_pc.cpp:2779). */
+    /* The interpreter sets `lights_changed` on the NUMLIGHT moveword — F3DEX2
+     * `GfxSpMovewordF3dex2` case G_MW_NUMLIGHT (interpreter.cpp:2285-2288; the F3D spelling is
+     * `GfxSpMovewordF3d` at :2309-2314). This is the dirty that actually carries T2: the game emits
+     * NUMLIGHT before every lit draw, so the coefficients are refreshed per draw no matter what the
+     * pop / look-at sites do (todo-20 D6). */
     s_nat_mtx_dirty = 1;
 }
 
@@ -1475,7 +1527,16 @@ void turok_native_walk_lookat(int index, const void *data)
     s_nat_pub_valid = 0;
     s_nat_lookat_enabled = (index == 0) ||
         (s_nat_lookat[1][8] || s_nat_lookat[1][9]);
-    /* The interpreter sets `lights_changed` on the lookat MOVEMEM (gfx_pc.cpp:2759). */
+    /* ★ DIVERGENCE, KEPT ON PURPOSE (todo-20 D6(b)). The comment here used to claim the interpreter
+     * sets `lights_changed` on the look-at MOVEMEM. It does NOT: `GfxSpMovememF3dex2`
+     * (interpreter.cpp:2242-2258) and `GfxSpMovememF3d` (:2260-2282) only memcpy the record and never
+     * touch the flag. So the port dirties one place the baseline does not.
+     * NOT "fixed" (i.e. NOT removed) for two reasons: (1) it is unreachable in T2 — the game writes
+     * NUMLIGHT before every lit draw, and that dirty (:1487+) recomputes BOTH the light and the
+     * look-at coefficients in the same block, so the published look-at axes are fresh anyway; and
+     * (2) removing it could only be gated on a scene whose texgen actually changes pixels. Texgen is
+     * pixel-inert at the benchmark frame 13201; at attract frame 1201 it IS active (7609 px move) but the S10.5 trunc A/B there is NEGATIVE (frame MAE rises 0.217173 -> 0.217429), so that scene cannot cleanly gate this either (docs/decisions.md todo-20 S3). Recorded here so a
+     * later author with a reflect-map golden can A/B it instead of guessing. */
     s_nat_mtx_dirty = 1;
 }
 
@@ -1570,6 +1631,149 @@ void turok_native_publish_lights(void)
         memset(s_nat_pub_lookat, 0, sizeof s_nat_pub_lookat);
     }
     s_nat_pub_valid = 1;
+}
+
+/* ---- todo-20 S6 self-test (TUROK_SELFTEST=lit): the TUROK_NATIVE_LITZERO zero-length guard ----
+ * Drives the PUBLISHED coefficient path (turok_native_calculate_normal_dir -> turok_normalize3) with
+ * a zero-length light direction under an identity modelview, and pins what the coefficient comes out
+ * as for the arm that is currently armed. The switch is read once from the environment table, so the
+ * two arms are covered by running the binary twice:
+ *     TUROK_SELFTEST=lit                          -> baseline NaN expected
+ *     TUROK_SELFTEST=lit TUROK_NATIVE_LITZERO=1   -> zero coefficient expected
+ * A non-zero direction is checked in BOTH arms so the guard cannot fire on valid input.
+ *
+ * ★ RESTORE CONTRACT (todo-20 rev6 condition 4). The test hands the module's light state back EXACTLY
+ * as it found it: the walk feeds, the modelview, the coefficient caches publish() recomputes, AND the
+ * published snapshot the replay reads -- plus the dirty flag itself, byte for byte. Restoring only
+ * `s_nat_pub_valid` was a defect: if the caller's publish was VALID, the next
+ * turok_native_publish_lights() takes the cached early-return and hands the NEXT DRAW the selftest's
+ * zero/NaN coefficients. Same "hand it back exactly as you found it" rule as the GL binding-leak fix
+ * (vault 10-projects/turok/findings/s7-wedge-is-a-foreign-vbo-upload.md).
+ * Pure state math: no GPU, no capture. */
+int tgfx_lightzero_selftest(void)
+{
+    int checks = 0, fail = 0;
+    uint8_t save_light[TUROK_NATIVE_MAX_LIGHTS][TUROK_N64_LIGHT_SZ];
+    uint8_t save_lookat[2][TUROK_N64_LIGHT_SZ];
+    float save_mv[16];
+    /* the coefficient caches publish() writes while dirty, and the published snapshot the replay
+     * feeds to each draw -- both are restored, not merely invalidated (see the contract above) */
+    float save_coeff[TUROK_NATIVE_MAX_LIGHTS][3], save_la[2][3];
+    float save_pub_coeff[TUROK_NATIVE_MAX_LIGHTS][3], save_pub_la[2][3];
+    uint8_t save_pub_col[TUROK_NATIVE_MAX_LIGHTS][3];
+    int   save_n = s_nat_num_lights, save_depth = s_nmtx_depth;
+    int   save_dirty = s_nat_mtx_dirty, save_pub = s_nat_pub_valid;
+    int   save_pub_n = s_nat_pub_n, save_pub_la_en = s_nat_pub_lookat_enabled;
+    int   save_en = s_nat_lookat_enabled, armed;
+    uint8_t rec[TUROK_N64_LIGHT_SZ];
+#define LZ_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
+    fprintf(stderr, "[litselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
+
+    memcpy(save_light, s_nat_light, sizeof save_light);
+    memcpy(save_lookat, s_nat_lookat, sizeof save_lookat);
+    memcpy(save_mv, s_nmtx_stack[save_depth], sizeof save_mv);
+    memcpy(save_coeff, s_nat_lit_coeff, sizeof save_coeff);
+    memcpy(save_la, s_nat_lookat_coeff, sizeof save_la);
+    memcpy(save_pub_coeff, s_nat_pub_coeff, sizeof save_pub_coeff);
+    memcpy(save_pub_col, s_nat_pub_col, sizeof save_pub_col);
+    memcpy(save_pub_la, s_nat_pub_lookat, sizeof save_pub_la);
+    armed = turok_native_litzero();
+
+    /* identity modelview: transpose(I) * (dir/127) == dir/127, so the coefficient is dir/|dir|. */
+    memset(s_nmtx_stack[save_depth], 0, sizeof save_mv);
+    s_nmtx_stack[save_depth][0] = s_nmtx_stack[save_depth][5] =
+        s_nmtx_stack[save_depth][10] = s_nmtx_stack[save_depth][15] = 1.0f;
+    s_nat_lookat_enabled = 0;
+    s_nat_num_lights = 2;                       /* 1 directional + ambient */
+
+    /* (1) a VALID direction normalizes the same in both arms (guard must not fire) */
+    memset(rec, 0, sizeof rec);
+    rec[8] = 0; rec[9] = 127; rec[10] = 0;      /* +Y */
+    memcpy(s_nat_light[0], rec, sizeof rec);
+    memset(s_nat_light[1], 0, sizeof s_nat_light[1]);
+    s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
+    turok_native_publish_lights();
+    LZ_CHECK(s_nat_pub_coeff[0][0] == 0.0f &&
+             s_nat_pub_coeff[0][1] == 1.0f &&
+             s_nat_pub_coeff[0][2] == 0.0f,
+             "valid +Y direction gave (%g,%g,%g) want (0,1,0) [litzero=%d]",
+             (double) s_nat_pub_coeff[0][0], (double) s_nat_pub_coeff[0][1],
+             (double) s_nat_pub_coeff[0][2], armed);
+
+    /* (2) a ZERO direction: baseline publishes NaN (0/0, no guard in NormalizeVector); the armed
+     *    guard publishes an exact zero. NaN is detected as `x != x` -- no <math.h> in this TU. */
+    memset(rec, 0, sizeof rec);                 /* dir = (0,0,0) */
+    memcpy(s_nat_light[0], rec, sizeof rec);
+    s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
+    turok_native_publish_lights();
+    {
+        float c0 = s_nat_pub_coeff[0][0], c1 = s_nat_pub_coeff[0][1], c2 = s_nat_pub_coeff[0][2];
+        int allnan = (c0 != c0) && (c1 != c1) && (c2 != c2);
+        int allzero = (c0 == 0.0f) && (c1 == 0.0f) && (c2 == 0.0f);
+        if (armed)
+            LZ_CHECK(allzero, "LITZERO armed but the zero direction gave (%g,%g,%g) -- want exact 0",
+                     (double) c0, (double) c1, (double) c2);
+        else
+            LZ_CHECK(allnan, "LITZERO off but the zero direction gave (%g,%g,%g) -- want the "
+                     "baseline 0/0 NaN (this is what the golden was captured with)",
+                     (double) c0, (double) c1, (double) c2);
+        /* Either way the term contributes NOTHING downstream: the shade gate is `d > 0.0`, which is
+         * false for both NaN and 0. That is why arming the guard is pixel-neutral on GL. */
+        LZ_CHECK(!(c0 > 0.0f) && !(c1 > 0.0f) && !(c2 > 0.0f),
+                 "zero-direction coefficient must never pass the `d > 0` shade gate");
+    }
+
+    /* (3) the look-at coefficient goes through the same helper (texgen axes) */
+    memset(rec, 0, sizeof rec);
+    rec[8] = 127; rec[9] = 0; rec[10] = 0;      /* look-at X = +X */
+    memcpy(s_nat_lookat[0], rec, sizeof rec);
+    memcpy(s_nat_lookat[1], rec, sizeof rec);
+    s_nat_lookat_enabled = 1;
+    /* light 0 is STILL the zero-length record from step (2) -- publish runs because `n` counts the
+     * directional slot, not because the record holds a usable direction, and the shade gate `d > 0`
+     * is what keeps the NaN coefficient out of the result. This step exercises the LOOK-AT axes. */
+    s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
+    turok_native_publish_lights();
+    LZ_CHECK(s_nat_pub_lookat[0][0] == 1.0f && s_nat_pub_lookat[0][1] == 0.0f,
+             "valid look-at +X gave (%g,%g,%g) want (1,0,0)",
+             (double) s_nat_pub_lookat[0][0], (double) s_nat_pub_lookat[0][1],
+             (double) s_nat_pub_lookat[0][2]);
+    memset(rec, 0, sizeof rec);
+    memcpy(s_nat_lookat[0], rec, sizeof rec);
+    s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
+    turok_native_publish_lights();
+    {
+        float l0 = s_nat_pub_lookat[0][0];
+        if (armed) LZ_CHECK(l0 == 0.0f, "LITZERO armed but zero look-at gave %g", (double) l0);
+        else       LZ_CHECK(l0 != l0, "LITZERO off but zero look-at gave %g (want NaN)", (double) l0);
+    }
+
+    /* ★ Restore every static the test touched -- feeds, modelview, BOTH coefficient caches and the
+     * whole published snapshot -- and put the dirty flag back exactly as it was. With the caches
+     * restored byte-for-byte, `dirty` is consistent again either way, so no forced invalidation is
+     * needed here; forcing `dirty = 1` would silently change which later draw recomputes (and left
+     * `save_dirty` unused, which is how the gap went unnoticed). */
+    memcpy(s_nat_light, save_light, sizeof s_nat_light);
+    memcpy(s_nat_lookat, save_lookat, sizeof s_nat_lookat);
+    memcpy(s_nmtx_stack[save_depth], save_mv, sizeof save_mv);
+    memcpy(s_nat_lit_coeff, save_coeff, sizeof s_nat_lit_coeff);
+    memcpy(s_nat_lookat_coeff, save_la, sizeof s_nat_lookat_coeff);
+    memcpy(s_nat_pub_coeff, save_pub_coeff, sizeof s_nat_pub_coeff);
+    memcpy(s_nat_pub_col, save_pub_col, sizeof s_nat_pub_col);
+    memcpy(s_nat_pub_lookat, save_pub_la, sizeof s_nat_pub_lookat);
+    s_nat_num_lights = save_n;
+    s_nmtx_depth = save_depth;
+    s_nat_lookat_enabled = save_en;
+    s_nat_pub_valid = save_pub;
+    s_nat_pub_n = save_pub_n;
+    s_nat_pub_lookat_enabled = save_pub_la_en;
+    s_nat_mtx_dirty = save_dirty;
+
+#undef LZ_CHECK
+    fprintf(stderr, "[litselftest] %d checks, %d failure(s) -> %s (TUROK_NATIVE_LITZERO %s)\n",
+            checks, fail, fail ? "FAIL" : "PASS", armed ? "ARMED" : "off");
+    fflush(stderr);
+    return fail;
 }
 
 /* ===================== todo 8: fog / combiner / depth / aspect =====================

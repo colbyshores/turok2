@@ -62,6 +62,20 @@ typedef struct {
                         * (the skinned path returns before this is consulted). */
     int geo_force_reload;  /* T2_GEO_FORCE_RELOAD=N: force a geo-cache flush every N frames (leak probe, todo-18) */
     int f3pt, point;
+    /* ---- todo-20 HAL Phase 4 CPU-lighting / TEXGEN A/B arms -----------------------------
+     * All four are VALUE-parsed (t2_env_value_parse, strtol) and default 0 = OFF, so every
+     * documented golden is byte-identical while they are unset. Registered in
+     * docs/migration-switches.md with owner / removal phase. */
+    int littrunc;      /* T2_LITTRUNC: baseline per-light integer TRUNCATION in t2_skin_vertex
+                        * mode 0 instead of the single round-half-up (todo-20 S1 / D1). */
+    int qlit;          /* T2_QLIT: upload u_qlit=1 so the vertex shader truncates the shade to a
+                        * byte per light instead of accumulating in float (todo-20 S2 / D2). */
+    int qfog;          /* T2_QFOG: upload u_qfog=1 so the shader truncates the fog factor to a
+                        * byte before interpolation (todo-20 S2; fog parity was settled earlier,
+                        * this only arms the pre-existing dead branch). */
+    int texgentrunc;   /* T2_TEXGENTRUNC: truncate the texgen uv to the S10.5 integer grid,
+                        * trunc(dotx*multU)/(32*texW) -- toward zero, NOT floor (a negative-vector case in the lit selftest pins the difference) -- on BOTH the GPU shader and the CPU-baked
+                        * clipv_uv path (todo-20 S3 / D3). */
     int force_aa;      /* TUROK_NATIVE_FORCE_AA=1: test hook, force gRenderAntiAlias=1 per frame */
     int rmcensus;      /* T2_RMCENSUS: log every render-mode emit (id, word, AA) and dump at exit */
     float qscale;
@@ -199,6 +213,16 @@ static int t2_skin_mesh_parse(const char *e)
     return e ? (int) strtol(e, NULL, 10) : 0;
 }
 
+/* Shared VALUE parse for the todo-20 HAL Phase 4 arms (T2_LITTRUNC / T2_QLIT / T2_QFOG /
+ * T2_TEXGENTRUNC): strtol VALUE parse, NOT mere presence -- unset, "0" and garbage all DISABLE and
+ * any other nonzero value arms. Same convention as T2_SKIN_MESH above (todo-19 cond 6), so a
+ * recipe that writes `T2_QLIT=0` really means "off". Pure so the selftest can drive every spelling
+ * without touching the process environment. */
+static int t2_env_value_parse(const char *e)
+{
+    return e ? (int) strtol(e, NULL, 10) : 0;
+}
+
 static void t2_dbg_init(void)
 {
     const char *e;
@@ -229,6 +253,12 @@ static void t2_dbg_init(void)
     s_cfg.nodyn = getenv("T2_NODYN") != NULL;
     s_cfg.f3pt = getenv("T2_F3PT") != NULL;
     s_cfg.point = getenv("T2_POINT") != NULL;
+    /* todo-20 HAL Phase 4 CPU-lighting / TEXGEN A/B arms (docs/migration-switches.md). All four
+     * are value-parsed and default OFF, so the goldens are byte-identical while they are unset. */
+    s_cfg.littrunc    = t2_env_value_parse(getenv("T2_LITTRUNC"));
+    s_cfg.qlit        = t2_env_value_parse(getenv("T2_QLIT"));
+    s_cfg.qfog        = t2_env_value_parse(getenv("T2_QFOG"));
+    s_cfg.texgentrunc = t2_env_value_parse(getenv("T2_TEXGENTRUNC"));
     e = getenv("T2_QSCALE");
     s_cfg.qscale = e ? (float) atof(e) : 1.0f;
     e = getenv("T2_SKIP_EXACT");
@@ -257,6 +287,12 @@ static void t2_dbg_init(void)
  * is safe even if a bind were to run before the first T2R_FrameBegin. */
 int t2_native_env_f3pt(void) { t2_dbg_init(); return s_cfg.f3pt; }
 int t2_native_env_point(void) { t2_dbg_init(); return s_cfg.point; }
+/* todo-20: the GL side of the CPU-lighting / TEXGEN arms. Same parse-once pattern, so the material
+ * bind and the CPU clip path never call getenv(). Each MUST be stubbed in port/tests/t2_vp_harness.c,
+ * which links t2_native WITHOUT the game bridge TU these definitions live in. */
+int t2_native_env_qlit(void) { t2_dbg_init(); return s_cfg.qlit; }
+int t2_native_env_qfog(void) { t2_dbg_init(); return s_cfg.qfog; }
+int t2_native_env_texgentrunc(void) { t2_dbg_init(); return s_cfg.texgentrunc; }
 
 static int t2_hud_tex_lookup(int kind, const void *img, const void *mask, int w, int h, TGfxTex *out_tex, TGfxTex *out_mask);
 static int t2_tex_is_hud_cached(TGfxTex t);
@@ -1882,6 +1918,49 @@ static void t2_build_drawstate(TGfxDrawState *st)
 static void t2_build_material(TGfxMaterial *m, int scaleS, int scaleT);
 static void t2_build_drawstate(TGfxDrawState *st);
 static void t2_stage_dyn(const T2RVtx *v, int nv, int prim, const TGfxMaterial *mat, const TGfxDrawState *st);
+
+/* mode-0 shade accumulation, split out of t2_skin_vertex so the selftest can pin vectors
+ * (TUROK_SELFTEST=lit). Two arms, one output byte per channel:
+ *
+ *  trunc == 0  DEFAULT, byte-identical to the pre-todo-20 port. Seed a float with the ambient byte,
+ *              add the diffuse term, and round HALF-UP once at the end: `(int)(sh + 0.5f)`.
+ *  trunc == 1  T2_LITTRUNC (todo-20 S1, baseline APPROXIMATION -- NOT exact parity). The LUS Fast3D interpreter accumulates
+ *              the shade in an `int` seeded with the ambient byte and adds `intensity * col` per
+ *              light, so the C conversion truncates the FLOAT SUM `(int)(r + d*col)` toward zero ONCE PER LIGHT, then clamps HIGH
+ *              only (interpreter.cpp:1538-1597:  ★ APPROXIMATION, not bit-exact: the port does `v += (int)(d * col)` (truncate the PRODUCT, then add) whereas the interpreter truncates the whole float sum `(int)(r + d*col)`; they differ when the fractional parts interact, so the arm only approximates the baseline accumulator and stays default OFF (measured marginally WORSE, docs/decisions.md todo-20 S1).
+ *              `int r = current_lights[n-1].col; ... if (intensity > 0) r += intensity * col;`
+ *              `d->color.r = r > 255 ? 255 : r;`). There is NO low clamp: with the game's ambient
+ *              floored at 5 by CScene__ComputeLights -- src/us/code/CScene/CScene.c:2951-2965, the
+ *              three `if (!(m2_x >= 5.0f)) m2_x = 5.0f;` floors for the ambient vector `e` at
+ *              :2954 (x), :2959 (y), :2964 (z); the diffuse `c` floors are the matching trio at
+ *              :2939/:2944/:2949, and :2967-2979 are the (u32) STORES of the clamped values, not the
+ *              clamp itself) and the `d > 0` gate, the added term is never negative, so the port's
+ *              old [0,255] clamp and the baseline's >255-only clamp agree.
+ *
+ * T2 only ever runs ONE directional light (Lights1 -- T2R_NumLights / T2R_Light have no game
+ * callers), so "per light" is one truncation here; the shape keeps it right if that changes.
+ * Pure: `d` is the caller's dot term, `lb` the 9 light bytes mode 0 already reads
+ * (lb[0..2] ambient, lb[8..10] diffuse colour, lb[16..18] direction) -- no new light input, so
+ * neither the per-draw ctx_hash nor the persistent content_hash changes (docs/decisions.md todo-20). */
+static void t2_skin_shade_mode0(const unsigned char *lb, float d, int trunc, unsigned char out[3])
+{
+    int k;
+    for (k = 0; k < 3; k++) {
+        int v;
+        if (trunc) {
+            v = (int) lb[k];                                  /* int accumulator, seeded with ambient */
+            if (d > 0.0f) v += (int) (d * (float) lb[8 + k]);  /* int += float => TRUNC, per light */
+            if (v > 255) v = 255;                             /* baseline clamps high only */
+        } else {
+            float sh = (float) lb[k];
+            if (d > 0.0f) sh += d * (float) lb[8 + k];
+            v = (int) (sh + 0.5f);                            /* single round-half-up (pre-todo-20) */
+            if (v < 0) v = 0;
+            if (v > 255) v = 255;
+        }
+        out[k] = (unsigned char) v;
+    }
+}
 /* Per-load skinned vertex transform+shade, extracted VERBATIM from the former 0x20 handler
  * (D-12/D-13: the shade formula must move verbatim -- any "cleanup" there changes pixels and is
  * gated by the goldens). mode: 0 = cpu_shade (ambient lb[0..2] + max(0,d)*diffuse lb[8..10], the
@@ -1908,23 +1987,13 @@ static void t2_skin_vertex(const T2DecVtx *dv, const float bm[16], const unsigne
         float c1 = dv0 * bm[4] + dv1 * bm[5] + dv2 * bm[6];
         float c2 = dv0 * bm[8] + dv1 * bm[9] + dv2 * bm[10];
         float clen = __builtin_sqrtf(c0 * c0 + c1 * c1 + c2 * c2);
-        float sh[3];
-        int kk;
+        float d;
         if (clen > 0.0001f) { c0 /= clen; c1 /= clen; c2 /= clen; }
-        sh[0] = (float) lb[0]; sh[1] = (float) lb[1]; sh[2] = (float) lb[2];
-        {
-            float d = (n0 * c0 + n1 * c1 + n2 * c2) / 127.0f;
-            if (d > 0.0f) {
-                sh[0] += d * (float) lb[8];
-                sh[1] += d * (float) lb[9];
-                sh[2] += d * (float) lb[10];
-            }
-        }
-        for (kk = 0; kk < 3; kk++) {
-            int s8 = (int) (sh[kk] + 0.5f);
-            if (s8 < 0) s8 = 0; if (s8 > 255) s8 = 255;
-            o->rgba[kk] = (unsigned char) s8;
-        }
+        /* Same dot the pre-todo-20 code computed inline (same operands, same order, same /127). */
+        d = (n0 * c0 + n1 * c1 + n2 * c2) / 127.0f;
+        /* s_cfg.littrunc is read directly (same TU, parse-once in t2_dbg_init, which every frame
+         * path runs before any skinned staging). Default 0 keeps the old round-half-up byte for byte. */
+        t2_skin_shade_mode0(lb, d, s_cfg.littrunc, o->rgba);
         o->rgba[3] = dv->cn[3];
     } else if (mode == 1) {
         float nx = (float) (signed char) dv->cn[0];
@@ -3683,6 +3752,176 @@ int T2R_SkinMeshSelftest(void)
     tgfx_owner_stats(&live1, NULL);
     if (live1 != live0) { fail++; fprintf(stderr, "[skinselftest] FAIL: owner ledger %d -> %d across selftest\n", live0, live1); }
     fprintf(stderr, "[skinselftest] %d checks, %d failure(s) -> %s\n", checks, fail, fail ? "FAIL" : "PASS");
+    fflush(stderr);
+    return fail;
+}
+
+/* ================= TUROK_SELFTEST=lit (todo-20) ==========================================
+ * CPU-lighting / TEXGEN vectors for the Phase-4 arms. Pure: no GL, no capture, no environment
+ * mutation. Three groups:
+ *   (A) t2_env_value_parse  -- the value-parse contract every T2_* arm shares (0/garbage/unset OFF);
+ *   (B) t2_skin_shade_mode0 -- the S1 rounding: baseline per-light TRUNCATION vs the port's single
+ *                              round-half-up, pinned on exactly-representable dot terms so the
+ *                              expected bytes are hand-computable, plus the falsifier that the two
+ *                              arms can never differ by more than 1 (the +/-1 LSB signature);
+ *   (C) turok_uv_cpu_texgen -- the S3 S10.5 grid: trunc BEFORE the /32 and the tile-width divide,
+ *                              trunc toward zero (not floor), mult == 0, and the half-texel bias.
+ * The TUROK_NATIVE_LITZERO half of the same `lit` word is tgfx_lightzero_selftest() in
+ * tgfx_common.c (it needs the HAL's static light state); both print under [litselftest]. */
+int T2R_LightSelftest(void)
+{
+    int checks = 0, fail = 0;
+#define LS_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
+    fprintf(stderr, "[litselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
+
+    /* ---- (A) value parse: unset / "" / "0" / garbage all DISABLE; nonzero arms ---- */
+    LS_CHECK(t2_env_value_parse(NULL) == 0, "unset must be OFF");
+    LS_CHECK(t2_env_value_parse("") == 0, "empty must be OFF");
+    LS_CHECK(t2_env_value_parse("0") == 0, "\"0\" must be OFF (value parse, not presence)");
+    LS_CHECK(t2_env_value_parse("garbage") == 0, "garbage must be OFF");
+    LS_CHECK(t2_env_value_parse("1") != 0, "\"1\" must arm");
+    LS_CHECK(t2_env_value_parse("7") == 7, "\"7\" parsed as %d", t2_env_value_parse("7"));
+    LS_CHECK(t2_env_value_parse("-3") == -3, "\"-3\" parsed as %d (nonzero -> armed)",
+             t2_env_value_parse("-3"));
+    LS_CHECK(t2_env_value_parse("2x") == 2, "\"2x\" prefix-parses to 2 (strtol contract)");
+    /* Same contract as T2_SKIN_MESH, so one table covers both parsers. */
+    LS_CHECK(t2_env_value_parse("0") == t2_skin_mesh_parse("0") &&
+             t2_env_value_parse("zz") == t2_skin_mesh_parse("zz") &&
+             t2_env_value_parse("3") == t2_skin_mesh_parse("3"),
+             "T2_* arms and T2_SKIN_MESH must keep one value-parse rule");
+
+    /* ---- (B) mode-0 shade: trunc vs round-half-up --------------------------------------
+     * lb layout (the 9 bytes mode 0 reads): [0..2] ambient, [8..10] diffuse colour,
+     * [16..18] direction (unused by the shade helper -- the caller rotates it).
+     * Every `d` below is a binary fraction, so d*col is EXACT in float32 and the expected bytes are
+     * hand-computable: trunc(amb + t) vs (int)(amb + t + 0.5). */
+    {
+        struct { float d; int amb, col, want_trunc, want_round; const char *why; } v[] = {
+            /*        d     amb col  trunc          round           why */
+            {  0.5f,   8,  205,   8 + 102,        8 + 103, "t=102.5 -> trunc 102, half-up 103" },
+            {  0.25f,  8,  205,   8 + 51,         8 + 51,  "t=51.25 -> both 51 (agree)" },
+            {  0.75f,  8,  205,   8 + 153,        8 + 154, "t=153.75 -> trunc 153, half-up 154" },
+            {  0.125f, 8,  205,   8 + 25,         8 + 26,  "t=25.625 -> trunc 25, half-up 26" },
+            {  1.0f,   8,  205,   8 + 205,        8 + 205, "t exact integer -> agree" },
+            {  0.0f,   8,  205,   8,              8,       "d==0: ambient only (gate is d > 0)" },
+            { -0.5f,   8,  205,   8,              8,       "d < 0: ambient only, no negative term" },
+            {  0.5f,   0,  205,   102,            103,     "zero ambient isolates the term" },
+            {  0.5f, 250,  205,   255,            255,     "352/353 both clamp to 255" },
+            {  1.0f, 250,  200,   255,            255,     "450 clamps high in both arms" },
+            {  0.5f,  10,  100,   60,             60,      "t=50 exact -> agree" },
+            {  0.25f,  0,   127,  31,             32,      "t=31.75 -> trunc 31, half-up 32" },
+        };
+        unsigned char lb[20];
+        unsigned char got_t[3], got_r[3];
+        size_t i;
+        for (i = 0; i < sizeof v / sizeof v[0]; i++) {
+            memset(lb, 0, sizeof lb);
+            lb[0] = lb[1] = lb[2] = (unsigned char) v[i].amb;
+            lb[8] = lb[9] = lb[10] = (unsigned char) v[i].col;
+            lb[16] = 0; lb[17] = 127; lb[18] = 0;
+            t2_skin_shade_mode0(lb, v[i].d, 1, got_t);
+            t2_skin_shade_mode0(lb, v[i].d, 0, got_r);
+            LS_CHECK(got_t[0] == v[i].want_trunc && got_t[1] == v[i].want_trunc &&
+                     got_t[2] == v[i].want_trunc,
+                     "shade d=%g amb=%d col=%d TRUNC gave %d/%d/%d want %d (%s)",
+                     (double) v[i].d, v[i].amb, v[i].col, got_t[0], got_t[1], got_t[2],
+                     v[i].want_trunc, v[i].why);
+            LS_CHECK(got_r[0] == v[i].want_round && got_r[1] == v[i].want_round &&
+                     got_r[2] == v[i].want_round,
+                     "shade d=%g amb=%d col=%d ROUND gave %d/%d/%d want %d (%s)",
+                     (double) v[i].d, v[i].amb, v[i].col, got_r[0], got_r[1], got_r[2],
+                     v[i].want_round, v[i].why);
+        }
+        /* Per-channel independence: three different colours, one dot term. */
+        lb[0] = 10; lb[1] = 20; lb[2] = 30;
+        /* terms: 0.5*100 = 50 exact, 0.5*150 = 75 exact, 0.5*205 = 102.5 -> only the third channel
+         * has a fraction, so only it can separate the two arms. */
+        lb[8] = 100; lb[9] = 150; lb[10] = 205;
+        t2_skin_shade_mode0(lb, 0.5f, 1, got_t);
+        LS_CHECK(got_t[0] == 60 && got_t[1] == 95 && got_t[2] == 132,
+                 "per-channel trunc gave %d/%d/%d want 60/95/132", got_t[0], got_t[1], got_t[2]);
+        t2_skin_shade_mode0(lb, 0.5f, 0, got_r);
+        LS_CHECK(got_r[0] == 60 && got_r[1] == 95 && got_r[2] == 133,
+                 "per-channel round gave %d/%d/%d want 60/95/133", got_r[0], got_r[1], got_r[2]);
+
+        /* The signature falsifier: over a full sweep of the dot term the two arms differ on many
+         * samples but NEVER by more than 1 -- which is exactly the +/-1 LSB class the golden shows
+         * (28.2 % of all channel samples at |delta| == 1). If an arm ever moved a byte by 2 the
+         * formula, not the rounding, is wrong.
+         *
+         * DENOMINATOR (rev6 condition 3): k runs 0..255 EXCLUSIVE of 256, so the sweep is exactly
+         * 256 dot terms x 3 channels = 768 channel samples, which is what the line below prints.
+         * (It used to run k <= 256 -- 257 x 3 = 771 samples -- while still printing /768, so the
+         * reported fraction was a lie by one term.) d == 1.0 is not lost: it is pinned explicitly in
+         * the vector table above ("t exact integer -> agree"). The two shade calls are hoisted out
+         * of the channel loop -- the output does not depend on `c`, so 512 calls replace 1542. */
+        {
+            int diffs = 0, worst = 0, samples = 0, k;
+            for (k = 0; k < 256; k++) {
+                float d = (float) k / 256.0f;
+                int c;
+                t2_skin_shade_mode0(lb, d, 1, got_t);
+                t2_skin_shade_mode0(lb, d, 0, got_r);
+                for (c = 0; c < 3; c++) {
+                    int a = got_t[c], b = got_r[c], ad = a > b ? a - b : b - a;
+                    samples++;
+                    if (ad) diffs++;
+                    if (ad > worst) worst = ad;
+                }
+            }
+            LS_CHECK(samples == 768, "sweep covered %d channel samples, expected 256x3 = 768",
+                     samples);
+            LS_CHECK(worst <= 1, "trunc vs round differ by %d somewhere (must be <= 1)", worst);
+            LS_CHECK(diffs > 0, "trunc and round never differed over the sweep -- the arms are not "
+                     "actually distinct (diffs=%d)", diffs);
+            fprintf(stderr, "[litselftest] shade sweep: %d/%d channel samples differ, max |delta| = %d\n",
+                    diffs, samples, worst);
+        }
+    }
+
+    /* ---- (C) texgen S10.5 grid ---------------------------------------------------------
+     * steps == 1/(32*texW) is a power of two for every power-of-two tile the ROM uses, so the
+     * expected values below are exact. mult == 2048 is the reflect-map value the vault note
+     * measured (1<<(6+widthShift) with widthShift 5 -> 2048, texW 32). */
+    {
+        const float st32 = 1.0f / 1024.0f;      /* 1/(32*32) */
+        float got;
+        /* exact case: dotx*mult is an integer -> trunc is a no-op, both paths agree */
+        got = turok_uv_cpu_texgen(0.25f, 2048.0f, st32, 0.0f);
+        LS_CHECK(got == 0.5f, "texgen exact gave %.9f want 0.5", (double) got);
+        /* trunc matters: 0.3f * 2048 == 614.4000244140625 (x2048 is exact) -> trunc 614 ->
+         * 614/1024 = 0.599609375, while the untruncated float path gives 0.600000023841858 */
+        got = turok_uv_cpu_texgen(0.3f, 2048.0f, st32, 0.0f);
+        LS_CHECK(got == 614.0f / 1024.0f, "texgen trunc gave %.9f want %.9f", (double) got,
+                 (double) (614.0f / 1024.0f));
+        /* trunc goes toward ZERO, not to -inf (a floor here would give -615) */
+        got = turok_uv_cpu_texgen(-0.3f, 2048.0f, st32, 0.0f);
+        LS_CHECK(got == -614.0f / 1024.0f, "texgen trunc-toward-zero gave %.9f want %.9f",
+                 (double) got, (double) (-614.0f / 1024.0f));
+        /* mult == 0 (no texture scale word): the uv is the bias alone, same as the float path */
+        got = turok_uv_cpu_texgen(0.3f, 0.0f, st32, 0.015625f);
+        LS_CHECK(got == 0.015625f, "texgen mult=0 gave %.9f want the bias", (double) got);
+        /* the half-texel centre offset lands AFTER the trunc + normalise */
+        got = turok_uv_cpu_texgen(0.25f, 2048.0f, st32, 0.5f / 32.0f);
+        LS_CHECK(got == 0.5f + 0.5f / 32.0f, "texgen bias gave %.9f want %.9f",
+                 (double) got, (double) (0.5f + 0.5f / 32.0f));
+        /* the grid is the RAW multU, not the folded tex_scale: trunc on the folded grid would give
+         * floor(0.3 * 2048/1024) = floor(0.6) = 0 -- a whole texel off, not a fraction. */
+        got = turok_uv_cpu_texgen(0.3f, 2048.0f, st32, 0.0f);
+        LS_CHECK(got > 0.5f, "texgen trunc must stay on the S10.5 grid (got %.9f)", (double) got);
+        /* and it must agree with the (int32_t) cast the baseline actually uses */
+        {
+            float dotx = 0.3f, mult = 2048.0f;
+            int32_t u = (int32_t) (dotx * mult);
+            LS_CHECK((float) u == __builtin_truncf(dotx * mult),
+                     "truncf must match the baseline (int32_t) cast (%d vs %g)",
+                     u, (double) __builtin_truncf(dotx * mult));
+        }
+    }
+
+#undef LS_CHECK
+    fprintf(stderr, "[litselftest] %d checks, %d failure(s) -> %s\n", checks, fail,
+            fail ? "FAIL" : "PASS");
     fflush(stderr);
     return fail;
 }

@@ -42,6 +42,10 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_NATIVE_NODCLEAR]    = "TUROK_NATIVE_NODCLEAR",
     [TENV_NATIVE_DCRWHOLE]    = "TUROK_NATIVE_DCRWHOLE",
     [TENV_NATIVE_VPSCGLOBAL]  = "TUROK_NATIVE_VPSCGLOBAL",
+    /* ★ Every enum row needs its string row: turokEnv() walks s_names[] with getenv() and a missing
+     * designated initializer is a NULL name -> getenv(NULL) segfaults on the first lookup.
+     * todo-20 S6 (docs/migration-switches.md). */
+    [TENV_NATIVE_LITZERO]     = "TUROK_NATIVE_LITZERO",
 };
 
 static const char *s_value[TENV_COUNT];

@@ -62,6 +62,39 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   shade 4228->3479; force-reload leak probe bounded; ASAN clean (selftest + 1500-frame boot). UNTESTED in vivo:
   fmt-1 near-clip straddle path (fmt=1 census zero at benchmark frames), claim ctx-conflict (ctxconf=0 in vivo);
   C3D float-format contract documented only (no C3D source in repo). See docs/decisions.md todo-19.
+- Todo 20 (HAL Phase 4 CPU lighting / TEXGEN, five arms all default OFF): mode-0 CPU shade split into a pure
+  `t2_skin_shade_mode0` with an integer-accumulator arm (`T2_LITTRUNC`) — measured 2177/921600 samples change by
+  exactly ±1 and MAE 0.5602 -> 0.5605, i.e. marginally WORSE, so it does NOT explain the ±1 shade residual.
+  The two dead shader selects `u_qlit` / `u_qfog` are now armed (`T2_QLIT` / `T2_QFOG`) through new GL-visible
+  accessors (the GL TUs cannot see `s_cfg`). `T2_QFOG=1` IMPROVES parity (MAE 0.5602 -> 0.5264, exactly-equal channel samples
+  63.506% -> 66.855%; exactly-equal whole pixels 38.295% -> 44.857%) and is a measured candidate follow-up, NOT adopted. `T2_QLIT=1` is inert AT FRAME 13201
+  ONLY (0 of 120000 material binds in that capture carry `TGFX_MF_LIGHTING`, so the shader lighting block never
+  runs there; staging census: 6488 `flags=100f` + 3159 `100e` of 220090 skinned builds) — at attract frame 1201
+  it changes 383 px / 1149 samples (max delta 1) and IMPROVES that frame's MAE 0.217173 -> 0.216825, so it is a
+  second measured candidate, still default OFF. Texgen gains the baseline's S10.5 trunc on BOTH producers —
+  shader (`u_qtexgen` + raw-scale `u_texgenMult`) and the CPU twin `turok_uv_cpu_texgen` in `clipv_uv`
+  (`T2_TEXGENTRUNC`) — inert at 13201 ONLY: at attract frame 1201 it changes 7609 px / 14965 samples
+  (max delta 3, a centred 312x109 band = the reflect-map attract element) and the frame MAE goes
+  0.217173 -> 0.217429, i.e. slightly WORSE, so the plan's E4 criterion (require the MAE to DROP on a
+  reflect-map-on-screen scene) FAILS, the arm stays OFF and the trunc's unmodelled tile shift/shiftt + tile
+  origin + raw-scale mapping are open to investigate. (The earlier "attract 201/601/1201 identical /
+  pixel-untested" reading came from a capture script that dropped its env arguments and measured
+  default-vs-default; script fixed, numbers re-measured — docs/decisions.md todo-20 rev6.) Frames 201/601 are
+  byte-identical with the arm on and are the same image as each other. Vault
+  `10-projects/turok/findings/texgen-reflection-map-seam.md` covers the 13201/w0/w2000/w6000 inertness only.
+  Zero-direction light arm `TUROK_NATIVE_LITZERO` (inert at 13201 and 1201): the DEFAULT already matches the
+  baseline — both `turok_normalize3` and `Interpreter::NormalizeVector` (interpreter.cpp:1368-1373) do
+  `v[i] /= s` with no zero guard, so a zero direction publishes NaN in both; arming writes an exact zero, an
+  INTENTIONAL C3D-readiness divergence, not a parity fix, and arms only when a comma-separated word equals "1" (`turokEnvHasWord` splits on commas and matches any word, so `1,2` arms it; scalar `0`/`2`/`7`/garbage/unset leave it off). Interpreter
+  dirty-flag comments corrected against `interpreter.cpp:1466` / `:2242-2282` / `:2285-2288`. Mode-1 renormalize-to-127
+  exempted by measurement (throwaway skip-renormalize capture byte-identical) but shown load-bearing by a host
+  int8 residual study (89.14% of near-unit normals change, mean 2.65, max 7). Goldens byte-identical with every
+  arm off (4525fa3e / bbce72e6 / a93bb585 / 708eec03), re-captured after the rev6 fixes. Selftest
+  `TUROK_SELFTEST=lit` (5 + 45 checks: the shade sweep denominator is now a true 256x3 = 768 samples) + full suite
+  PASS; `t2_vp_harness` all modes rc=0; warning parity vs pristine measured with each file's own
+  compile_commands.json command (tgfx_common.c 26/26, t2native_render.c 3/3, turok_env.c 0/0); full clean
+  rebuild 0 errors. NOT_RUN: `make verify`
+  (no matched-C files touched), ASAN. See docs/decisions.md todo-20.
 
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),

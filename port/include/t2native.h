@@ -5,6 +5,13 @@
 /* parse-once renderer debug env, read by the GL material-bind path (gl/05_material.inc) */
 int t2_native_env_f3pt(void);
 int t2_native_env_point(void);
+/* todo-20 HAL Phase 4 A/B arms, same parse-once pattern and the same readers (gl/05_material.inc,
+ * plus t2_native_env_texgentrunc in the CPU-baked clipv_uv of gl/07_draw_mesh.inc). All are
+ * VALUE-parsed (strtol) and default 0 = OFF. Every one of them must be stubbed in
+ * port/tests/t2_vp_harness.c, which links t2_native WITHOUT this TU. */
+int t2_native_env_qlit(void);          /* T2_QLIT: shade byte quantisation (u_qlit) */
+int t2_native_env_qfog(void);          /* T2_QFOG: fog byte quantisation (u_qfog) */
+int t2_native_env_texgentrunc(void);   /* T2_TEXGENTRUNC: texgen uv trunc on the S10.5 grid */
 
 /* frame/state */
 void T2R_FrameBegin(void);
@@ -99,6 +106,13 @@ int T2R_DecoderSelftest(void);
  * ctx-hash rules, T2_SKIN_MESH parse, and retained-upd vs dyn-expansion bit identity (modes
  * 0/1/2). Needs the GL backend live; stages nothing. */
 int T2R_SkinMeshSelftest(void);
+/* CPU-lighting / TEXGEN selftest (TUROK_SELFTEST=lit, todo-20): the shared T2_* value-parse contract
+ * (unset/0/garbage = OFF), the mode-0 shade rounding vectors (baseline per-light TRUNCATION vs the
+ * port's single round-half-up, incl. the falsifier that the two never differ by more than 1) and the
+ * texgen S10.5 trunc grid (trunc BEFORE /32 and the tile-width divide, toward zero, mult==0, the
+ * half-texel bias). Pure (no GL, no capture, no environment); returns the failure count. The
+ * TUROK_NATIVE_LITZERO half of the same word is tgfx_lightzero_selftest() in tgfx_common.c. */
+int T2R_LightSelftest(void);
 /* pure material-tail render-mode selector (decision tree extracted from T2R_SetupMaterial) */
 int t2_pick_tail_enum(int mat_flags, int gBlendState, int gRenderZModeInter, int gRenderImageRead);
 

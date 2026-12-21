@@ -34,6 +34,8 @@
  *    own assertions ("view A's 3D appears only in A's rect", "the NDC quad covers exactly the
  *    scissored half regardless of the full-target viewport") could not be measured.
  *  - the plan's unresolved-symbol list omitted t2_native_env_f3pt/point; stubbed here (0 = off).
+ *    todo-20 added three more of the same kind (t2_native_env_qlit/qfog/texgentrunc), also stubbed
+ *    0 = off, so the harness keeps exercising the un-armed default.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -53,6 +55,12 @@ extern struct GfxRenderingAPI gfx_opengl_api;
 int32_t gScreenWidth = 480, gScreenHeight = 360;
 int t2_native_env_f3pt(void) { return 0; }
 int t2_native_env_point(void) { return 0; }
+/* todo-20: the GL material-bind path also reads the CPU-lighting / TEXGEN A/B accessors, which live
+ * in the game bridge TU that is NOT linked here. Stubbed OFF, which is their default: the harness
+ * asserts the un-armed renderer behaviour, exactly as the f3pt/point stubs above do. */
+int t2_native_env_qlit(void) { return 0; }
+int t2_native_env_qfog(void) { return 0; }
+int t2_native_env_texgentrunc(void) { return 0; }
 
 #define TW 640
 #define TH 480

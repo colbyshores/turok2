@@ -73,7 +73,7 @@ stable: assigned once, never reused or renumbered.
 - **T17** Implement retained self-patched scene geometry sub-list (documented superseded single-player / NOT_TESTED split-screen 2P follow-ups) — COMPLETED (documented supersession; 2P split-screen NOT_TESTED)
 - **T18** HAL Phase 2: unify packed-stream decoder and fix bone flag overload — COMPLETED
 - **T19** HAL Phase 3: move skinned parts to retained TGfxMesh plus update_verts — COMPLETED
-- **T20** HAL Phase 4: align CPU lighting and TEXGEN with HAL light coefficients — IN PROGRESS
+- **T20** HAL Phase 4: align CPU lighting and TEXGEN with HAL light coefficients — COMPLETED
 - **T21** HAL Phase 5: complete recipe tables, TEX1/LOD, index35 alias, generator — PENDING
 - **T22** HAL Phase 6: import C3D/PICA backend and 3DS shaders into CMake — PENDING
 - **T23** C3D: classify T2 selectors/render modes, line expansion, F3DEX2 clip — PENDING

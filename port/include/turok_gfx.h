@@ -267,6 +267,27 @@ static inline float turok_uv_cpu(float tc, float q, float scale, float steps, fl
     return ((q != 0.0f) ? __builtin_floorf(tc * q) * steps : tc * scale) + bias;
 }
 
+/* TEXGEN uv on the S10.5 grid (todo-20 S3, T2_TEXGENTRUNC). The baseline truncates the GENERATED
+ * texcoord to the S10.5 INTEGER grid before any normalisation:
+ *     U = (int32_t)(dotx * texture_scaling_factor.s)   interpreter.cpp:1626
+ *     u = U / 32.0                                     interpreter.cpp:2012
+ * then the tile shift (:2016-2024), then the tile-width divide. So the semantics are
+ * `trunc(dotx * multU) / (32 * texW)` -- NOT `trunc(dotx * multU / (32*texW))` (that truncates on
+ * the wrong grid) and NOT the folded float `dotx * tex_scale * 65536` (no trunc at all).
+ *   dotx  the post-`(d+1)/4` value, i.e. (clamp(dot(n,lookat)/127,-1,1)+1)*0.25, always in [0,0.5]
+ *   mult  the RAW texture_scaling_factor (= tex_q * 65536, reflect-map override included)
+ *   steps 1/(32*texW) -- the same u_uvStep the shader uses
+ *   bias  the half-texel centre offset (0.5/texW)
+ * trunc() toward zero matches the (int32_t) cast. The vertex shader evaluates the identical
+ * expression (gl/02_program.inc, the u_qtexgen branch) so the CPU-baked uv and the shader uv cannot
+ * drift, exactly as turok_uv_cpu keeps the non-texgen pair in step. Tile `shifts`/`shiftt` and the
+ * tile origin are still unmodeled here, as they are in turok_uv_cpu (pre-existing divergence,
+ * docs/decisions.md todo-20). */
+static inline float turok_uv_cpu_texgen(float dotx, float mult, float steps, float bias)
+{
+    return __builtin_truncf(dotx * mult) * steps + bias;
+}
+
 /* ---------- frame ---------- */
 void tgfx_init(void);
 void tgfx_set_viewport(int x, int y, int w, int h);
@@ -571,6 +592,11 @@ void tgfx_owner_stats(int *live, int *cap);   /* ledger records in use / allocat
 int  tgfx_owner_adopt(int kind, uint32_t handle);  /* 1 = first time this owner holds it */
 int  tgfx_owner_adopt_as(const void *owner, int kind, uint32_t handle);  /* adopt under an explicit owner, restoring the current one */
 int  tgfx_owner_selftest(void);   /* TUROK_SELFTEST=owner: falsifiable ownership contract */
+/* TUROK_SELFTEST=lit (todo-20 S6): the TUROK_NATIVE_LITZERO zero-length light / look-at coefficient
+ * guard. Pins the ARMED behaviour (exact zero) and the DEFAULT behaviour (the baseline 0/0 NaN the
+ * golden was captured with) — run the binary twice, with and without the switch, to cover both.
+ * Saves and restores every light-state field it touches. Returns the failure count. */
+int  tgfx_lightzero_selftest(void);
 void tgfx_resource_stats(int *mesh_live, int *tex_live);  /* live handles (leak probe) */
 
 /* ---------- Fast3D ⇄ native shared-GPU-state invalidation (PD-revision 1) ----------
