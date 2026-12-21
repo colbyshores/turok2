@@ -525,8 +525,13 @@ clipped by the scissor, NOT by the camera viewport — the interpreter broadens 
 scissor is silent wrong-pixels).
 
 **Record.** `TGfxNativeDraw` gains `int vp[4]; int sc[4];` (188 → 220 B, `_Static_assert` updated);
-`turok_native_fill_state` is the only writer (stage-time `tgfx_get_viewport`/`tgfx_get_scissor`; zeroed on
-3DS where the getters do not exist). vp/sc are deliberately NOT hashed by `stagehash` — caveat recorded at
+`turok_native_fill_state` is the only writer (stage-time `tgfx_get_viewport`/`tgfx_get_scissor`).
+★ todo-22 correction: the 3DS arm zeroes `d->vp`/`d->sc` because the getters did not exist there —
+they were GL-only (`gl/03_frame_state.inc:187-188`); the SETTERS always existed on C3D
+(`tgfx_c3d.c:699-700`). The getters were added in todo-22 (`tgfx_c3d.c`, reading the same `s_vp`/`s_sc`),
+but the 3DS branch STILL ZEROES, so every 3DS record carries `esc = {0,0,0,0}`, which under T2's
+contract below is CLIP-ALL, not "no scissor". todo-24 flips it when per-view rects are fed at stage
+time; any 3DS pixel work before that flip clips everything away. vp/sc are deliberately NOT hashed by `stagehash` — caveat recorded at
 the site: stagehash alone cannot detect a vp/sc regression; the `vp` selftest and harness cover it.
 
 **Classification (`native_effective_clip`, tgfx_common.c).** sc passes through unchanged. A
@@ -569,8 +574,11 @@ the fill would cover the 3-D draw in the same colour and the assertions would be
 t2_vp_harness` clean — the only warnings are pre-existing (`-Wdouble-promotion` in the clip
 selftest/pixwatch, matched-C `-Wint-conversion`, `Render_SetCombineMode` implicit decls); no new
 warnings on edited lines. `clang -fsyntax-only -std=c11 -DPLATFORM_3DS -DTUROK_GBI_DL=0
-port/src/tgfx_common.c` → rc 0 (the PLATFORM_3DS branch, incl. the `vpscg_control_active()` gate,
-syntax-checks; the full 3DS build is out of tree). Selftests `TUROK_SELFTEST=vp` → **17 cases +
+port/src/tgfx_common.c` → rc 0 — ★ todo-22 correction: that command as written here had NO include
+paths and FAILS (`turok_gfx.h` file not found). The working form (rc 0, clang 18.1.3) is
+`/tmp/t2sys/bin/clang -fsyntax-only -std=c11 -DPLATFORM_PORT=1 -DPLATFORM_3DS=1 -DTUROK_GBI_DL=0 -Iport/include -Iport/src -Iport/fast3d -Iinclude port/src/tgfx_common.c`.
+(The PLATFORM_3DS branch, incl. the `vpscg_control_active()` gate, syntax-checks. "the full 3DS build
+is out of tree" is superseded by todo-22: it is in tree as `ninja -C /tmp/t2build_3ds t2_native3ds`.) Selftests `TUROK_SELFTEST=vp` → **17 cases +
 restore-invariant PASS** (13 classification/round-trip + 4 control-gate cases); full suite
 `clip,frame,owner,rendermodes,dcr,tex,vp` → **17/5/15/675/15/35/17 all PASS**. Harness **14 runs, all
 PASS**: fixed arm horiz/vert (per-view 3-D in own rect, NDC fills full-target-scissored, zero leaks),
@@ -640,7 +648,7 @@ renderer). Awaits `t2-verifier` on the exact diff; no self-approval.
 
 ★ **Implemented behind `T2_SKIN_MESH` (default 0 = today's dyn path, byte-identical goldens). Awaiting independent verification; not committed.**
 
-**HAL: a vertex-format tag on retained meshes.** `GlMesh` gains `int fmt` (0 = `TGfxVtxN64` s16, 1 = float) and its CPU copy becomes `void *verts` so every reader must consult `fmt` (port/src/gl/01_state.inc). The float format is the `TGfxVtxDyn` 24-B layout — an ALIAS, not a new struct (port/include/turok_gfx.h): the dyn path and the retained float mesh carry identical fields, so the two paths' numerics are identical by construction. New API: `tgfx_mesh_create_f` / `tgfx_mesh_update_verts_f` / `tgfx_mesh_format` (0/1/-1-dead); `TGFX3DS_VF_MESHF 3` documents the future C3D contract (query the format at record-build time or propagate the tag — lift C-06; no C3D source exists in this repo). Dedup is `(content_hash, fmt)` (`mesh_find`): a planted cross-format collision yields two live handles and `tgfx_mesh_lookup` keeps its s16-only contract. `tgfx_mesh_update_verts` (s16) now REFUSES fmt-1 meshes and vice versa (falsifier-tested).
+**HAL: a vertex-format tag on retained meshes.** `GlMesh` gains `int fmt` (0 = `TGfxVtxN64` s16, 1 = float) and its CPU copy becomes `void *verts` so every reader must consult `fmt` (port/src/gl/01_state.inc). The float format is the `TGfxVtxDyn` 24-B layout — an ALIAS, not a new struct (port/include/turok_gfx.h): the dyn path and the retained float mesh carry identical fields, so the two paths' numerics are identical by construction. New API: `tgfx_mesh_create_f` / `tgfx_mesh_update_verts_f` / `tgfx_mesh_format` (0/1/-1-dead); `TGFX3DS_VF_MESHF 3` documents the future C3D contract (query the format at record-build time or propagate the tag — lift C-06; no C3D source exists in this repo). ★ **todo-22 correction:** the last clause is stale — the C3D/PICA backend and `tgfx_mesh_format` now exist in-tree (`port/src/tgfx_c3d.c`, `port/fast3d/gfx_citro3d.cpp`, vendored `lib/citro3d`, compiled by `port/cmake/c3d.cmake` into the `t2_native3ds` archive); what remains unimplemented is the **fmt-1 `TGFX3DS_VF_MESHF` attribute path**, which todo-22 deliberately does not add (see todo-22 "Boundaries handed on"). Dedup is `(content_hash, fmt)` (`mesh_find`): a planted cross-format collision yields two live handles and `tgfx_mesh_lookup` keeps its s16-only contract. `tgfx_mesh_update_verts` (s16) now REFUSES fmt-1 meshes and vice versa (falsifier-tested).
 
 **`tgfx_mesh_create_f` is atomic (D-P3-7).** Invalid args (`v==NULL`, `nv<=0`, `idx==NULL && ni>0`, negative counts) are rejected before anything is allocated; the CPU copies (verts AND indices) are allocated BEFORE the GPU objects, so the only failure left after `glGenBuffers` is one GL cannot report; any failure frees everything and returns `TGFX_NULL` with NO owner-ledger entry (the s16 create's silent `nverts=0` behavior is deliberately NOT copied); `tgfx_owner_adopt` is the LAST step. The game-side caller additionally validates `format==1 && bounds==nv` after create and rolls back through the OWNER LEDGER (`tgfx_owner_release`, deferred) — never a bare `tgfx_mesh_release`, which could free a deduped handle a co-tenant holds or one a staged draw still references.
 
@@ -652,7 +660,7 @@ renderer). Awaits `t2-verifier` on the exact diff; no self-approval.
 
 **Evidence (host, Xvfb :601, manifest recipe).** Goldens byte-identical with the arm OFF: default/NOSHADOW/NOMESHCACHE `4525fa3e..9d3d`, NOSKIN `bbce72e6..4845`, NOLITVERT `a93bb585..3d64` (/tmp/phase3a/v_*.ppm.13201.ppm). `TUROK_SELFTEST=skinmesh` 62 checks PASS (atomic falsifiers + ledger untouched + mesh-live baseline via `tgfx_resource_stats` before/after the whole test, planted cross-format collision, wrong-format update no-ops, nv-equality, AABB refresh + two-instance isolation, expanded uv-expression vectors — q=0 on both axes, one-axis q=0 vs quantising axis, `T2_QSCALE>1` large-r exactness, bias on/off, negative-tc floor toward -inf with the GLSL-agreement caveat documented, claim table, ctx-hash rules, env-parse table, retained-upd vs dyn-expansion BIT identity in shade modes 0/1/2 incl. MODIFYVTX lineage); full suite `clip,frame,owner,rendermodes,dcr,tex,vp,decoder,skinmesh` PASS. A/B `T2_SKIN_MESH=1` at frame 13201: **exactly 1 pixel differs** (562,368; per-channel delta ≤4; PSNR 93.15) — a candidate result, root cause NOT isolated (candidate mechanisms: mesh-path whole-mesh near-drop/AABB cull vs the dyn path's per-triangle handling, backface-cull policy, depth-tie ordering between the retained indexed draw and the dyn expanded-triangle draw). Per D-P3-9 the arm STAYS OFF by default and the mesh-vs-dyn near-clip/cull policy is a separate todo. Census (frame 1378, same scene): decode 110→0, shade 4228→3479, `skin(hit=110 rebuild=95 keep=15 ctxconf=0)`, upd 102 KB/frame; benchmark warp `hit=16 rebuild=16 miss=0`. Leak probe (`T2_GEO_FORCE_RELOAD=300`, 13205 frames, 11 forced flushes; 24 `[geocensus]` flush lines total incl. level/header reloads): `owner_live` bounded (first 45, last 747, max 1734 — no monotonic growth). ASAN build: skinmesh selftest + 1500-frame game boot, 0 ASAN errors. Bone histogram (Phase-3b sizing input) added to `[decensus]`: benchmark `le14=1`, load frames `gt60=48`. The `[decensus]` print gate covers EVERY per-frame accumulator (static decode trio + all skin counters), so skin-only frames print too; an all-zero line is never printed, i.e. no counter carryover across frames (0 all-zero lines across the 1400- and 4010-frame census runs). The skin-only case itself is NOT exercised in vivo (the benchmark keeps static decode active every frame) — the gate fix is by construction, not by capture (rev4 condition 2). rev4 re-validation: all five goldens re-captured byte-identical (/tmp/phase3a2/f_*.ppm.13201.ppm, same hashes), A/B unchanged (`708eec033515d3d1`), ASAN rebuilt with the fixes (skinmesh selftest 62 PASS + 1500-frame game, 0 errors). **Flush/reload falsifier (rev4 condition 3):** `T2_SKIN_MESH=1 T2_DEC_CENSUS=1 T2_GEO_FORCE_RELOAD=4003` forces a geometry-cache flush mid-run — `[geocensus] flush frame=4003 why=force slots=244 owner_live=836` (the internal `gFrameCount` lags the capture-frame counter, so this is the run's only forced flush within 13205 capture frames). The slot rebuild after the flush dedups against the mesh whose owner-release is pending until end-of-frame — the stale-buffer case the fresh upload after create fixes — and the frame-13201 capture is byte-identical to the unforced skinmesh shot (`708eec033515d3d1`, shotcmp diff 0).
 
-**Uncalled / untested (documented per policy).** The fmt-1 near-clip STRADDLE path (`build_clipped`/`build_projected` fmt loops, `clipv_uv_f`) is NOT exercised by any benchmark capture (fmt=1 census lines are zero at the warp-0 frames); it is unit-covered only at the uv-expression level. The claim ctx-conflict path shows `ctxconf=0` in vivo — covered only by the selftest decision table. `tgfx_mesh_update_verts` (s16) still has no live caller (morph path not native yet). The C3D backend does not exist in this repo: `TGFX3DS_VF_MESHF`/`tgfx_mesh_format` are a documented contract for it, not tested code. **Skinned failure paths stage nothing — no dyn fallback (documented deviation, rev4 condition 5):** decode failure, slot/`upd`/`build_upd` allocation failure, `create_f` returning `TGFX_NULL`, and post-create validation failure all return with nothing staged, exactly matching the dyn path's own decode-failure policy (which also stages nothing on `t2_packed_decode` != 0). A dyn fallback would be redundant for decode failure (same decode would fail again) and untestable for OOM/GL failures (no fault injection exists on the host); wiring a fallback for the create/validation cases alone was judged riskier than documenting the deviation — a partially-staged frame is the failure mode the fallback would paper over, not fix. Phase 3b (GPU bone palette / C3D float format) stays deferred; the bone histogram above is its sizing input.
+**Uncalled / untested (documented per policy).** The fmt-1 near-clip STRADDLE path (`build_clipped`/`build_projected` fmt loops, `clipv_uv_f`) is NOT exercised by any benchmark capture (fmt=1 census lines are zero at the warp-0 frames); it is unit-covered only at the uv-expression level. The claim ctx-conflict path shows `ctxconf=0` in vivo — covered only by the selftest decision table. `tgfx_mesh_update_verts` (s16) still has no live caller (morph path not native yet). The C3D backend does not exist in this repo: `TGFX3DS_VF_MESHF`/`tgfx_mesh_format` are a documented contract for it, not tested code. ★ **todo-22 correction:** superseded in part — the C3D backend now DOES exist in this repo (todo-22 imported it and it compiles for ARM as `t2_native3ds`), so `tgfx_mesh_format` is no longer a contract addressed to a missing backend. The claim that survives is narrower and still true: the **fmt-1 `TGFX3DS_VF_MESHF` attribute variant is unimplemented, NOT_TESTED and deferred to todo-23/24/25** — todo-22 is compile-and-archive only, links nothing and renders nothing. **Skinned failure paths stage nothing — no dyn fallback (documented deviation, rev4 condition 5):** decode failure, slot/`upd`/`build_upd` allocation failure, `create_f` returning `TGFX_NULL`, and post-create validation failure all return with nothing staged, exactly matching the dyn path's own decode-failure policy (which also stages nothing on `t2_packed_decode` != 0). A dyn fallback would be redundant for decode failure (same decode would fail again) and untestable for OOM/GL failures (no fault injection exists on the host); wiring a fallback for the create/validation cases alone was judged riskier than documenting the deviation — a partially-staged frame is the failure mode the fallback would paper over, not fix. Phase 3b (GPU bone palette / C3D float format) stays deferred; the bone histogram above is its sizing input.
 
 **Files.** `port/include/turok_gfx.h`, `port/src/gl/01_state.inc`, `04_resources.inc`, `06_diag.inc`, `07_draw_mesh.inc`, `08_draw_dyn.inc`, `port/src/tgfx_common.c`, `port/game/t2native_render.c`, `port/include/t2native.h`, `port/include/turok_env.h`, `port/native/t2native_app.c`, docs. Snapshots + logs: `/tmp/phase3a/` (rev3), `/tmp/phase3a2/` (rev4 condition fixes).
 
@@ -911,3 +919,275 @@ accepted), not a throwaway.
 `port/include/turok_gfx.h`, `port/game/t2native_render.c`, `port/include/t2native.h`,
 `port/include/turok_env.h`, `port/native/t2native_app.c`, `docs/migration-switches.md`, `docs/STATUS.md`,
 `docs/decisions.md`.
+
+---
+
+## todo-22 — HAL Phase 6: import the C3D/PICA backend and the 3DS shaders into CMake (compile-and-archive only)
+
+**Decision.** Item 22 is a **build/import integration** item and nothing more. It vendors citro3d,
+imports the reference C3D/PICA backend, adds a CMake 3DS target, and proves the whole TU set
+**compiles** for ARM with devkitARM gcc/g++ 15.2.0. It makes **no parity change**, does not touch the
+PC/GL path, and claims **no link, no `.elf`, no `.3dsx`, no boot, no emulator run, no pixel capture**.
+The link is todo-25's deliverable (it needs `sys_3ds.c`, the `--wrap` heap-lock triple,
+`__system_allocateHeaps`, pthreads and `3dsx.specs`); that is stated as a contract, not a gap.
+Baseline authority for parity remains the T2 GBI Fast3D LUS path.
+
+**Imported provenance (exact).** `../turok` HEAD **`2588b7f7bcc8d361414b0a71aa8aee0c1dd35f67`**
+(`docs+tools: operate the Old 3DS appliance autonomously…`, 2026-12-17). Vendored
+`lib/citro3d` = `devkitPro/citro3d` **v1.7.1 / `9f21cf7`** incl. the gdx-3ds c5submit diet, **zlib**
+(fincs 2014-2018), `LICENSE` + `PROVENANCE.md` kept verbatim; devkitPro's packaged `libcitro3d.a` is
+deliberately NOT used (the submission diet lives inside the library). `port/fast3d/LICENSE.txt`
+= **MIT**, "Copyright (c) 2020 Emill, MaikelChan", kept as a separate notice.
+Licence reconciliation: T2 root `LICENSE` is **CC0**, T1 root is **MIT** (same owner), and PD
+`docs/lift/turok-hal.md` §0 rules the Turok HAL the owner's own work / MIT — so the tree carries
+CC0 (root) + MIT (fast3d backend, T1) + zlib (citro3d) as three distinct notices, none merged.
+Two reference commits whose **semantics** are adopted are explicitly **not ancestors** of `2588b7f7`
+(verified with `git merge-base --is-ancestor`, both print `NOT ancestor`): `a151accc` (3DS letterbox
+band viewport) and `35f5f72a` (2-D rects take the full target). This is a deliberate adoption, not
+something the import already carried.
+
+**The two direction decisions T23 must not re-derive.**
+
+1. **CLIP-ALL on the C3D queue is a degenerate rect, never `NULL`.** On this transport
+   `sc == NULL` sets `scissorOn = false` (`port/fast3d/gfx_citro3d.cpp:540-542`), which replays as
+   `C3D_SetScissor(GPU_SCISSOR_DISABLE, …)` (`:450-451`) — i.e. **nothing is clipped**. T2's contract
+   for a `w<=0 || h<=0` scissor is the opposite (`turok_gfx.h:933-937`): CLIP-ALL, realized on the GL
+   arm as an **enabled empty box** (`gl/07_draw_mesh.inc:375-381`, `gl/08_draw_dyn.inc:274-280`).
+   So `evp`/`esc` are passed to the queue as **rects in every case**, `NULL` is banned, and a
+   degenerate `esc` falls out of `applyViewport` as
+   `C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 400, 0, 400)` — an empty box, the PICA analogue of
+   `glScissor(0,0,0,0)`: geometry is still submitted and graded in the command stream (PD P13),
+   nothing rasterizes. `NOT_TESTED`: that PICA treats an empty box as clip-all (no device here);
+   the documented fallback is to drop the draw at queue time instead, a one-line change.
+2. **Full-target is spelled `{0,0,0,0}` for a VIEWPORT and must NOT be for a SCISSOR.**
+   `applyViewport:422-423` turns a zero viewport into `C3D_SetViewport(0,0,240,400)` (size-agnostic,
+   `a151accc`'s idiom), but a zero scissor is CLIP-ALL. A full-target scissor is the explicit
+   **`{0,0,400,240}`**. The one band pair used everywhere in the backend is therefore
+   `evp = {0,0,0,0}` / `esc = {0,0,400,240}`, passed explicitly per draw — the executor must not
+   write the build-time `s_vp`/`s_sc` store (`turok_gfx.h:936-937`), which is why the band staging's
+   `s_vp = {0,0,TGFX_SCREEN_WD,TGFX_SCREEN_HT}` write is deleted (that 320×240-in-400×240-units write
+   is the letterbox bug: vault
+   `10-projects/turok/findings/3ds-cinematic-letterbox-band-clear-filled-320-of-400-columns.md`,
+   generalized by `2d-rects-take-the-full-target-not-the-camera-viewport.md`).
+   `TGFX_SCREEN_WD/HT` is the 2-D **ortho** extent and a band-clamp space, never a clip rect.
+
+**Rect-capable PICA depth clear.** `clear_framebuffer(bool,bool)` is the 7th member of
+`struct GfxRenderingAPI` (`gfx_rendering_api.h:19`) and is called **through the pointer** from
+`tgfx_frame.c:87`, so its signature is frozen — re-signing it would compile and then be an ABI bug.
+The rect therefore arrives through a new sibling `gfx_citro3d_native_depth_clear_rect(int,int,int,int)`,
+which **owns** the record body (the `vboReserve` + ±1.5 clip-space quad +
+`DrawCmd{clearDepth, vboOffset, vertCount=6}`); the vtable slot keeps only its guard and delegates
+with the `{0,0,0,0}` full-target sentinel, and `gfx_citro3d_native_depth_clear(void)` delegates to
+the same sibling, so exactly **one** copy of the quad record exists and the Fast3D and HAL arms cannot
+drift. `DrawCmd` is `_Static_assert`-pinned at 32 bytes with 2 bytes of tail padding, so the rect
+reuses the existing `vpX..scH` fields (documented as exactly this space) and the assert stays.
+The raw game rect (game px, **inclusive** corners) converts as
+`turok_gfx_scissor_rect(x0, y0, x1+1, y1+1, out)` — the `+1` is mandatory because the helper computes
+`w = lrx-ulx` while the record rect is inclusive; the full-target case is decided by the shared
+`tgfx_depth_clear_full_target` predicate (the same one `TUROK_SELFTEST=dcr` pins) and emits no
+scissor, which reproduces the previous hard-coded `C3D_SetViewport(0,0,TOP_W,TOP_H)` +
+`GPU_SCISSOR_DISABLE` byte-for-byte. The replay branch now routes through `applyViewport(cmd)` and
+sets `vpCmd = cmd` so the next draw's dedup compares against the clear's real clip rect; the
+depth-block-only invalidation trio (`tgfx_mat_invalidate_depth/alpha/cull`, `:636-638`) is kept —
+that is the gray-world fix. A scissored `C3D_FrameBufClear` is **not** an option: it is a
+`GX_MemoryFill` over the framebuffer backing memory and ignores `C3D_SetScissor` (measured — vault
+`10-projects/turok/findings/p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-scissored-clear.md`).
+T1's `afterClear` near-band depth remap is imported **verbatim** (shipped behaviour) together with the
+contradiction it papers over (`clear_framebuffer`'s "the clear's DepthMap forces window depth = far"
+vs `:694-696`'s "this is a workaround for the clear quad's depth not being far"); resolving it is a
+todo-25 device measurement.
+
+**Enum-size split, with a measured falsifier.** Game C TUs need `-fno-short-enums` (devkitARM
+defaults to packed enums, which breaks the game's `-1` enum sentinels); C++ and citro3d must NOT get
+it. Implemented as `$<$<COMPILE_LANGUAGE:C>:-fno-short-enums>` plus a per-source `-fshort-enums`
+override on `c3d_ctx_3ds.c` (the one game-side TU that reads citro3d's private context, whose layout
+depends on the library's enum size). The falsifier is
+`_Static_assert(sizeof(C3D_Context) == 0x2d0)` inside that TU — the `c3d_ctx.h` asserts on
+`C3D_Tex`/`C3D_TexEnv` pass under **both** flags and catch nothing (720 vs 736). Measured after this
+change: the linker's "uses 32-bit enums" warning appears for exactly the game C objects and **not**
+for `gfx_citro3d.cpp.obj` or `c3d_ctx_3ds.c.obj`.
+
+**Shader wiring (a reproduced failure, not an argument).** Both generated `*_shbin.h` are real
+`OUTPUT`s of the custom command and both generated `.o` are real `target_sources`; `OBJECT_DEPENDS`
+is kept **in addition** but is never the only mechanism — `OBJECT_DEPENDS` states a requirement, not
+a producer, so a cold ninja hard-errors on the missing header and, when the file happens to exist,
+silently stops rebuilding the consumer when the shader changes. `VERBATIM` on the `sh -c`
+picasso|bin2s|gcc pipeline is required (without it CMake/Ninja escape the pipeline so `/bin/sh`
+receives it split). Generated headers land in `${CMAKE_BINARY_DIR}/gen/shaders`, which is **first** in
+the include order so the generated copy wins over the committed one and nothing is written into the
+source tree. `bin2s`'s `end of file in comment; newline inserted` is benign. Every path is absolute
+via `T2_PORT_DIR` because the configure is `cmake -S port`, so a relative `port/src/…` would mean
+`port/port/src/…` and apply to nothing.
+**The clean-build warning census, measured (review condition 4).** Before this item's flag split a
+clean cross build of `t2_citro3d` + `t2_c3d_shaders` + `t2_native3ds` emitted **8** warning lines:
+**2** benign `bin2s` `{standard input}: Warning: end of file in comment; newline inserted` (one per
+shader, from the assembler, exit 0) and **6** `cc1plus: warning: command-line option '-Wno-…' is valid
+for C/ObjC but not for C++` — one per C-only option in the reference WARN line, all from the target's
+single C++ TU (`gfx_citro3d.cpp.obj`): `-Wno-implicit-int`, `-Wno-implicit-function-declaration`,
+`-Wno-int-conversion`, `-Wno-incompatible-pointer-types`, `-Wno-return-mismatch`,
+`-Wno-declaration-missing-parameter-type`. `-Wno-builtin-declaration-mismatch` is **not** one of them
+(cc1plus accepts it) and `-w` is language-neutral, so those two stay common and the six moved behind
+`$<$<COMPILE_LANGUAGE:C>:…>` (`T2_3DS_WARN` / `T2_3DS_WARN_C` in `c3d.cmake`). After the split the same
+clean build emits **2** warning lines — the two benign `bin2s` ones — and nothing else; `build.ninja`
+confirms the six flags are still on all **12** C TUs and absent from the CXX rule, and the
+per-source `-fshort-enums` override on `c3d_ctx_3ds.c` still lands last. **Those two classes are the
+whole census** — an earlier note in this item's own reporting claimed a warning class that does not
+exist in this build, and it is corrected here rather than left standing: `grep -ci warning` over the
+clean build log returns 2, both from `bin2s`.
+
+**Path rule.** `T2_DEVKITPRO` / `T2_LIBCTRU` / `T2_PORTLIBS` / `T2_DEVKITARM_BIN` / `T2_TOOLS_BIN`
+have exactly one owner: the committed toolchain file, whose `if(NOT DEFINED ENV{DEVKITPRO})` fallback
+is the only permitted devkitPro base-dir default. `c3d.cmake` contains **no** literal `/opt/devkitpro`
+(measured 0 hits). A relative `CMAKE_TOOLCHAIN_FILE` resolves against the **binary** dir, so every
+documented command uses an absolute path.
+
+**Link ledger.** `port/src/t2_plat3ds_stub.c` (new) holds **31** inert definitions for symbols whose
+real owners are the platform runtime: 10 `g_cfg_*`, 9 `g_heap*`, 10 platform symbols
+(`plat3dsBootLog`, `plat3dsHeapProbe`, `plat3dsHeapLargestFree`, `g_turok_phase`,
+`g_turok_quit_requested`, `input3dsScan`, `g_padbind_capture_action`, `audioClose`,
+`audioThreadStop`, `turokGfxRenderFrame`) and `gScreenWidth`/`gScreenHeight`. Two rows are
+deliberately **not** zero: `g_padbind_capture_action = -1` (0 is a real button id) and
+`gScreenWidth/gScreenHeight = 480/360` — a zero would silently flip
+`tgfx_depth_clear_full_target` to its 319/239 test and `tgfx_adjust_rect` to its 320/240 fallback.
+`g_cfg_capture_frame`, `g_cfg_gpuprobe` and `g_cfg_linstress` are **not** stubbed: measured absent
+from the object set. ★ **Review condition 1 correction:** six of the ten `g_cfg_*` rows happen to match
+the reference default and **four do not** — `g_cfg_c3ddiet` (T1 `config.c:101` = **7**, stub 0 = the
+stock citro3d draw path), `g_cfg_stereo_z` / `g_cfg_stereo_w` (`:117` and `:119` = **-1.0f**, stub 0) and
+`g_cfg_stereo_strength` (`:121` = **3.0f**, stub 0). The stereo sentinel is `>= 0.f`
+(`gfx_citro3d.cpp:144-145`), so a zero **passes** it and selects a ZERO shear — it does *not* fall back
+to the compiled `STEREO_SHEAR_Z`/`STEREO_SHEAR_W` (0.10f/0.006f, `:128-129`) the way the reference's
+-1.0f does — and the strength gate is `> 0.f` (`:146`), so zero applies no scaling at all. These rows
+are therefore **inert zero placeholders, not reference defaults**, and they stay zero on purpose: item
+22 links nothing and boots nothing, and a placeholder that copied a tuning value would imply the value
+was chosen here. The real defaults belong to the **todo-25 config port**, which replaces these
+definitions wholesale. Undefined-symbol probe (report-only scratch link, `--warn-unresolved-symbols`,
+never a deliverable) went from the plan's measured **44** to **12**: 9 startup symbols supplied by
+`-specs=3dsx.specs` and 3 `__real_linear*` supplied by the `--wrap` triple — i.e. all 32 source
+obligations (1 item-22 `tgfx_mesh_format` + 31 stubs) are now owned.
+
+**Boundaries handed on.** **todo-23**: TEV lowering of `TGFX_CC_T2_35..41` and `TGFX_RM_T2_27..30`
+(all 42×31 plan space compiles and selftests without crash, new ids land in the UNSUP/substituted
+counters), line-expansion validation, the PICA near-clip census, the `TGFX3DS_VF_MESHF` attribute
+variant, and the `:4145` 2-D-fill combiner question (`TGFX_CC_T2_35` is the slot-preserving choice
+T1's `MODULATERGBA` id 35 maps to; `TGFX_CC_MODULATERGB` is arguably semantically closer — neither is
+TEV-lowered, so nothing is pixel-visible here). **todo-24**: heap/FCRAM sizing, owner-ledger ↔
+`linearAlloc`, split-screen N-view staging, capture, and **flipping the zeroed 3DS clip branch**.
+**todo-25**: platform runtime, link, `.3dsx`, Mandarine `BOOT_OK`, the `g_heap*`/config stub owners,
+the `--wrap` triple and `3dsx.specs`. **todo-26**: runbook/soak scripts.
+
+**NOT_TESTED (no claims).** No `.3dsx`, no boot, no emulator run, no pixel capture. The selftest
+extensions (`subst` + the `[tgfx3ds] tev per-id:` subst/collide rows + the clip-classification
+sub-case) never run — `g_cfg_debug`
+is a stub and nothing boots. The scissored depth-far quad never rasterizes; the empty-scissor-box =
+clip-all assumption is unverified; `TGFX3DS_VF_MESHF`'s attribute layout is unexercised; the
+`a151accc`/`35f5f72a` semantics adopted here are themselves still owed Old-3DS hardware confirmation
+per their own status lines. The `vp` selftest stays **host-only** (it lives inside
+`#if !defined(PLATFORM_3DS)` in `tgfx_common.c`), which is why the C3D classification sub-case exists.
+
+**§3.6 classification assertions — what the sub-case covers and what it still owes (review condition
+2).** The sub-case asserts two different things and the distinction is now in the code:
+*rules 1-4* check the **constants** the classification is spelled with (clip-all rect, full-target
+scissor `{0,0,400,240}`, full-target viewport sentinel `{0,0,0,0}`, the band pair), and *rule 5* checks
+the **selection path** — the two new pure helpers `c3d_pick_scissor` / `c3d_pick_viewport` that the
+world-mesh (`tgfx_draw_mesh_mvp`), the dynamic submit (`c3d_dyn_submit`) and, through it, the 2-D band
+fill (`c3d_2d_quad`) all route their `evp`/`esc` through: NULL scissor → clip-all rect (never NULL),
+a degenerate rect forwarded as itself, a real rect forwarded unchanged, a NULL viewport → the zero
+sentinel. The helpers are a behaviour-preserving extraction of the two expressions that were inline at
+both call sites (`esc ? esc : c3d_clipall`, `evp ? evp[i] : 0`), so no draw path changed what it does.
+Measured on the host with the helpers and rule 5 extracted **verbatim** out of `tgfx_c3d.c` into a
+scratch harness (`/tmp/phase6_impl4/pick_host_test.c`, not part of the repo): it prints
+`clip pick: checks=6 fails=0 PASS`. Three planted mutations were run through the same harness to prove
+the assertions are load-bearing — inverting the scissor choice (`esc ? c3d_clipall : esc`) gives
+`fails=5 FAIL`, rewriting the viewport instead of forwarding it gives `fails=1 FAIL`, and making
+`c3d_pick_scissor` return NULL gives `fails=4 FAIL` with rc=1. **Review condition 1 found the
+NULL-guard claim was false as written**: the band-row assertion (`sel[2] == 400 && sel[3] == 240`)
+dereferenced the helper's return value unguarded, and the harness built from the pre-fix source with
+the NULL-return mutation died with `SIGSEGV` (rc=139) before printing anything — exactly the failure
+mode the comment said could not happen. All three `sel` dereferences in rule 5 are now guarded
+(`sel != NULL && …`), each paired with an identity check that already counts the NULL as a failure, so
+a guard can skip a value test without hiding a defect; the same mutation now prints
+`clip pick: checks=6 fails=4 FAIL` and exits 1. Audited alongside it: rules 1-4 dereference
+`c3d_clipall` / `c3d_fulltarget_sc` / `c3d_fulltarget_vp`, addresses of file-scope arrays that cannot
+be NULL, so their `== NULL` checks are belt-and-braces and need no guard.
+**Still OWED, not covered here:** the GPU-side half of §3.2.2/§3.6 — that `applyViewport`
+(`port/fast3d/gfx_citro3d.cpp:414-454`, the T2 vendored copy) turns a degenerate rect into an EMPTY
+`GPU_SCISSOR_NORMAL` box rather than
+`GPU_SCISSOR_DISABLE`, and that PICA treats an empty box as clip-all. That needs a device and is a
+**todo-25** deliverable (first boot with `debug 1`), exactly as §3.6's own status line says. The
+per-id rows print BOTH events, and **review condition 2 fixed their UNITS**: `p.subst` and
+`p.unsupported` are stage counts (`c3d_plan_build` increments them once per stage), so the per-id rows
+now ACCUMULATE them (`+=`) instead of incrementing once per cycle type under `_stages` labels, and the
+summary line's collide column was switched from a PLAN count (`ncoll++`) to the matching stage total —
+printed as `const_collide_stages=` / `subst_stages=` so the two stage totals name their own unit
+(`over_budget` and `need_literal` are PLAN counts and deliberately carry **no** `_stages` suffix —
+the absence of the suffix is the unit marker, not a missing label). The two lines are therefore
+reconcilable, and the identity `sum(subst_id)==subst_stages && sum(collide_id)==const_collide_stages`
+is printed as `per_id_sum=ok|MISMATCH` rather than merely claimed. Proven on the host by three arms
+over one stubbed `c3d_plan_build`, each arm the sweep extracted **verbatim** from a real source rather
+than a hand-written model of it (same stub, so the same plan space):
+* shipped code (`/tmp/phase6_impl4/tev_new_harness.c`, extracted from `port/src/tgfx_c3d.c`) prints
+  `const_collide_stages=84 need_literal=0 subst_stages=162 per_id_sum=ok`;
+* the **verbatim pre-fix** sweep (`/tmp/phase6_impl5/tev_prefix_verbatim_harness.c`, extracted from
+  the pre-fix snapshot `/tmp/phase6_impl4/pre/tgfx_c3d.c.before`) prints
+  `const_collide=56 need_literal=0 subst=162` and has **no `per_id_sum` column at all** — the
+  identity print did not exist before the fix, so the old code could not print either verdict;
+* the arm that actually shows the invariant can fail is therefore a **hybrid**
+  (`/tmp/phase6_impl4/tev_old_harness.c`; re-labelled copy of the same mutation with an honest header:
+  `/tmp/phase6_impl5/tev_hybrid_harness.c`): the NEW print and identity with ONLY the two accumulation
+  statements reverted to per-cycle `++`. Through the same stub it prints
+  `const_collide_stages=56 need_literal=0 subst_stages=162 per_id_sum=MISMATCH`. That is a mutation
+  of the shipped code, not a reconstruction of the old code, and is named as such here; the harness'
+  own header comment says "extracted VERBATIM", which is true of the extraction and not of the two
+  reverted lines.
+The first version counted only substitutions per id while the summary's collide column came from
+`p.unsupported`, so a row could name an id that never collided and stay silent about one that did.
+
+**Knowledge base.** Obsidian MCP was **live** and used (`obsidian_search_notes`,
+`obsidian_read_note`); the notes relied on are
+`10-projects/turok/findings/p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-scissored-clear.md`
+(depth-clear mechanism + why a scissored clear cannot be banded),
+`10-projects/turok/findings/3ds-cinematic-letterbox-band-clear-filled-320-of-400-columns.md` and
+`10-projects/turok/findings/2d-rects-take-the-full-target-not-the-camera-viewport.md` (the clip-space
+policy). The selftest-instrument pattern
+`30-architecture/patterns/instrument-selftest-a-deployable-adversarial-arm.md` (an instrument must be
+shown able to fail, on the real path) is what the mutation arms above follow.
+**Line-number provenance (review condition 3, narrowed to what was audited).** The claim this section
+first made — that *every* `gfx_citro3d.cpp` line number in it and in `port/src/tgfx_c3d.c` cites the
+T2 vendored copy — was **false** and is withdrawn: 22 of the `gfx_citro3d.cpp:N` citations in
+`port/src/tgfx_c3d.c` point past line 1424, which is where the vendored file ends, so they cannot be
+vendored numbering (measured at item 22; recount command at the end of this paragraph). What is actually true:
+* the four line numbers **revised during item 22** cite the vendored copy
+  `port/fast3d/gfx_citro3d.cpp` (1424 lines) and were re-measured there with `grep -n`:
+  `applyViewport` 414-454, its zero-viewport default 422-423, the `sc == NULL` record 540-542, the
+  `GPU_SCISSOR_DISABLE` replay 450-451. The numbers the first version carried for those same four
+  sites (404-444, 411-412, 530-532, 440-441) are the `../turok` reference tree's, where the function
+  really does run 404-444 with its zero-viewport default at 412-413 — re-measured in both trees, so
+  the two numberings can still be told apart on sight;
+* every **other** `gfx_citro3d.cpp` line number in `port/src/tgfx_c3d.c` is a legacy T1-derived
+  comment that item 22 did **not** audit. They are left untouched (retargeting 22 citations into a
+  different file's numbering is a real change, not comment polish) and must be read as unverified
+  pointers, not as vendored line numbers; re-auditing them is a separate item.
+Recount command: `grep -n "gfx_citro3d\.cpp:[0-9]" port/src/tgfx_c3d.c` against
+`wc -l port/fast3d/gfx_citro3d.cpp`. The vault pattern
+`30-architecture/patterns/a-refuters-evidence-is-a-claim-too-recount-it-even-when-it-agrees.md`
+(re-derive a reviewer's numbers before adopting them) is what prompted the recount.
+**Cognee MCP returned HTTP 409** on `recall` in this session, so the graph search is missing
+— a degraded lookup, not a clean "vault checked".
+
+**Files.** new `lib/citro3d/` (+ `LICENSE`, `PROVENANCE.md`), `port/fast3d/{LICENSE.txt,gfx_3ds.c,gfx_3ds.h,gfx_citro3d.cpp,gfx_citro3d.h}`,
+`port/src/{tgfx_c3d.c,c3d_ctx_3ds.c,linheap_3ds.c,t2_plat3ds_stub.c,tgfx_matreg.h}`,
+`port/include/{c3d_ctx.h,tgfx_cc_mux.h}`, `port/cmake/{c3d.cmake,toolchains/devkitarm-3ds.cmake}`,
+`tools/pica_cmd_diff.py`; modified `port/CMakeLists.txt`, `docs/STATUS.md`, `docs/decisions.md`.
+`port/cmake/native.cmake` is **unchanged**. `AGENTS.md`'s T22 line flips only after independent
+verification of this exact diff.
+**Untracked runtime artifacts (review condition 5).** `turok2.cfg.json` and `logs/turok2.log` in the
+repository root are **host-selftest runtime artefacts**, written by libultraship itself when the host
+binary is run from the repo root (the log's own timestamps match the item-22 selftest runs; the cfg is
+the CVar dump the engine writes on exit). They are build/test droppings, **never to be staged**, and
+neither is in `.gitignore` today (measured: `git check-ignore` returns nothing for them) — adding them
+to `.gitignore` is a separate housekeeping call, not an item-22 change, so they are left in place
+untouched rather than deleted (deleting files this item did not create is out of scope). The same
+applies to the pre-existing `imgui.ini` (mtime 2026-12-17) and `w0` (mtime 2026-12-15), both of which
+predate item 22 and are not this item's to remove. Later selftest runs were deliberately driven from a
+scratch CWD outside the repository — `hostrun/` under the round's own `/tmp/phase6_impl*/` scratch
+directory (this round: `/tmp/phase6_impl5/hostrun`) — so no further repo-root artefacts appear.

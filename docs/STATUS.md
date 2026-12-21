@@ -3,7 +3,8 @@
 Paused: 2026-12-17
 Phase: 1 (native renderer imported and running on PC; visual parity in progress)
 Branch: native-renderer (baseline tag: pre-native-baseline, no commits yet — all work in working tree)
-Reference: ../turok (read-only) at f31efd7
+Reference: ../turok (read-only) at 2588b7f7 (todo-22 import HEAD; the PD lift doc
+pins the older 21b8154d, and the previous pin here, f31efd7, was stale)
 Baseline parity capture: /tmp/t2out/base.ppm (600-frame headless run, frame 301 legal screen)
 Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b864cae71f3ea3547947c5d9fbc529179332932bd2d9d3d (MAE 0.5602 vs base_game)
   Reproduced byte-identical by the todo-18 default / T2_NOSHADOW / T2_NOMESHCACHE captures (/tmp/phase2a2/final_*.ppm.13201.ppm).
@@ -61,7 +62,14 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   Selftest `TUROK_SELFTEST=skinmesh` (62 checks: + mesh-live leak baseline, + expanded uv vectors) + full suite PASS; census frame-1378 A/B decode 110->0,
   shade 4228->3479; force-reload leak probe bounded; ASAN clean (selftest + 1500-frame boot). UNTESTED in vivo:
   fmt-1 near-clip straddle path (fmt=1 census zero at benchmark frames), claim ctx-conflict (ctxconf=0 in vivo);
-  C3D float-format contract documented only (no C3D source in repo). See docs/decisions.md todo-19.
+  C3D float-format contract documented only (no C3D source in repo). ★ todo-22 correction: that
+  parenthetical was true when todo-19 was written and is now STALE — the C3D/PICA backend and
+  `tgfx_mesh_format` DO exist in this repo since todo-22 (`port/src/tgfx_c3d.c`,
+  `port/fast3d/gfx_citro3d.cpp`, vendored `lib/citro3d`, built by `port/cmake/c3d.cmake` as the
+  `t2_native3ds` archive). What is still true: the fmt-1 `TGFX3DS_VF_MESHF` attribute path is
+  UNIMPLEMENTED (todo-22 imports the backend at its own fmt-0 vertex layout and leaves the fmt-1
+  attribute variant to todo-23), so it stays NOT_TESTED and deferred to T23-T25. See
+  docs/decisions.md todo-19 / todo-22.
 - Todo 20 (HAL Phase 4 CPU lighting / TEXGEN, five arms all default OFF): mode-0 CPU shade split into a pure
   `t2_skin_shade_mode0` with an integer-accumulator arm (`T2_LITTRUNC`) — measured 2177/921600 samples change by
   exactly ±1 and MAE 0.5602 -> 0.5605, i.e. marginally WORSE, so it does NOT explain the ±1 shade residual.
@@ -134,6 +142,30 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   TEXEL1/LOD predicates now scan all 16 selector positions and pin `(row, slot)` occurrences (990 checks, row sets
   unchanged); stale line refs corrected. Goldens re-captured byte-identical. See docs/decisions.md todo-21 rev2.
 
+- **todo-22 — HAL Phase 6: C3D/PICA backend + 3DS shaders imported into CMake (COMPILE-AND-ARCHIVE
+  ONLY).** Vendored `lib/citro3d` (devkitPro/citro3d v1.7.1 / `9f21cf7`, zlib, PROVENANCE kept) and
+  imported the reference backend at `../turok` `2588b7f7` (MIT `port/fast3d/LICENSE.txt`, Emill /
+  MaikelChan; T2 root is CC0, T1 root MIT, PD `docs/lift/turok-hal.md` §0 rules the Turok HAL the
+  owner's own work / MIT). New build system: `port/cmake/c3d.cmake` +
+  `port/cmake/toolchains/devkitarm-3ds.cmake`, and `port/CMakeLists.txt` now branches on
+  `T2_BUILD_3DS` (host include order untouched; the `T2_ASAN` block is `if(TARGET …)`-guarded, which
+  also fixes the pre-existing `-DT2_ASAN=ON -DT2_BUILD_GAME_LIB=OFF` configure error).
+  Targets: `t2_citro3d` (51 TUs, citro3d's own flags), `t2_c3d_shaders` (picasso + bin2s, both
+  `.shbin`, both generated headers as real OUTPUTs, both `.o` as real target sources),
+  `t2_native3ds` (13 TUs + the 2 shader `.o`, STATIC). Measured: `ninja -C /tmp/t2build_3ds
+  t2_citro3d t2_c3d_shaders t2_native3ds` rc 0; host `ninja -C /tmp/t2build -j8 turok2
+  t2_vp_harness` unchanged (no host TU recompiles — no host source is in the delta); host selftests
+  `TUROK_SELFTEST=clip,frame,dcr,vp` → 17/5/15/17 PASS; cross-configure needs no `-D` beyond the
+  toolchain file and `T2_BUILD_3DS=ON`; V7 shader-regen gate passes end-to-end (regen + consumer
+  recompile + `no work to do`). Undefined-symbol probe (§5.5b method, report-only scratch link) is
+  down from the plan's 44 to **12**: 9 supplied by `-specs=3dsx.specs` and 3 `__real_linear*` by the
+  `--wrap` triple — i.e. every source obligation is now owned.
+  **Explicitly NOT claimed:** no link, no `.elf`, no `.3dsx`, no boot, no emulator run, no pixel
+  capture (link is todo-25). The selftest extensions and the rect-scoped depth clear are
+  compile-only / `NOT_TESTED` (`g_cfg_debug` is a stub). The 3DS record clip is still zeroed at
+  `tgfx_common.c:2007-2012`, so every 3DS record carries `esc = {0,0,0,0}` = CLIP-ALL; the getters
+  it needs now exist, and flipping that branch is todo-24. See docs/decisions.md todo-22.
+
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
    env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants
@@ -158,7 +190,11 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
 - Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op; no per-record viewport capture.
 - Deferred alpha/shadow parity unimplemented (T2R_BeginDeferredAlpha stub).
 - ASAN not rerun after descriptor/cache fixes; last working build T2_ASAN=OFF.
-- 3DS backend not started (Citro3D backend, shaders, Mandarine runbook; libctru lacks pthreads).
+- 3DS backend IMPORTED AND COMPILING (todo-22, compile-and-archive only): vendored citro3d 1.7.1
+  + the C3D/PICA backend + both PICA shader pipelines build for ARM as static archives
+  (`t2_citro3d`, `t2_native3ds`, `t2_c3d_shaders`). Still open: link, `.elf`/`.3dsx`, boot,
+  Mandarine runbook and the libctru pthreads question — all todo-25. See the todo-22 entry in
+  `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
 
 ## Next actions
 1. Finish translucent floor/water fix (format/palette/combine/blend validation, then re-diff).

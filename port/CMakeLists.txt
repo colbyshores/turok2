@@ -30,23 +30,51 @@ if(T2_LTO)
     message(STATUS "turok2: ThinLTO on")
 endif()
 
+# Options are declared here, above the host/3DS branch. An option() call only declares a cache
+# variable, and both of these were already read only after their declaration, so hoisting changes
+# nothing observable on the host path.
 option(T2_BUILD_GAME_LIB "Build turok2_game (the game C, host static library)" ON)
-if(T2_BUILD_GAME_LIB)
-    include(cmake/game.cmake)
-    include(cmake/data.cmake)
-endif()
-
-include(cmake/native.cmake)
-
 option(T2_BUILD_EXE "Build the turok2 executable (links libultraship)" ON)
-if(T2_BUILD_EXE)
-    include(cmake/libultraship.cmake)
-    add_subdirectory(app)
-endif()
+option(T2_BUILD_3DS "Build the 3DS (devkitARM + citro3d) renderer target" OFF)
 option(T2_ASAN "Build native renderer bridge + game with AddressSanitizer (debug)" OFF)
+
+if(T2_BUILD_3DS)
+    # Cross build: renderer-only targets on devkitARM + the vendored citro3d. The host/LUS pieces are
+    # NOT processed at all, so there is no find_package(SDL3/OpenGL), no libultraship FetchContent and
+    # no host-only target for the ASAN block below to reference. Requires
+    # -DCMAKE_TOOLCHAIN_FILE=<abs>/port/cmake/toolchains/devkitarm-3ds.cmake.
+    include(cmake/c3d.cmake)
+else()
+    if(T2_BUILD_GAME_LIB)
+        include(cmake/game.cmake)
+        include(cmake/data.cmake)
+    endif()
+
+    include(cmake/native.cmake)
+
+    if(T2_BUILD_EXE)
+        include(cmake/libultraship.cmake)
+        add_subdirectory(app)
+    endif()
+endif()
+
 if (T2_ASAN)
-    target_compile_options(turok2_game PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
-    target_compile_options(t2_native PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
-    target_link_options(t2_native PUBLIC -fsanitize=address)
-    target_link_options(turok2 PRIVATE -fsanitize=address)
+    # Apply only to targets that exist in THIS configuration. With the default host configuration all
+    # three exist, so this is byte-identical to the previous unconditional block; with
+    # T2_BUILD_GAME_LIB=OFF / T2_BUILD_EXE=OFF / T2_BUILD_3DS=ON the missing ones used to be a hard
+    # configure error ("Cannot specify compile options for target \"turok2_game\" which is not built
+    # by this project"). t2_native3ds never receives -fsanitize=address: devkitARM has no ASAN runtime.
+    if(TARGET turok2_game)
+        target_compile_options(turok2_game PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+    endif()
+    if(TARGET t2_native)
+        target_compile_options(t2_native PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)
+        target_link_options(t2_native PUBLIC -fsanitize=address)
+    endif()
+    if(TARGET turok2)
+        target_link_options(turok2 PRIVATE -fsanitize=address)
+    endif()
+    if(T2_BUILD_3DS)
+        message(WARNING "turok2: T2_ASAN is ignored under T2_BUILD_3DS (no ASAN runtime in devkitARM)")
+    endif()
 endif()
