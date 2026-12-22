@@ -1997,19 +1997,21 @@ static void turok_native_fill_state(TGfxNativeDraw *d, const TGfxDrawState *st)
     d->st_rid = (uint8_t) s_last_rid;   /* -1 -> 0xFF = none */
     d->st_oml = s_last_rm;
     d->dcr[0] = d->dcr[1] = d->dcr[2] = d->dcr[3] = 0;  /* todo 12: a draw carries no clear rect */
-#if !defined(PLATFORM_3DS)
-    /* Todo 16: capture the build-time viewport/scissor NOW (stage time, in stream order), so each
-     * record carries the rect of the camera that staged it — the GL getters read the store-only
-     * s_vp/s_sc the camera feed just wrote (gl/03_frame_state.inc). This is the ONLY writer of the
-     * record's vp/sc; replay applies the EFFECTIVE rect derived here, never a live global read. */
+    /* Todo 16 / todo-24: capture the build-time viewport/scissor NOW (stage time, in stream order), so
+     * each record carries the rect of the camera that staged it. This is the ONLY writer of the
+     * record's vp/sc; replay applies the EFFECTIVE rect derived here, never a live global read.
+     * ★ todo-24 flip: this used to be `#if !defined(PLATFORM_3DS)` with a 3DS arm that ZEROED d->vp/d->sc
+     * (todo-16 wrote it when the getters were GL-only, gl/03_frame_state.inc:187-188). A zeroed rect is
+     * esc={0,0,0,0} — value-identical to c3d_clipall (tgfx_c3d.c:750), which is what c3d_pick_scissor
+     * (tgfx_c3d.c:771) hands out for a NULL esc; for a non-NULL esc it passes the rect straight
+     * through. Either way applyViewport (gfx_citro3d.cpp:437-450) maps {0,0,0,0} to
+     * C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 400, 0, 400): left=right=0 and top=bottom=400, so
+     * top(400) > bottom-1(399) — an EMPTY box = CLIP EVERYTHING, and every 3DS draw was clipped away.
+     * The getters now exist on BOTH arms (C3D pair added todo-22 at tgfx_c3d.c:795-796, reading
+     * the same store-only s_vp/s_sc the C3D setters wrote), so the branch is gone and the two arms
+     * cannot drift. The GL arm is byte-identical — same two calls, same getters. */
     tgfx_get_viewport(d->vp);
     tgfx_get_scissor(d->sc);
-#else
-    /* No GL backend on the 3DS arm yet (the PICA native replay is future work, PLAN §8): the
-     * future arm feeds these at its own staging boundary. Zeros keep the record defined. */
-    d->vp[0] = d->vp[1] = d->vp[2] = d->vp[3] = 0;
-    d->sc[0] = d->sc[1] = d->sc[2] = d->sc[3] = 0;
-#endif
 }
 
 /* Todo 16 — the EFFECTIVE clip of one staged record (PD render-api.md §5.2 "Effective clip under

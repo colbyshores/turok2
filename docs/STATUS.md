@@ -162,9 +162,10 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   `--wrap` triple — i.e. every source obligation is now owned.
   **Explicitly NOT claimed:** no link, no `.elf`, no `.3dsx`, no boot, no emulator run, no pixel
   capture (link is todo-25). The selftest extensions and the rect-scoped depth clear are
-  compile-only / `NOT_TESTED` (`g_cfg_debug` is a stub). The 3DS record clip is still zeroed at
-  `tgfx_common.c:2007-2012`, so every 3DS record carries `esc = {0,0,0,0}` = CLIP-ALL; the getters
-  it needs now exist, and flipping that branch is todo-24. See docs/decisions.md todo-22.
+  compile-only / `NOT_TESTED` (`g_cfg_debug` is a stub). The 3DS record clip WAS zeroed on the 3DS arm
+  then, so every 3DS record carried `esc = {0,0,0,0}` = CLIP-ALL; todo-24 has since removed that branch and
+  both arms now snapshot `tgfx_get_viewport`/`tgfx_get_scissor`. See the todo-24 entry below and
+  docs/decisions.md todo-22/todo-24.
  - **todo-23 — C3D T2 selector/render-mode classification, line expansion, F3DEX2 clip
    (COMPILE-AND-ARCHIVE ONLY, same scope as todo-22).** Source: only `port/src/tgfx_c3d.c` changed
    (+721/−40 by `git diff --numstat` as of round 5 — the figure moves each round; read it from the command; round 5 is comment-only, no behavior change); plus these two docs. Six fixes: **F1** TEV read-slot gating (`nread` = 1/2/3 by combine
@@ -238,6 +239,34 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
    **NOT claimed:** no link, `.elf`, `.3dsx`, boot, emulator, or pixel capture; C3D selftests are
    compile-only in the target / NOT_TESTED (no hardware/Citra), and the mesh cut is an approximation of
    GL's, not bit-identical. See docs/decisions.md todo-23.
+ - **todo-24 — C3D heap/FCRAM adaptive split, owner-ledger frame-order contract, split-screen clip flip,
+   frame-locked capture (COMPILE-AND-ARCHIVE ONLY, same scope as todo-22/23).** Five workstreams, all compile-only:
+   (1) **GPU cache coherency** — added the two missing CPU→linear flushes: `C3D_TexFlush(&t->tex)` after the
+   RGBA8 tile in `c3d_tex_upload` (`tgfx_c3d.c:1085`) and a per-frame `GSPGPU_FlushDataCache(sVbo, ...)` at the
+   head of `gfx_citro3d_end_frame` (`gfx_citro3d.cpp:1117-1125`, covers both eyes + bottom). Vault
+   `3ds-effect-visibility-hardware-cache-and-uv-clamp.md` §2 + `pica200-out-of-range-uv-and-gpu-cache-coherency.md`
+   §3; T1's fix is on UNMERGED branch `fix/3ds-effect-visuals` (30bf1822/cc01e452/ea325465), not T1 HEAD.
+   (2) **Heap split** — new `port/src/t2_heapsplit_3ds.c` (strong `__system_allocateHeaps` lifted from T1
+   `sys_3ds.c:51-159`, incl. the mandatory `mappableInit`) + pure host-testable `t2_heap_split_model` in
+   `port/include/t2_heap_split_model.h`; the 9 `g_heap*` telemetry globals moved out of `t2_plat3ds_stub.c`
+   (31→22). Host unit test: 6 checks (T1 vectors 8/16/~25/~124 MB + monotonicity + degenerate guard) PASS.
+   (3) **Split-screen** — removed the `PLATFORM_3DS` zero-scissor branch in `tgfx_common.c` `turok_native_fill_state`
+   so both arms snapshot `tgfx_get_viewport/scissor`; the old zero rect was CLIP-ALL on C3D. Host GL preprocessed
+   output byte-identical → goldens unchanged by construction. (4) **Capture** — new `port/src/t2_capture_3ds.c`
+   (top+bottom PPM writer, BGR8 swap + D-cache invalidate) + frame-locked bottom FB latch in `finish_render`.
+   (5) **Owner-ledger frame-order contract** documented (stage→end_frame replay→finish_render latch/FrameEnd→
+   `tgfx_native_end_frame` owner flush→next FrameBegin(SYNCDRAW)→retire drain); corrected the false "no
+   `tgfx_resid_trim` call site" claim (callers `tgfx_c3d.c:451`/`:472`).
+   Measured: cross `ninja -C /tmp/phase8_impl2/build t2_citro3d t2_c3d_shaders t2_native3ds` rc 0 (rev2 clean build,
+   only the 2 expected `bin2s` warnings); `t2_native3ds` archive 15→17 members; host `ninja -C /tmp/t2build
+   turok2 t2_vp_harness` no work; selftests `clip,frame,dcr,vp` → 17/5/15/17 PASS; heap model host test PASS;
+   `-Wall -Wextra` on the touched files: new files clean, only pre-existing warnings (`any_stage` tgfx_c3d.c:2291,
+   7× `%u` at gfx_citro3d.cpp:907, plus tgfx_common.c `:3337` `-Wmisleading-indentation` (`if (done) return;
+   done = 1;`) and `:3103` `-Wunused-variable` `s_p1_diverge`). Undefined-symbol delta = 10 refs, all satisfied
+   by the todo-25 link line.
+   **NOT claimed:** no link, `.elf`, `.3dsx`, boot, emulator, or device capture (link is todo-25). Empty-scissor
+   clip-all, both flush effects, bottom-capture stride, and Old-3DS `g_heapMainSize` are NOT_TESTED. See
+   docs/decisions.md todo-24.
 
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
@@ -260,15 +289,28 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
 
 ## Blockers
 - SDL_GL_SwapWindow blocks under Xvfb/Mesa/llvmpipe without T2_NO_SWAP=1; real display/swap validation pending.
-- Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op; no per-record viewport capture.
+- Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op. The "no per-record viewport
+  capture" half of this blocker is CLOSED — todo-24 made BOTH arms snapshot the staged viewport/scissor into
+  every record, so per-record rects exist on 3DS too; what remains is the missing N-view display-list build,
+  and the C3D per-record clip is compile-only / NOT_TESTED on hardware.
 - Deferred alpha/shadow parity unimplemented (T2R_BeginDeferredAlpha stub).
 - ASAN not rerun after descriptor/cache fixes; last working build T2_ASAN=OFF.
-- 3DS backend IMPORTED AND COMPILING (todo-22 import + todo-23 classification fixes, both compile-and-archive only): vendored citro3d 1.7.1
+- 3DS Old-3DS linear-heap BUDGET is a todo-25 blocker (model arithmetic, not a device result): at
+  `avail` = 25 MB the split grants `lin` = 12,451,840 B = 11.875 MiB, and the two fixed linear consumers
+  booked before any texture is admitted are the C3D command buffer (4,194,304 B) and the streaming VBO
+  (1,573,104 B) — ~6.4 MiB left, which cannot simultaneously satisfy the tex-pool `keep` of 10 MiB, its
+  4 MiB floor and the 4 MiB span reserve. The split, `C3D_DEFAULT_CMDBUF_SIZE * 16`, `VBO_MAX_VERTS`,
+  `C3D_TEXPOOL_RESERVE_KB` and `C3D_RET_RESERVE_KB` must be tuned together on hardware at todo-25.
+  See docs/decisions.md todo-24 "Budget coherence".
+- 3DS backend IMPORTED AND COMPILING (todo-22 import + todo-23 classification + todo-24 heap/flush/clip/capture,
+  all compile-and-archive only): vendored citro3d 1.7.1
   + the C3D/PICA backend + both PICA shader pipelines build for ARM as static archives
-  (`t2_citro3d`, `t2_native3ds`, `t2_c3d_shaders`). todo-23 wired render ids 27..30, gated TEV
+  (`t2_citro3d`, `t2_native3ds` [17 members], `t2_c3d_shaders`). todo-23 wired render ids 27..30, gated TEV
   read-slots, excluded PREV from mix-splits, threaded the line viewport, and implemented the CPU near-plane straddle clip (object-space,
-  mesh+dyn) — all compile-only. Still open: link, `.elf`/`.3dsx`, boot,
-  Mandarine runbook and the libctru pthreads question — all todo-25. See the todo-22 entry in
+  mesh+dyn). todo-24 added the adaptive heap split + real `g_heap*` telemetry, the two missing GPU cache flushes
+  (tex upload + streaming VBO), the split-screen zero-scissor flip, and the frame-locked capture writer — all
+  compile-only. Still open: link, `.elf`/`.3dsx`, boot,
+  Mandarine runbook and the libctru pthreads question — all todo-25. See the todo-22/23/24 entries in
   `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
 
 ## Next actions

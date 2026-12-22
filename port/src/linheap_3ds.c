@@ -23,7 +23,8 @@
  *
  * A lock added at the one call site you happen to know about does not protect the next one, so this
  * file takes the STRONG FORM the pattern recommends for new ports: the allocator itself is wrapped at
- * LINK time (`-Wl,--wrap=linearAlloc,--wrap=linearMemAlign,--wrap=linearFree`, see Makefile.3ds), which
+ * LINK time (`-Wl,--wrap=linearAlloc,--wrap=linearMemAlign,--wrap=linearFree`, see the LINK-TIME CONTRACT in
+ * port/cmake/c3d.cmake — T2 builds with CMake, there is no Makefile.3ds), which
  * redirects references from EVERY input object including `libcitro3d.a` — so `C3D_TexInit`'s internal
  * `linearAlloc` is covered without a single call-site edit, and a caller written next year cannot
  * bypass it by forgetting `tgfx_linheap_lock()`.

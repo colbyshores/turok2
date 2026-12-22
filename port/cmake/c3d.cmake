@@ -96,6 +96,12 @@ add_library(t2_native3ds STATIC
     # runtime (config / heap globals / audio / input / boot log / gScreen*). NOT_TESTED by design —
     # item 22 links nothing. See the file header for the per-row owner.
     "${T2_PORT_DIR}/src/t2_plat3ds_stub.c"
+    # T2-owned todo-24 runtime pieces (COMPILE-AND-ARCHIVE only; the link that makes them live is todo-25):
+    #   t2_heapsplit_3ds.c — adaptive __system_allocateHeaps + the real g_heap* telemetry (moved out of
+    #                          the stub); pure split arithmetic lives in include/t2_heap_split_model.h.
+    #   t2_capture_3ds.c   — frame-locked framebuffer→PPM capture writer (frame trigger wired at todo-25).
+    "${T2_PORT_DIR}/src/t2_heapsplit_3ds.c"
+    "${T2_PORT_DIR}/src/t2_capture_3ds.c"
     # T2-owned header, listed so it is tracked with the target (no object is produced for it)
     "${T2_PORT_DIR}/include/tgfx_cc_mux.h")
 

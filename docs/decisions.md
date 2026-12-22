@@ -1442,3 +1442,165 @@ reused, not re-derived.
 
 **Files.** modified `port/src/tgfx_c3d.c` (source) + `docs/STATUS.md` + `docs/decisions.md`. `AGENTS.md`'s T23 line flips only after independent
 verification of this exact diff.
+
+## 2026-12-22: todo-24 — C3D heap/FCRAM adaptive split, owner-ledger frame-order contract, split-screen clip flip, frame-locked capture (COMPILE-AND-ARCHIVE ONLY)
+★ Five workstreams, all compile-and-archive (no link, no `.elf`, no `.3dsx`, no boot, no device). No commit;
+`.kilo`/AGENTS/PD/vault untouched (KB read path: Obsidian MCP live). Plan `/tmp/t2out/phase8_c3dint/PLAN.md`;
+snapshots `/tmp/phase8_impl/` (round 1) + `/tmp/phase8_impl2/` (rev2). HEAD `b88df81d`. Every runtime number below is NOT_TESTED until todo-25.
+
+**Defect 1 — GPU cache coherency: two missing CPU→linear flushes (the real fix).**
+Vault `10-projects/turok/findings/3ds-effect-visibility-hardware-cache-and-uv-clamp.md` §2 + pattern
+`30-architecture/patterns/pica200-out-of-range-uv-and-gpu-cache-coherency.md` §3: the ARM11 D-cache is NOT
+coherent with PICA DMA, so every CPU write into `linearAlloc` memory that the GPU later reads must be flushed
+after all writes and before the GPU reads. Emulators (Mandarine/GL) do not model the ARM caches, so a missing
+flush is a **hardware-only** bug whose symptom is "the effect samples as zero/black" (stale/zero cache lines
+reaching the sampler) — it is NOT "no corruption" and it is NOT "saved by eviction luck". (The vault finding is
+explicit that the grass 0-px symptom was the *out-of-range UV clamp*, a separate hardware-only defect; the
+cache flush is required coherency practice in its own right, and the stale overclaim in the T1 gate docstring
+was flagged minor.) T2 was missing two flushes; both are now added:
+* **Texture upload** — `c3d_tex_upload` (`port/src/tgfx_c3d.c:1065`) tiled RGBA8 into `t->tex.data` (cached
+  write-back FCRAM) with no flush. Added `C3D_TexFlush(&t->tex)` immediately after `c3d_tile_rgba8`
+  (`port/src/tgfx_c3d.c:1085`). `C3D_TexFlush` flushes `C3D_TexCalcTotalSize(size, maxLevel)`; `c3d_texpool_admit`
+  uses single-level `C3D_TexInit` (maxLevel 0), so the range is exactly `pw*ph*4` — no overrun, no non-POT span.
+  Uploads are load-time, so the blocking GSP IPC is acceptable.
+* **Streaming VBO** — `gfx_citro3d_end_frame` wrote the streaming VBO CPU-side all frame and replayed it with
+  no flush. Added a guarded, cache-line-aligned flush at the head of `gfx_citro3d_end_frame`
+  (`port/fast3d/gfx_citro3d.cpp:1117-1125`) — after every writer, before the first
+  `C3D_RenderTargetClear`/replay/stereo FrameSplit, so one flush covers both eyes and the bottom screen
+  (per-frame, not per-draw: the blocking-IPC-coalesce rule). **`GSPGPU_FlushDataCache` rounds NOTHING**:
+  disassembling `libctru.a:gspgpu.o` shows the function stores the command id, the raw address and the
+  raw size into the GSP shared-memory command block and calls `svcSendSyncRequest` — no masking
+  instruction anywhere in it (`svcFlushProcessDataCache` is a DIFFERENT, kernel-SVC API and is not what
+  this call goes through). So the vault pattern's "align the range yourself (start down, end up) and stay
+  within the allocation" is done here by hand: absolute start `& ~31`, absolute end `+31 & ~31`, both
+  clamped into `[sVboRaw, sVboRaw + sVboCap)`. The clamp is load-bearing, not decoration — `sVbo` sits
+  0..239 B into an allocation of `sVboCap = VBO_BYTES + VF_STRIDE_LCM` bytes and `240 % 32 == 16`, so a
+  bare round-up can run up to 16 B past what is owned; `vboReserve` caps `sVboOff` at `VBO_BYTES`, so
+  every written byte is still inside the clamped range. Guarded `sVbo && sVboOff` (init OOM / empty
+  frame); `sVboCap` is set from the SAME expression as the `linearAlloc` (`gfx_citro3d.cpp:859`) so the
+  bound cannot drift from the allocation. Simulated off-device (`/tmp/phase8_impl2/flush_align_test.c`).
+T2 already flushed the span expansion (`tgfx_c3d.c:4505` `GSPGPU_FlushDataCache`) and the white tex
+(`gfx_citro3d.cpp:847`); these two paths were the gap. **T1 shipped the identical gap** (`../turok`
+`tgfx_c3d.c:969` tile-with-no-flush) and the real fix is on T1's **UNMERGED** branch `fix/3ds-effect-visuals`
+— commits `30bf1822` (tex flush), `cc01e452` (VBO flush), `ea325465` (gate) — **not** T1 HEAD `2588b7f7`.
+PD flushes every CPU→linear write (`../perfect_dark/port/src/pdgfx_c3d.cpp:1538-1544, 2291-2292, 7963`;
+IPC-cost note `:2250`). Device effect NOT_TESTED until todo-25.
+
+**Defect 4 — adaptive heap split + real `g_heap*` telemetry.**
+New `port/src/t2_heapsplit_3ds.c`: a strong `__system_allocateHeaps` lifted from T1
+`../turok/port/src/sys_3ds.c:51-159`, plus the nine `g_heap*` telemetry globals **moved out of the stub** (they
+were inert zeros in `t2_plat3ds_stub.c`; now WRITTEN here). The pure split arithmetic lives in
+`port/include/t2_heap_split_model.h` (`t2_heap_split_model(avail,&out)`) so it is host-testable without a device;
+the ARM override calls it, then does the `svcControlMemory` linear alloc (halve-retry ≥1 MiB), the main-heap
+alloc, and — the load-bearing line — `mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END)` (vault
+`30-architecture/patterns/3ds-adaptive-linear-heap-and-mappableinit-trap.md`: omit it and `mappableAlloc`
+(gspInit/C3D) returns NULL → data abort at FAR=0x800). `t2_plat3ds_stub.c` drops the 9 `g_heap*` rows
+(31→22 definitions; header + §2 comment updated). `linheap_3ds.c` stale `Makefile.3ds` comment → `port/cmake/c3d.cmake`.
+Host unit test (`/tmp/phase8_impl/heap_split_test.c`, includes the shipped header) checks T1's vectors
+8 MB / 16 MB / ~25 MB OG / ~124 MB New-3DS + a monotonicity sweep (lin never drops as `avail` grows — the
+clamped-not-stepped ramps) + the degenerate `lin==0` guard: **6 checks, 0 failures**.
+**Budget coherence: WITHDRAWN as a claim, recorded as a T25 blocker.** The earlier draft of this entry
+asserted the retained/tex-pool budgets "fit the Old-3DS linear floor"; the arithmetic says otherwise and
+nothing here is measured. At `avail` = 25 MB the model gives `safety` 3,276,800 B, `usable` 22,937,600 B,
+`main_rsv` 10,485,760 B and **`lin` = 12,451,840 B = 11.875 MiB** — already BELOW the ~12 MB the draft
+assumed, and that is the whole linear heap BEFORE the two fixed linear consumers are subtracted: the C3D
+command buffer (`gfx_3ds.c:114` `C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 16)` = 262,144×16 = 4,194,304 B,
+`linearAlloc` in citro3d `base.c:86`) and the streaming VBO (`VBO_BYTES + VF_STRIDE_LCM` = 1,573,104 B),
+which together leave ~6.4 MiB. Against that, `c3d_texpool_frame` (`tgfx_c3d.c:432-442`) wants to keep
+`C3D_RET_BUDGET_KB`(2 MiB) + `C3D_TEXPOOL_RESERVE_KB`(8 MiB) = **10 MiB** free and floors the pool at
+`C3D_TEXPOOL_MIN_BUDGET_KB` = **4 MiB**, while `c3d_exp_alloc_lin` separately refuses any span while
+`linearSpaceFree() < bytes + C3D_RET_RESERVE_KB`(4 MiB). 10 MiB of keep + a 4 MiB floor + a 4 MiB span
+reserve **cannot all fit in ~6.4 MiB**: the pool collapses to its 4 MiB floor and span admission
+starves first. Consequences for T25 (measure, then tune — no code change here): the Old-3DS split,
+`C3D_DEFAULT_CMDBUF_SIZE * 16`, `VBO_MAX_VERTS`, `C3D_TEXPOOL_RESERVE_KB` and `C3D_RET_RESERVE_KB` are
+one coupled budget and must be tuned together against `g_heapLin` / `linearSpaceFree()` /
+`plat3dsHeapLargestFree` on hardware. Every number in this paragraph is model arithmetic, NOT_TESTED.
+
+**Heap / owner allocation census (for the ledger).**
+| allocation | heap | owner | create | release |
+|---|---|---|---|---|
+| `__ctru_linear_heap` | FCRAM | startup (todo-24 override) | `__system_allocateHeaps` | never |
+| `__ctru_heap` (newlib) | FCRAM | startup | same | never |
+| screen framebuffers | VRAM | gfx | `gfx_3ds.c:98` `gfxInit(...,true)` (NOT gfxInitDefault — Forsaken lesson) | `gfxExit` (todo-25) |
+| render targets ×3 | VRAM | gfx | `gfx_3ds.c:131-135` | `gfxExit` |
+| C3D cmd buffer | linear | citro3d | `gfx_3ds.c:114` `C3D_Init` (size from measurement — PD **P2**: overflow is a silent `svcBreak`) | `C3D_Fini` (todo-25) |
+| `sVboRaw` streaming VBO | linear | gfx_citro3d | `gfx_citro3d.cpp:856` | never |
+| `sWhiteTex` | linear | gfx_citro3d | `gfx_citro3d.cpp:844` (+flush `:847`) | **never deleted** (lives to `C3D_Fini`) |
+| texture image | linear | owner ledger `TGFX_RES_TEX` | adopt `tgfx_c3d.c:1246/1302` | end-frame flush → refs0 → held? retire : `C3D_TexDelete` |
+| retained mesh span | linear | ledger `TGFX_RES_MESH` + resid `TGFX_RK_SPAN` | `c3d_exp_alloc_lin` `tgfx_c3d.c:148` | `c3d_exp_drop` → retire list |
+| staging lists / ledger / light pool | main (malloc) | tgfx_common | stage | reset at `tgfx_native_end_frame` |
+`vramAlloc/vramFree` are NOT covered by the linear lock (init-only callers — acceptable until a runtime render
+target appears). The linear lock itself is PD **P5** (`linheap_3ds.c`, link-time `--wrap` triple — todo-25 link line).
+
+**Defects 2/3 — owner-ledger ↔ C3D frame-order contract (verify + document; near-zero code).**
+Already wired end-to-end; the ACTUAL frame order (corrected from the plan's looser wording) is:
+`stage` → `gfx_citro3d_end_frame` (replay both eyes / swap) → `gfx_citro3d_finish_render` (latch top+bottom FB,
+`C3D_FrameEnd`) → `tgfx_native_end_frame` (`tgfx_owner_flush()` at `tgfx_common.c:2900`, AFTER the replay — never
+mid-frame, vault `10-projects/turok/findings/pd-revision-4-resource-ownership.md`) → next `C3D_FrameBegin(SYNCDRAW)`
+(`gfx_citro3d.cpp:920`) → `tgfx_c3d_retire_drain()` (`gfx_citro3d.cpp:922`, GPU idle after SYNCDRAW). Adopt at
+create: TEX `tgfx_c3d.c:1246/1302`, MESH `:1377/1481`. Frame-hold: `C3D_FRAME_TEX_OWNER` token `tgfx_c3d.c:3603`,
+`c3d_tex_hold` `:3612` (a texture named by queued/executing cmds gets `refs++` so it cannot die mid-frame).
+Retire-before-publish (PD **P6**): `c3d_retire_reserve` gates span publish (`tgfx_c3d.c:158`), `c3d_tex_retire_reserve`
+gates image publish (`tgfx_c3d.c:1055`, `:352`). Stereo right-eye resubmit drops every native shadow at list start
+(PD **P15**, not P5 — the plan mis-cited P5, which is the linearAlloc lock). **Erratum:** the plan's claim that
+`tgfx_resid_trim` has "no 3DS call site" is FALSE — it is called at `tgfx_c3d.c:451` (TEX pool) and `:472` (SPAN);
+no todo-25 wiring recommendation is needed. **T25 frame loop MUST call `tgfx_native_end_frame` after
+`gfx_citro3d_end_frame`** or releases never drain.
+
+**Defects 6/7 — split-screen N-view: the zero-scissor flip.**
+`port/src/tgfx_common.c` `turok_native_fill_state` used to `#if !defined(PLATFORM_3DS)` snapshot the getters and
+`#else` zero `d->vp`/`d->sc` (todo-16 wrote it when the getters were GL-only, `gl/03_frame_state.inc:187-188`;
+decisions.md:532-534 recorded the flip as todo-24). A zeroed rect is `esc={0,0,0,0}`, which is
+value-identical to `c3d_clipall` (`tgfx_c3d.c:750`); `c3d_pick_scissor` (`tgfx_c3d.c:771`) passes a
+non-NULL `esc` straight through and returns `c3d_clipall` only for NULL, so either way the rect that
+reaches the transport is `{0,0,0,0}` with `scissorOn = true` (`gfx_citro3d.cpp:541-543`). `applyViewport`
+then rotates it into panel space (`gfx_citro3d.cpp:437-450`: `left = scY`, `right = scY + scH`,
+`top = TOP_H - (scX + scW)`, `bottom = TOP_H - scX`, `TOP_H` = 400) and emits
+**`C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 400, 0, 400)`** — `left == right == 0` and `top == bottom == 400`,
+so `top` (400) > `bottom - 1` (399): an empty box = **clip everything**. (The earlier draft wrote the
+mapped call as `C3D_SetScissor(NORMAL,0,0,0,0)`; that is the rect, not the call — corrected here and in
+the `tgfx_common.c:2003-2012` comment.)
+The branch is removed; both arms now call `tgfx_get_viewport(d->vp); tgfx_get_scissor(d->sc);` (getters exist on
+both arms — C3D pair `tgfx_c3d.c:795-796`, declared `turok_gfx.h:311-312`). **GL behaviour is byte-identical:**
+the host (GL-arm) preprocessed output of `tgfx_common.c` is byte-identical to baseline (the removed `#else` was
+dead on host), so host goldens are unchanged by construction. The remapped `C3D_SetScissor` empty-box clip-all
+assumption is NOT_TESTED on hardware (top risk; verify first boot frame at todo-25). Host selftests
+`TUROK_SELFTEST=clip,frame,dcr,vp` → 17/5/15/17 PASS (vp staging is host-only, `#if !defined(PLATFORM_3DS)`).
+
+**Defect 5 — frame-locked capture.**
+New `port/src/t2_capture_3ds.c`: `plat3dsCaptureTopFB` / `plat3dsCaptureBottomFB` lifted from T1
+`../turok/port/src/sys_3ds.c:521-566` — P6 PPM writer, BGR8→RGB swap, `GSPGPU_InvalidateDataCache` over the
+image (the GPU wrote it), write-`.tmp`-then-rename so a half-written frame is never copied. The TOP latch already
+existed (`gfx_citro3d_frame_output`, `gfx_citro3d.cpp:1276`, latched at `:1297` before `C3D_FrameEnd`). Added a
+frame-locked BOTTOM latch (`sOutBottomLeft/W/H` captured at `gfx_citro3d.cpp:1300`, before `C3D_FrameEnd`) +
+`gfx_citro3d_frame_output_bottom` getter — never `gfxGetFramebuffer(BOTTOM)` after swap (the vault
+`a-capture-that-reads-a-live-swapped-buffer-names-the-latch-frame-not-the-pixel-frame.md` rule). Both screens are
+`GSP_BGR8_OES` (`gfx_3ds.c:98`), so the swap is correct for both; the **bottom stride/packing on hardware is
+NOT_TESTED** (no T1 precedent; assumes tight BGR8 `w*h*3` like the top). Trigger wiring (env equivalent of host
+`T2_SHOT`, called from the todo-25 frame loop after `finish_render`) and Mandarine/hardware runbook are
+todo-25/todo-26. No runtime claim: nothing calls the capture yet.
+
+**Boundaries handed on.** todo-25: link line (`--wrap` triple + `3dsx.specs` + `--gc-sections -Map`), platform
+runtime, frame-loop wiring (incl. `tgfx_native_end_frame` ordering + capture trigger), Mandarine `BOOT_OK`.
+todo-26: runbook/soak. **OPEN scope call (unchanged):** `tgfx_mesh_create_f`/`TGFX3DS_VF_MESHF` (deferred from
+todo-22, `decisions.md:1335`) needs a VF_DYN-stride-24 span + queue variant + `gfx_citro3d_lin_first` stride fix
+(`gfx_citro3d.cpp:495-499` hardcodes VF_MESH/16; `native_queue_retained` `:556-559`); it is NOT a heap/capture/
+split-screen prerequisite — recommend deferring to the skinned-mesh parity item.
+
+**NOT_TESTED (no claims).** No link, no `.elf`, no `.3dsx`, no boot, no emulator, no device capture. The heap
+split, both cache flushes, the split-screen clip flip, and the capture writer are compile-only. Empty-scissor
+clip-all, tex-upload/VBO flush device effect, bottom capture stride, and the granted `g_heapMainSize` on Old-3DS
+all need todo-25 hardware. Undefined-symbol delta from todo-24 is **10** references, unchanged by this
+revision, and each has a named provider (all verified with `arm-none-eabi-nm` against the installed
+archives, not inferred): libcitro3d `C3D_TexFlush`; libctru `__ctru_heap` (`B`) / `__ctru_heap_size` (`V`) /
+weak `__system_allocateHeaps` (`W`) — all three in `libctru.a:allocateHeaps.o`; that weak symbol is exactly
+what todo-24's strong override replaces, and that object is also what newly *references* `fake_heap_start` /
+`fake_heap_end`, `mappableInit`, `svcControlMemory` and `svcBreak`. The other three libctru providers are
+separate objects: `svcControlMemory` (`svc.o`, `T`), `mappableInit` (`mappable.o`, `T`),
+`GSPGPU_InvalidateDataCache` (`gspgpu.o`, `T`); newlib `libc.a` `remove` / `rename`; devkitARM
+**`libsysbase.a`** `fake_heap_start` / `fake_heap_end` (`libsysbase_libsysbase_a-malloc_vars.o`, `B`) and
+`__getreent` (`libsysbase_libsysbase_a-getreent.o`, `T`) — **not**
+`crt0.o`/`3dsx.specs`, which supply the 9 startup symbols and nothing here. `__getreent` and the three
+`__real_linear*` are **pre-existing baseline references, not todo-24 delta**: `__real_linear*` are
+linker-generated by the `--wrap` triple (0 hits in `libctru.a`), and `svcBreak` is likewise already in
+the baseline probe — it is NOT part of the 10. No new T2 source obligation.

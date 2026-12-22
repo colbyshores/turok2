@@ -77,7 +77,7 @@ stable: assigned once, never reused or renumbered.
 - **T21** HAL Phase 5: complete recipe tables, TEX1/LOD, index35 alias, generator — COMPLETED
 - **T22** HAL Phase 6: import C3D/PICA backend and 3DS shaders into CMake — COMPLETED
 - **T23** C3D: classify T2 selectors/render modes, line expansion, F3DEX2 clip — COMPLETED (compile-and-archive only; C3D selftests/device capture NOT_TESTED; link/elf/3dsx remain T24/T25)
-- **T24** C3D: integrate 3DS heap/FCRAM, owner ledger, split-screen, capture — PENDING
+- **T24** C3D: integrate 3DS heap/FCRAM, owner ledger, split-screen, capture — COMPLETED (compile-and-archive only; 3DS heap/FCRAM, split-screen vp/sc, capture device behavior NOT_TESTED; link/elf/3dsx remain T25)
 - **T25** 3DS runtime: resolve libctru pthreads and Mandarine BOOT_OK capture — PENDING
 - **T26** Adapt Mandarine runbook and hardware soak/cycle/perf scripts — PENDING
 - **T27** GBI removal: convert remaining GBI emitters across all files — PENDING

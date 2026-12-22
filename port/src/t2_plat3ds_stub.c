@@ -17,8 +17,9 @@
  * selftest extensions) never execute.  Recorded as NOT_TESTED, not as passing.
  *
  * Ledger source: the measured undefined-symbol list of the 12-object + 2-shader `t2_native3ds` set
- * (plan §3.4 / §5.5b), NOT a reading of the reference sources.  Counts: 10 `g_cfg_*` + 9 `g_heap*`
- * + 10 platform symbols + 2 screen globals = 31 definitions.
+ * (plan §3.4 / §5.5b), NOT a reading of the reference sources.  Counts AFTER todo-24: 10 `g_cfg_*`
+ * + 10 platform symbols + 2 screen globals = 22 definitions.  (The 9 `g_heap*` rows that used to make
+ * this 31 moved to port/src/t2_heapsplit_3ds.c, where the real adaptive allocator WRITES them — see §2.)
  *
  * Two rows are deliberately NOT zero, because a zero would silently flip a predicate:
  *   · gScreenWidth / gScreenHeight — `tgfx_depth_clear_full_target` (tgfx_common.c:3260-3261)
@@ -67,21 +68,13 @@ float g_cfg_stereo_z;         /* stereo shear z; sentinel is `>=0`, so INERT 0 =
 float g_cfg_stereo_w;         /* stereo shear w; same sentinel (ref -1.0f = compiled STEREO_SHEAR_W) */
 float g_cfg_stereo_strength;  /* stereo shear scale; `>0` gate, so INERT 0 = no scaling (ref 3.0f) */
 
-/* ═════════════ 2. heap ledger globals — owner: the platform runtime + heap item (todo-24/25) ══
- * Written by the reference's heap bring-up (sys_3ds.c:48-49, set at :56-57, :123-124, :141-148) and
- * read by gfx_citro3d.cpp:835-841 for one boot-log line.  Zero means "no accounting yet", which is
- * honest: the real numbers come from __system_allocateHeaps / the linear-heap owner ledger, and the
- * `--wrap=linearAlloc/linearFree/linearMemAlign` triple that feeds the counters is a LINK-line
- * owner (todo-25) — see the `__real_linear*` rows in the plan ledger. */
-uint32_t g_heapAppBase;
-uint32_t g_heapAvail;
-uint32_t g_heapLin;
-uint32_t g_heapLinBase;
-uint32_t g_heapLinTries;
-uint32_t g_heapLinWant;
-uint32_t g_heapMain;
-uint32_t g_heapMainSize;
-uint32_t g_heapUsable;
+/* ═════════════════ 2. heap ledger globals — MOVED OUT (todo-24): owned by t2_heapsplit_3ds.c ══
+ * The nine `g_heap*` telemetry globals that used to be inert zeros here are now DEFINED and WRITTEN by
+ * the real adaptive allocator in port/src/t2_heapsplit_3ds.c (a strong __system_allocateHeaps lifted
+ * from T1 sys_3ds.c:51-159).  They are no longer stubs: gfx_citro3d.cpp:835-841 now reads the numbers
+ * the split actually computed (still inert at link time — nothing links until todo-25).  The
+ * `--wrap=linearAlloc/linearFree/linearMemAlign` triple that feeds the linear-lock counters is still a
+ * LINK-line owner (todo-25) — see the `__real_linear*` rows in the plan ledger.  Stub count 31 → 22. */
 
 /* ══════════════════ 3. platform entry points — owner: the platform runtime (todo-25) ══════════
  * Each is INERT.  They exist so the archive's undefined list is empty for these names; the real

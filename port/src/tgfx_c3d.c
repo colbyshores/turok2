@@ -733,9 +733,12 @@ void tgfx_clear_depth_apply(int x0, int y0, int x1, int y1) {
  * they are NOT interchangeable:
  *   c3d_clipall     a `w<=0||h<=0` scissor IS "clip everything" under T2's contract
  *                     (`turok_gfx.h:933-937`), so the degenerate rect is what a CLIP-ALL input must
- *                     become. It is also the value a zeroed 3DS record carries today (see the
- *                     `tgfx_common.c:2007-2012` note) — which is exactly why the §3.6 classification
- *                     sub-case counts it instead of trusting it.
+ *                     become. Until todo-24 a zeroed 3DS record ALSO carried this value: the 3DS arm
+ *                     of `turok_native_fill_state` zeroed `d->vp`/`d->sc` (see that function's note at
+ *                     `tgfx_common.c:2000-2012`). That branch is gone and both arms now snapshot the
+ *                     getters, so a record's `esc` is a real rect again — the §3.6 classification
+ *                     sub-case still COUNTS the degenerate case rather than trusting it, because a
+ *                     genuine CLIP-ALL input still legitimately reaches here as `w<=0||h<=0`.
  *   c3d_fulltarget_sc "no scissor" has no representation in a 4-int rect, so the producer spells it
  *                     as the whole panel: {0,0,400,240} → applyViewport →
  *                     C3D_SetScissor(GPU_SCISSOR_NORMAL, 0, 0, 240, 400), which clips nothing.
@@ -782,13 +785,13 @@ static int s_vp[4];
 static int s_sc[4];
 void tgfx_set_viewport(int x, int y, int w, int h) { s_vp[0]=x; s_vp[1]=y; s_vp[2]=w; s_vp[3]=h; }
 void tgfx_set_scissor(int x, int y, int w, int h) { s_sc[0]=x; s_sc[1]=y; s_sc[2]=w; s_sc[3]=h; }
-/* T2 item 22 (plan §3.3) — the read side of the SAME store-only globals the setters above maintain.
- * They were GL-only (`port/src/gl/03_frame_state.inc:187-188`), which is why `tgfx_common.c`
- * zeroes the staged record's vp/sc on 3DS instead of snapshotting them. These getters are the
- * prerequisite for that branch; item 22 does NOT flip it (compile-only item, and per-view rects are
- * only fed at stage time by the split-screen staging item) — see the note at
- * `tgfx_common.c:2007-2012` and docs/decisions.md. Mirrors the GL pair verbatim so the two arms
- * cannot drift. */
+/* T2 item 22 (plan §3.3), flipped by todo-24 — the read side of the SAME store-only globals the
+ * setters above maintain. When item 22 added this pair the getters were GL-only
+ * (`port/src/gl/03_frame_state.inc:187-188`), so `tgfx_common.c` still ZEROED the staged record's
+ * vp/sc on the 3DS arm; item 22 deliberately shipped the pair WITHOUT flipping that branch
+ * (compile-only item). todo-24 flipped it: both arms now snapshot through these two, the zeroed
+ * clip-all record is gone, and the two arms mirror each other verbatim so they cannot drift. See the
+ * note at `tgfx_common.c:2000-2012` and docs/decisions.md todo-24. */
 void tgfx_get_viewport(int out[4]) { out[0]=s_vp[0]; out[1]=s_vp[1]; out[2]=s_vp[2]; out[3]=s_vp[3]; }
 void tgfx_get_scissor (int out[4]) { out[0]=s_sc[0]; out[1]=s_sc[1]; out[2]=s_sc[2]; out[3]=s_sc[3]; }
 
@@ -1061,6 +1064,25 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
     }
     c3d_tile_rgba8(src, (uint32_t *) t->tex.data, (uint32_t) t->w, (uint32_t) t->h,
                    (uint32_t) pw, (uint32_t) ph);
+    /* ★ todo-24 GPU cache coherency (vault 10-projects/turok/findings/
+     * 3ds-effect-visibility-hardware-cache-and-uv-clamp.md §2 + pattern
+     * 30-architecture/patterns/pica200-out-of-range-uv-and-gpu-cache-coherency.md §3): the tile above
+     * wrote RGBA8 into the LINEAR heap, which is cached write-back FCRAM. The ARM11 D-cache is NOT
+     * coherent with PICA reads, so without a flush the sampler can read stale/zero cache lines — a
+     * hardware-only "effect sampled as zero/black" that Mandarine/GL never model (they do not model the
+     * ARM caches at all). C3D_TexFlush flushes exactly this texture's allocation
+     * (C3D_TexCalcTotalSize(size, maxLevel); c3d_texpool_admit uses single-level C3D_TexInit, so
+     * maxLevel==0 and the range is exactly pw*ph*4 — no overrun, no non-POT span). Uploads are
+     * load-time, so the blocking GSP IPC is acceptable (PD flushes every CPU→linear write:
+     * ../perfect_dark/port/src/pdgfx_c3d.cpp:1538-1544,2291-2292,7963). T1 shipped this same gap
+     * (../turok tgfx_c3d.c:969, tile with no flush) and NO texture corruption was ever observed
+     * there — the vault finding is explicit that T1's 0-px effect symptom was the out-of-range UV
+     * clamp, a different hardware-only defect, and that the flush is required coherency practice in
+     * its own right (pattern §3), not the fix for an observed T1 failure. Do not claim otherwise.
+     * T2 could not inherit the flush from T1 HEAD 2588b7f7 anyway: T1's own flushes live on the
+     * UNMERGED branch fix/3ds-effect-visuals (30bf1822 tex-flush / cc01e452 vbo-flush / ea325465
+     * gate). Device effect NOT_TESTED until T25 (compile-and-archive item). */
+    C3D_TexFlush(&t->tex);
     /* Sampler policy mirrors the GL arm's default (tgfx_gl.c): bilinear magnification and a
      * repeat wrap. ★ The per-draw G_TF_POINT bit (TGFX_MF_TEX_POINT) is a MATERIAL flag and the
      * sampler is a TEXTURE property, so the value stamped here is only the DEFAULT every draw

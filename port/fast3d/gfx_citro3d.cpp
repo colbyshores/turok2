@@ -227,6 +227,7 @@ static int natdraw_reserve(int need) {
 
 static float *sVbo = NULL;     // linearAlloc streaming buffer; starts VF_STRIDE_LCM-aligned from the linear heap base
 static void  *sVboRaw = NULL;  // pointer to hand back to linearFree
+static uint32_t sVboCap = 0;   // BYTES OWNED by the sVboRaw allocation; the end-frame flush clamps to it
 static uint32_t sVboFirst = 0; // sVbo as a VF_COMPAT vertex index from the linear heap base (set once at init)
 static uint32_t sVboFirstMesh = 0, sVboFirstDyn = 0;   // the same position as a VF_MESH / VF_DYN index
 extern "C" u32 __ctru_linear_heap;
@@ -853,6 +854,9 @@ static void gfx_citro3d_init(void) {
     { extern void plat3dsBootLog(const char *); plat3dsBootLog("[tgfx3ds] c3d_init: VBO alloc"); }
     sLinBase = (uintptr_t)__ctru_linear_heap;
     sVboRaw = linearAlloc(VBO_BYTES + VF_STRIDE_LCM);
+    // The end-frame flush clamps its aligned range to this, so it is derived from the SAME expression
+    // as the allocation rather than re-typed. 0 when the alloc failed (the flush is then skipped).
+    sVboCap = sVboRaw ? (uint32_t) (VBO_BYTES + VF_STRIDE_LCM) : 0u;
     sVbo = NULL; sVboFirst = sVboFirstMesh = sVboFirstDyn = 0;
     if (sVboRaw) {
         uint32_t off = 0;
@@ -1087,6 +1091,38 @@ static void cmdDumpWriteData(const u32 *w, u32 n) {
 #endif
 
 static void gfx_citro3d_end_frame(void) {
+    /* ★ todo-24 GPU cache coherency (vault 10-projects/turok/findings/
+     * 3ds-effect-visibility-hardware-cache-and-uv-clamp.md §2 + pattern
+     * 30-architecture/patterns/pica200-out-of-range-uv-and-gpu-cache-coherency.md §3): the streaming VBO
+     * is written CPU-side all frame (vboReserve / native_queue*) into cached write-back linear FCRAM,
+     * and the GPU reads it during the per-eye replays below. The ARM11 D-cache is not coherent with
+     * PICA DMA, so flush the written range ONCE here — after every writer, before the first
+     * C3D_RenderTargetClear / replay / stereo FrameSplit — which covers both eyes and the bottom
+     * screen in one shot (per-frame, not per-draw: the blocking-IPC-coalesce rule).
+     * ★ THE ALIGNMENT IS OURS TO DO. GSPGPU_FlushDataCache forwards the address and the size VERBATIM
+     * into the GSP shared-memory command block and issues svcSendSyncRequest — libctru rounds
+     * NEITHER (measured on libctru.a gspgpu.o: str cmd/addr/size/0 into the command block, then
+     * svcSendSyncRequest; no masking instruction in the function). So align the ABSOLUTE start DOWN
+     * and the ABSOLUTE END UP to the 32-byte ARM11 D-cache line here, and clamp both to the bytes this
+     * allocation actually owns. Clamping is not decoration: sVbo sits 0..239 B into an allocation of
+     * sVboCap = VBO_BYTES + VF_STRIDE_LCM bytes, and 240 % 32 == 16, so a naive round-up can run up to
+     * 16 B past the end of what we own. The clamp keeps every written byte inside the flushed range
+     * (vboReserve caps sVboOff at VBO_BYTES and sVbo - sVboRaw <= 239, so sVbo + sVboOff < sVboRaw +
+     * sVboCap always) without touching a byte of anyone else's memory.
+     * svcFlushProcessDataCache is a DIFFERENT API (a kernel SVC taking a process handle) and is NOT
+     * what this call goes through — do not "correct" this note by reaching for it. Guard NULL (init
+     * OOM: linearAlloc failed, sVbo is NULL) and the empty frame (sVboOff == 0). T1's equivalent fix is
+     * on UNMERGED branch fix/3ds-effect-visuals (cc01e452), not T1 HEAD 2588b7f7. Device effect
+     * NOT_TESTED until T25. */
+    if (sVbo && sVboOff) {
+        const uintptr_t vboOwn0 = (uintptr_t) sVboRaw;              // first owned byte
+        const uintptr_t vboOwn1 = vboOwn0 + sVboCap;                // one past the last owned byte
+        uintptr_t lo = ((uintptr_t) sVbo) & ~(uintptr_t) 31u;       // start aligned DOWN
+        uintptr_t hi = (((uintptr_t) sVbo) + sVboOff + 31u) & ~(uintptr_t) 31u;   // end aligned UP
+        if (lo < vboOwn0) lo = vboOwn0;                             // never flush below the allocation
+        if (hi > vboOwn1) hi = vboOwn1;                             // never flush past it either
+        if (hi > lo) GSPGPU_FlushDataCache((const void *) lo, (u32) (hi - lo));
+    }
     g_turok_phase = "gpu_replayL";                    /* watchdog: submitting the left/main eye's draws */
     // Replay the recorded command list once per eye. Geometry uploaded once;
     // only the transform uniform changes between eyes → single-pass stereo.
@@ -1227,6 +1263,12 @@ static void dietReport(void) {
 // gfxGetFramebuffer names the OTHER buffer, holding the frame before. Read by the frame capture only.
 static u8 *sOutTopLeft;
 static u16 sOutW, sOutH;
+/* ★ todo-24: the bottom-screen framebuffer the last C3D_FrameEnd transferred into, latched on the SAME
+ * frame as the top (before FrameEnd, so it names the buffer this frame's display transfer wrote — the
+ * vault latch-the-frame-not-the-pixel-frame rule). Read only by the frame capture. Bottom format is
+ * GSP_BGR8_OES like the top (gfx_3ds.c:98 gfxInit); its on-hardware stride/packing is NOT_TESTED. */
+static u8 *sOutBottomLeft;
+static u16 sOutBottomW, sOutBottomH;
 extern "C" void C3Di_RenderQueueWaitDone(void);   // vendored citro3d renderqueue.c: wait for the GPU queue
 
 // Wait until the last frame's command lists and display transfers have completed, and return the
@@ -1238,12 +1280,24 @@ extern "C" u8 *gfx_citro3d_frame_output(u16 *w, u16 *h) {
     return sOutTopLeft;
 }
 
+// ★ todo-24: the bottom-screen framebuffer the last frame's display transfer wrote (NULL before the
+// first frame). Same frame-lock as the top getter; the bottom has no right eye, so GFX_LEFT is nominal.
+extern "C" u8 *gfx_citro3d_frame_output_bottom(u16 *w, u16 *h) {
+    C3Di_RenderQueueWaitDone();
+    if (w) *w = sOutBottomW;
+    if (h) *h = sOutBottomH;
+    return sOutBottomLeft;
+}
+
 static void gfx_citro3d_finish_render(void) {
     if (sInFrame) {
         gpuWordsFinishFrame();   // close the final segment before FrameEnd finalizes/submits it
         g_turok_phase = "gpu_frameend";                  /* watchdog: BLOCKED in C3D_FrameEnd = GPU sync/present wedge */
         /* ★ GBI-free 3DS-3b: the probe is recorded in end_frame's head now, so there is nothing to draw here. */
         sOutTopLeft = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &sOutW, &sOutH);   // FrameEnd's transfer target
+        /* ★ todo-24: latch the bottom on the SAME frame, before FrameEnd swaps. gfxGetFramebuffer(BOTTOM)
+         * AFTER FrameEnd would name the previous frame's buffer (the vault latch-frame rule). */
+        sOutBottomLeft = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &sOutBottomW, &sOutBottomH);
         C3D_FrameEnd(0);
         g_turok_phase = "gpu_done";
         sInFrame = false;
