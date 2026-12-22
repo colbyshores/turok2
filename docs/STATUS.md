@@ -165,6 +165,79 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   compile-only / `NOT_TESTED` (`g_cfg_debug` is a stub). The 3DS record clip is still zeroed at
   `tgfx_common.c:2007-2012`, so every 3DS record carries `esc = {0,0,0,0}` = CLIP-ALL; the getters
   it needs now exist, and flipping that branch is todo-24. See docs/decisions.md todo-22.
+ - **todo-23 — C3D T2 selector/render-mode classification, line expansion, F3DEX2 clip
+   (COMPILE-AND-ARCHIVE ONLY, same scope as todo-22).** Source: only `port/src/tgfx_c3d.c` changed
+   (+721/−40 by `git diff --numstat` as of round 5 — the figure moves each round; read it from the command; round 5 is comment-only, no behavior change); plus these two docs. Six fixes: **F1** TEV read-slot gating (`nread` = 1/2/3 by combine
+   func, unread slots filled `GPU_PRIMARY_COLOR`) drops the C-stage const-collide 32→0 on its own
+   (need_literal 46→10, splits still 19); **F2** mix-split guard excludes `C3D_S_PREV` (splits 19→18 and
+   const-collide 0→1 — the survivor is the deferred 5-stage cc=35 cyc1 case, NOT_TESTED); **F3** render
+   ids 27..30 wired into `c3d_mat_apply` (T2_27/29/30→XLU blend+no-dw, T2_28→TEX_EDGE_NODEPTH on the
+   (blend,dw,at_en)=(1,0,1) TUPLE only — its cutout rule differs: C3D at_ref=0xC0 no force vs GL
+   alpha>0.19→1-else-discard, device-verify/NOT_TESTED), `rendermode_cmp.py` 0 divergent of 32 (was 4),
+   id-27 preset stays pinned (todo-11); **F4** `c3d_expand_lines` takes `evp[4]` via `c3d_pick_viewport`
+   (400×240 fallback), C3D applies aspect/pillarbox vs GL (which divides immediately,
+   gl/08_draw_dyn.inc:125-126), path dead both arms, width formula unverified, and **which arm matches the
+   reference on the aspect axis is NOT claimed** (the `gfx_pc.cpp:1724-1728` citation an earlier draft used
+   stays RETRACTED, but for the right reason now: `../perfect_dark/port/fast3d/gfx_pc.cpp` **does** exist
+   (1.67 MB / 26,606 lines) and the `../perfect-dark-native/run-data/reviews/p1-b04/` copy is byte-identical
+   to it, so "no such local file" was false — what holds is that the cited lines are texture-upload code,
+   the file has **no** `LINE3D`/`gfx_sp_line3d` rasteriser at all, and its aspect step is
+   `gfx_adjust_x_for_aspect_ratio` at `:19479`; `../perfect-dark-native/port/fast3d/gfx_pc.cpp` does not
+   exist). `line_agree.py` mirrors the two C3D helpers but runs them at the **identity**
+   drawstate (st_ao=0, asc=1, arat=1, afb=0, widescreen off), so its PASS is a shared-arithmetic check,
+   **not** cross-arm parity, and it does **not** measure the 2-D divergence; **F5** CPU near-plane
+   straddle clip IMPLEMENTED (compile-only): both transports cut straddling triangles on the shared
+   guard-band plane `D=z+w*(1+GB)>=0` and re-submit survivors in OBJECT space (`c3d_clip_mesh_object` /
+   `c3d_clip_dyn_object`), all-BEHIND drop, straddle fans via `tgfx_clip_fan_indices`. Guard-band
+   direction stated exactly: on `D=0`, `z/w = -(1+GB)` and `z+w = -GB*w < 0`, so the cut plane is
+   **outside** the hardware near boundary (`z+w=0`) on the **camera/near** side — **closer to the eye**
+   than the hardware near plane (T2 near 16 → `D=0` at eye distance **15.9992132 < 16**), NOT
+   farther/behind it — and the PICA clipper removes that sliver. A cut vertex is NOT "strictly inside" the
+   volume (an earlier code comment had this backwards twice: first "strictly inside", then "farther from
+   the eye"); the **predicate code itself was correct and is unchanged**. Census print
+   `[tgfx3ds] near: strad=%d behind=%d btri=%d` — strad/behind count **draws** and are **disjoint** (a
+   straddling draw whose cut survives nothing counts in `behind` only; it used to be counted in both),
+   btri counts the wholly-behind **triangles** dropped inside a clipped draw and is credited before that
+   survival test, so no dropped triangle is lost (counter order mirrored and checked on the host by
+   `counter_order.c`: old `strad=1 skip=1`, new `strad=0 skip=1`, `btri=3` in both). The GL-style clip-space submission variant
+   (float-x4 attr + `pre_xform` shader bool) is NOT taken (out of file set, unnecessary). **F5 LIMITATION
+   (do not read as bit-identical to GL):** the float identity `mvp(lerp(A,B,t)) == lerp(mvp(A),mvp(B),t)`
+   is exact, but the s16 path **requantizes** the cut vertex's x/y/z/s/t to int16, so the submitted mesh
+   vertex is a bounded **approximation** of GL's float clip-space cut (≤0.5 object unit per axis, ≤1/64
+   texel in s/t); the float dyn path has no requantization and is float-equal. Measured, not assumed:
+   with the plane off the int16 grid the worst submitted mesh residual is −0.36990 against a derived
+   tolerance of 0.5, the dyn residual is 2.2e-16. Separately, `cn` is a UNION (rgba bytes | int8 normal)
+   and the cut lerps it UNSIGNED, so a LIT mesh's cut-edge normal is a **known defect** (walks the biased
+   byte across the sign bit); left as-is (device-visible to change) and recorded NOT_TESTED. **F6**
+   `fmt!=0` refusal guard comment names the missing float-mesh APIs deferred to todo-24. Three new
+   selftests (`c3d_splitprev_selftest`, `c3d_fmtrefusal_selftest`, `c3d_nearclip_object_selftest`); the
+   near-clip one now covers BOTH transports, initialises every field incl. `flag`, builds a true `D=0`
+   vector via `mp[14]` (the old `(int16)(-(1+GB))` truncated to −1 and tested `D=+GB`, never the boundary),
+   asserts the fan seam, and bounds the plane residual per transport. item-22 2-D-fill question RESOLVED:
+   `tgfx_2d_fill` passes `TGFX_NULL` so the live path is always `TGFX_CC_PRIMITIVE`, textured T2_35 arm
+   dead (gate: `grep -n 'c3d_2d_quad(' port/src/tgfx_c3d.c` matches the definition, the comment mentions
+   and exactly **one call site** — one call site, not one grep line; filtering the definition and the `*`
+   comment lines leaves exactly 1 line). Plan space corrected to
+   42×32=1344 plans (2688 cycle-type), not 42×31/1302.
+   Measured: cross configure with an **absolute** `-DCMAKE_TOOLCHAIN_FILE=$PWD/port/cmake/toolchains/
+   devkitarm-3ds.cmake` (a relative one resolves against the build dir and fails — reproduced), then
+   `ninja -C /tmp/phase7_impl4/build t2_citro3d t2_c3d_shaders t2_native3ds` rc 0 fresh (68 edges) and rc 0
+   incremental (only the 2 pre-existing benign bin2s EOF-comment warnings; archives 51/15 objects, no
+   link/.elf/.3dsx); `-Wall -Wextra` recompile of `tgfx_c3d.c` at **`-O0`** rc 0, 0 new warnings (only the
+   pre-existing `any_stage` unused warning at `:2269`, which is still there); host
+   `ninja -C /tmp/t2build turok2 t2_vp_harness` = no work to do
+   (3DS-only change); `t2_vp_harness` selftests clip 17/0, frame 5/0, dcr 15/0, vp 17/0 PASS; host clip
+   model `clip_model.py` **22 checks / 0 failures** (both transports, guard-band direction, fan seam,
+   int16 requantization bound, object==clip parity affine + perspective); the near-clip C gate's
+   arithmetic also RUNS on the host via a verbatim-extraction harness (`mk_near_harness.py`) — 24 checks
+   PASS, unchanged from round 3; the new host checks `guardband_dist.c` (guard-band direction, 12 checks
+   PASS), `counter_order.c` (near-clip counter order, 7 checks PASS) and `linefmt.c` (selftest status-line
+   width: 187 as shipped / 260 pessimistic, which is why the `char line[192]` became `char line[320]`) are
+   `gcc -Wall -Wextra` clean; `linefmt192.c` reproduces GCC's own `-Wformat-truncation` proof on the old
+   192-byte destination ("output between 261 and 264 bytes into a destination of size 192").
+   **NOT claimed:** no link, `.elf`, `.3dsx`, boot, emulator, or pixel capture; C3D selftests are
+   compile-only in the target / NOT_TESTED (no hardware/Citra), and the mesh cut is an approximation of
+   GL's, not bit-identical. See docs/decisions.md todo-23.
 
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
@@ -190,9 +263,11 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
 - Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op; no per-record viewport capture.
 - Deferred alpha/shadow parity unimplemented (T2R_BeginDeferredAlpha stub).
 - ASAN not rerun after descriptor/cache fixes; last working build T2_ASAN=OFF.
-- 3DS backend IMPORTED AND COMPILING (todo-22, compile-and-archive only): vendored citro3d 1.7.1
+- 3DS backend IMPORTED AND COMPILING (todo-22 import + todo-23 classification fixes, both compile-and-archive only): vendored citro3d 1.7.1
   + the C3D/PICA backend + both PICA shader pipelines build for ARM as static archives
-  (`t2_citro3d`, `t2_native3ds`, `t2_c3d_shaders`). Still open: link, `.elf`/`.3dsx`, boot,
+  (`t2_citro3d`, `t2_native3ds`, `t2_c3d_shaders`). todo-23 wired render ids 27..30, gated TEV
+  read-slots, excluded PREV from mix-splits, threaded the line viewport, and implemented the CPU near-plane straddle clip (object-space,
+  mesh+dyn) — all compile-only. Still open: link, `.elf`/`.3dsx`, boot,
   Mandarine runbook and the libctru pthreads question — all todo-25. See the todo-22 entry in
   `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
 

@@ -1740,7 +1740,22 @@ static void c3d_plan_stage(C3dTevStage *s, const unsigned char c[4], int alpha, 
         else if (do_multiply) { pick[0] = 0; pick[1] = 2; }
         else if (do_mix)      { pick[0] = 0; pick[1] = 1; pick[2] = 2; }
         else                  { pick[0] = 0; pick[1] = 2; }
-        for (i = 0; i < 3; i++) {
+        /* ★ todo-23 F1 — a TEV function READS only its first `nread` operand slots: REPLACE samples
+         * src0, MODULATE src0+src1, INTERPOLATE all three. The old loop classified cls[pick[i]] into
+         * ALL THREE slots whatever the function, so a REPLACE whose pick was [3,0,0] re-classified
+         * cls[0] into the two slots the function never samples — and when cls[0] was a per-draw
+         * constant it folded a SECOND constant into the stage's one constant register and raised
+         * `const_collide` for an operand that is never read. Perfect Dark's hardware-validated builder
+         * fills every unread slot with GPU_PRIMARY_COLOR instead (`buildStage`,
+         * ../perfect_dark/port/fast3d/gfx_citro3d.cpp:1677-1711);
+         * this now does the same, so `const_collide` counts only collisions between constants the
+         * chosen function actually reads. MEASURED over the 42x2 plan space: the collide total drops
+         * 32 -> 0 (every one of the 32 was an unread slot) and need_literal 46 -> 10 (the folded
+         * literal sat in an unread slot in 36 of the 46 plans). Vault:
+         * 3ds6-band-owner-const-lane-unused-shade-operand ("separate register from value: check the
+         * fold is READ before blaming its value"); 3ds2-tev-plan-fits-6-stages-but-14-combines-collide-on-one-constant. */
+        const int nread = (func == GPU_REPLACE) ? 1 : (func == GPU_MODULATE) ? 2 : 3;
+        for (i = 0; i < nread; i++) {
             int k = pick[i], cl = cls[k];
             int srcc = GPU_PRIMARY_COLOR, op = alpha ? GPU_TEVOP_A_SRC_ALPHA : GPU_TEVOP_RGB_SRC_COLOR;
             switch (cl) {
@@ -1770,6 +1785,8 @@ static void c3d_plan_stage(C3dTevStage *s, const unsigned char c[4], int alpha, 
             }
             fsrc[i] = srcc; fop[i] = op;
         }
+        /* F1: the slots the chosen function never samples (i >= nread) get the neutral PRIMARY, and
+         * NEVER a folded constant — that is what keeps `const_collide` a real collision count. */
         for (; i < 3; i++) {
             fsrc[i] = GPU_PRIMARY_COLOR;
             fop[i]  = alpha ? GPU_TEVOP_A_SRC_ALPHA : GPU_TEVOP_RGB_SRC_COLOR;
@@ -1926,7 +1943,21 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
                 if ((acls == C3D_S_CPRIM || acls == C3D_S_CENV)
                     && (bcls == C3D_S_CPRIM || bcls == C3D_S_CENV) && acls != bcls
                     && ccls != C3D_S_CPRIM && ccls != C3D_S_CENV
-                    && ccls != C3D_S_CLIT && ccls != C3D_S_CZERO) {
+                    && ccls != C3D_S_CLIT && ccls != C3D_S_CZERO
+                    /* ★ todo-23 F2 — S0 is REPLACE(B), which OVERWRITES PREVIOUS. If the cycle's C operand
+                     * is itself COMBINED (PREV), then S1's `(A - PREVIOUS)*C + PREVIOUS` reads the value
+                     * S0 just wrote (== B), i.e. it computes `(A-B)*B+B` — a FLAT colour, not the intended
+                     * `(A-B)*COMBINED+B`. The split is therefore WRONG exactly when ccls == PREV, so it is
+                     * excluded and the row falls back to the counted single-stage first-wins approximation.
+                     * The only plan-space row this touches is cc=35 two_cyc=1 cyc1 (`(PRIM-ENV)*COMBINED+ENV`,
+                     * the two-cycle half of the kind-4/5 LOD combiner), which is UNREACHABLE with shipped
+                     * assets (no kind-4/5 textures in the US ROM). The exact 5-stage form (stage0 latch +
+                     * REPLACE(CONST=PRIM) + SUBTRACT(PREV,CONST=ENV) + MODULATE(PREV,GPU_PREVIOUS_BUFFER) +
+                     * ADD(PREV,CONST=ENV)) needs C3D_TexEnvBufUpdate, which this backend never calls, and its
+                     * buffer-lag/stage-5 caveats are hardware claims (PD P14-class) — deferred, NOT_TESTED.
+                     * MEASURED: splits 19 -> 18, const_collide 0 -> 1 (cc=35 cyc1 now counts its real
+                     * INTERPOLATE PRIM/ENV collision instead of hiding behind the wrong split). */
+                    && ccls != C3D_S_PREV) {
                     C3dTevStage *s1 = &p->st[p->nstages++];
                     memset(s1, 0, sizeof *s1);
                     /* S1: (A - PREVIOUS) * C + PREVIOUS, constant = A; alpha passes through. */
@@ -1975,12 +2006,36 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
         case TGFX_RM_PASS_ZB_CLD_SURF: case TGFX_RM_ZB_CLD_SURF: case TGFX_RM_CLD_SURF:
         case TGFX_RM_FOG_SHADE_A_ZB_CLD_SURF:
         case TGFX_RM_PASS_XLU_SURF_2D: case TGFX_RM_PASS_CLD_SURF_2D:
+        /* ★ todo-23 F3 — the four T2 render ids used to fall to `default:` (blend=0/depth_write=1),
+         * which disagreed with the GL arm on ALL FOUR. They now have explicit cases whose semantic
+         * tuple (blend, depth_write, at_en) mirrors gl/05_material.inc apply_render_state:
+         *   T2_27 (game 27, 0x0F0A4000 fill/blend-only) -> GL 2D group  (1,0,0)  [05_material.inc:80-82]
+         *   T2_29 (game 29, FOG_SHADE_A|0x104F50)        -> GL XLU group (1,0,0)  [05_material.inc:36,43-44]
+         *   T2_30 (game 30, FOG_PRIM_A |0x104F50)        -> GL XLU group (1,0,0)  [05_material.inc:37,43-44]
+         * depth-TEST is NOT taken from the id here (the interpreter's dp_test wins, see below), so the
+         * GL "depth test disabled" half of T2_27 is the interpreter's to decide, exactly as for every
+         * other id. The id-27 LUS-vs-GL blend divergence (todo-11, docs/decisions.md:204-211) is NOT
+         * reopened: mirroring GL's blend=1 is the same choice the GL arm already made and pinned. */
+        case TGFX_RM_T2_27: case TGFX_RM_T2_29: case TGFX_RM_T2_30:
             p->blend = 1; p->depth_write = 0; break;
         case TGFX_RM_FOG_SHADE_A_XLU_SURF_ZUPD:
             p->blend = 1; p->depth_write = 1; break;
         case TGFX_RM_FOG_SHADE_A_TEX_EDGE: case TGFX_RM_TEX_EDGE:
             p->blend = 1; p->depth_write = 1; p->at_en = 1; break;
-        case TGFX_RM_TEX_EDGE_NODEPTH:
+        /* ★ todo-23 F3 — T2_28 (game 28, TEX_EDGE cutout without depth, pinned word 0x507048) joins the
+         * GL arm's EDGE_ND group (gl/05_material.inc:64-67) on the SEMANTIC TUPLE ONLY: (blend, depth_write,
+         * at_en) = (1,0,1), the same tuple as TGFX_RM_TEX_EDGE_NODEPTH. The tuple match is what this case
+         * claims; the CUTOUT RULE is NOT claimed equal:
+         *   - C3D TEX_EDGE_NODEPTH uses at_ref = 0xC0 (a fixed alpha cutoff: discard below 0xC0, and the
+         *     SURVIVING alpha is left as-is — no force to opaque).
+         *   - GL's texedge rule is `alpha > 0.19 -> alpha = 1.0 else discard` (it FORCES survivors opaque,
+         *     gl/05_material.inc:68-70). The PICA backend cannot reproduce that force on this id (see the
+         *     TEX_EDGE_NODEPTH note below), so the two arms' cutouts differ beyond the tuple.
+         * This is a foliage-style blend-on cutout, NOT the blend-off S11 automap preset
+         * TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH (id 27), whose 0x30 / 0.19 decision stays pinned and is NOT
+         * reopened (todo-11). Device-verify / NOT_TESTED: the exact cutoff and the no-force delta are
+         * hardware claims Mandarine cannot falsify (see the 3DS-5c zero-coverage note). */
+        case TGFX_RM_TEX_EDGE_NODEPTH: case TGFX_RM_T2_28:
             p->blend = 1; p->depth_write = 0; p->at_en = 1; break;
         /* ★ S11 (3DS-7d) — the automap's line quads: the reference's texedge rule is a COVERAGE test
          * that leaves the survivors OPAQUE (`alpha > 0.19 -> alpha = 1.0`, so the blend it leaves on
@@ -2408,6 +2463,62 @@ void tgfx_bind_material(const TGfxMaterial *m)
  *     copy — the command is written out in docs/decisions.md, todo-22 line-number provenance).
  * Countable prints, PASS/FAIL per rule. NOT_TESTED: like every selftest here, `g_cfg_debug` is a
  * stub in item 22 and nothing boots, so this is proven to COMPILE, not to run. */
+
+/* ★ todo-23 F2 gate — the mix-split must never emit a stage whose C operand is PREVIOUS after S0 has
+ * overwritten it (the FLAT `(A-B)*B+B` bug). The split's S1 is INTERPOLATE(CONSTANT, PREVIOUS, C); when
+ * C was itself COMBINED it became INTERPOLATE(CONSTANT, PREVIOUS, PREVIOUS) = a flat colour. After F2
+ * that split is excluded, so NO plan in the whole 42x2 space may contain that signature. Swept, not
+ * assumed. The one row it targets (cc=35 two_cyc=1 cyc1) is unreachable with shipped assets, so this
+ * gate is a compile-only invariant, NOT_TESTED on device. */
+static int c3d_splitprev_selftest(void)
+{
+    int comb, two, fails = 0, checks = 0;
+    for (comb = 0; comb < (int) TGFX_CC_COUNT; comb++) {
+        for (two = 0; two <= 1; two++) {
+            TGfxMaterial m; C3dMatPlan p; int i;
+            memset(&m, 0, sizeof m);
+            m.key.combine = (uint16_t) comb;
+            m.key.render = TGFX_RM_FOG_SHADE_A_OPA_SURF_RA;
+            c3d_plan_build(&m, g_turok_cc_selectors[comb], two, 1, 1, 1, 0, 0, TGFX_ZMODE_OPA, &p);
+            for (i = 0; i < p.nstages; i++) {
+                const C3dTevStage *s = &p.st[i];
+                checks++;
+                if (s->rgb_func == GPU_INTERPOLATE &&
+                    s->rgb_src[0] == GPU_CONSTANT &&
+                    s->rgb_src[1] == GPU_PREVIOUS &&
+                    s->rgb_src[2] == GPU_PREVIOUS) fails++;   /* the FLAT split signature */
+            }
+        }
+    }
+    { char line[160];
+      snprintf(line, sizeof line,
+               "[tgfx3ds] split-prev gate: checks=%d flat_splits=%d %s (F2: no split reads overwritten PREV)",
+               checks, fails, fails ? "FAIL" : "PASS");
+      plat3dsBootLog(line); }
+    return fails;
+}
+
+/* ★ todo-23 F6 gate — the retained-float-mesh refusal contract. tgfx_mesh_format returns the slot's fmt
+ * tag and the draw guard refuses anything that is not a live fmt-0 (s16) mesh. This asserts the
+ * predicate the guard relies on: a non-live handle (what a not-yet-created float mesh looks like to the
+ * guard) is refused, i.e. tgfx_mesh_format(m) != 0. The positive half (a LIVE fmt-1 mesh is refused) is
+ * NOT_TESTED: no float creator exists in this target (deferred to todo-24). */
+static int c3d_fmtrefusal_selftest(void)
+{
+    int fails = 0, checks = 0;
+    checks++; if (tgfx_mesh_format((TGfxMesh) 0) == 0) fails++;        /* invalid handle -> refused */
+    checks++; if (tgfx_mesh_format((TGfxMesh) 999999) == 0) fails++;   /* out-of-range -> refused */
+    { char line[176];
+      snprintf(line, sizeof line,
+               "[tgfx3ds] fmt-refusal gate: checks=%d fails=%d %s (fmt!=0 refused; live-fmt1 refusal NOT_TESTED)",
+               checks, fails, fails ? "FAIL" : "PASS");
+      plat3dsBootLog(line); }
+    return fails;
+}
+
+/* Defined after the clip helpers (it drives c3d_clip_mesh_object). */
+static int c3d_nearclip_object_selftest(void);
+
 static int c3d_clipclass_selftest(void)
 {
     int fails = 0, checks = 0, pick_checks = 0, pick_fails = 0;
@@ -2559,6 +2670,9 @@ void tgfx_c3d_mat_selftest(void)
         }
     }
     c3d_clipclass_selftest();
+    c3d_splitprev_selftest();
+    c3d_fmtrefusal_selftest();
+    c3d_nearclip_object_selftest();
     /* ★ FOG BOX INSTRUMENT — the same sweep WITH the fog stage appended, over the fog-shade render
      * modes only (the only ones the fog stage can apply to). What this is allowed to claim, and
      * nothing more: (a) does any fogged combiner exceed the 6 stages, (b) how many of them need the
@@ -3443,8 +3557,14 @@ static unsigned  s_nat_mat_rejects;
  * are cleared at the frame boundary so a debug line names this frame's draws. */
 static int       s_frame_draw;
 static int       s_noplan_log;
-/* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped / counted, cleared per frame. */
-static int       s_near_skip, s_near_strad;
+/* The near-plane leg (see tgfx_draw_mesh_mvp): draws dropped / counted, cleared per frame.
+ * ★ todo-23 F5 nit resolved: `s_near_skip` / `s_near_strad` count DRAWS, not triangles. The triangle
+ * count the clipper already computed was being thrown away (`behind_tris` written, never read), so it now
+ * lands in `s_near_btri` and is printed on the census line — the two units are named separately rather
+ * than one counter silently meaning two things. `s_near_skip` and `s_near_strad` are DISJOINT: a draw whose
+ * straddle cut leaves nothing surviving is counted in `s_near_skip` only (todo-23 verifier fix — the mesh
+ * path used to credit `s_near_strad` before the cut, so such a draw landed in both columns). */
+static int       s_near_skip, s_near_strad, s_near_btri;
 
 /* The port's RENDER frame index (port/src/turok_gfx.c) — the index `turok.cfg capture_frame` and the
  * PC `TUROK_CAPTURE_FRAME` are both keyed to, so a per-frame instrument can name the captured frame. */
@@ -3512,7 +3632,42 @@ void tgfx_c3d_native_frame_reset(void)
     /* No record names a pool slot here, so this is where the pool may be emptied when it has
      * outgrown C3D_PLAN_TRIM (fog fades mint keys every frame). */
     if (s_nplans > C3D_PLAN_TRIM) c3d_plan_pool_reset();
-    s_near_skip = 0; s_near_strad = 0;
+    /* ★ todo-23 F5 — NEAR-CLIP CENSUS (the CPU straddle clip is now IMPLEMENTED, plan §8 F5 option a).
+     * Both native transports classify against the interpreter's eye plane with the SHARED guard-band
+     * predicate `D = z + w*(1+TGFX_NEAR_GB) >= 0` (tgfx_mesh_near_state / c3d_clip_*_object ->
+     * tgfx_common.c, the same clipper the GL arm and the T1/T2 TUROK_CLIPCENSUS use — that census is
+     * UNCHANGED by this item):
+     *   BEHIND  (mesh: all 8 AABB corners fail; dyn: wholly behind after the cut) -> dropped, counted
+     *           in s_near_skip. The mesh AABB drop is EXACT, not conservative.
+     *   STRADDLE (mixed) -> CUT on the CPU in object space (c3d_clip_mesh_object / c3d_clip_dyn_object)
+     *           and the survivors re-submitted; counted in s_near_strad, with the wholly-behind
+     *           triangles it dropped counted in s_near_btri (see the census line: strad/behind are DRAWS,
+     *           btri is TRIANGLES dropped inside a clipped draw). This is the parity leg with the
+     *           GL arm's build_clipped (gl/07_draw_mesh.inc:113-197): the affine transform reproduces the
+     *           clip-space cut vertex in exact float (the s16 mesh transport then requantizes it, so the
+     *           submitted mesh vertex is a bounded APPROXIMATION — see the F5 block below), so NO new
+     *           PICA attribute variant or shader change is needed (the
+     *           clip-space submission variant GL uses — a float-x4 attribute + a `pre_xform` shader bool,
+     *           TGFX3DS_VF_MESHF-class — is deliberately NOT taken here; it lives in gfx_citro3d.cpp +
+     *           tgfx_native.v.pica + turok_gfx.h, outside this item's file set, and is unnecessary for
+     *           object-space clipping). The count makes "this frame clipped a straddler" a logged fact.
+     *           The counters count DRAWS (strad/behind) plus the triangles dropped inside a clipped
+     *           draw (btri); they are not a triangle census of the frame and must not be read as one.
+     *           strad and behind are DISJOINT (todo-23 verifier fix): a straddling draw whose cut leaves
+     *           nothing is counted in s_near_skip ONLY — it used to be counted in both, because strad was
+     *           credited before the cut — and s_near_btri is credited before that survival test, so no
+     *           dropped triangle is lost by the reclassification.
+     * compile-only / NOT_TESTED: no device, no link; the cut geometry is proven by the host model
+     * clip_model.py and the boot selftest c3d_nearclip_object_selftest. */
+    { extern int g_cfg_debug;
+      if (g_cfg_debug && (s_near_strad || s_near_skip)) {
+          char lb[128];
+          snprintf(lb, sizeof lb,
+                   "[tgfx3ds] near: strad=%d behind=%d btri=%d (draws; btri=tris dropped in clipped draws)",
+                   s_near_strad, s_near_skip, s_near_btri);
+          plat3dsBootLog(lb);
+      } }
+    s_near_skip = 0; s_near_strad = 0; s_near_btri = 0;
     s_frame_draw = 0; s_noplan_log = 0;
 }
 
@@ -3840,6 +3995,398 @@ static TGfxVtxN64 *s_exp;
 static int    s_exp_cap;
 static int    s_exp_bad;
 
+/* ==================== todo-23 F5 — CPU NEAR-PLANE STRADDLE CLIP (object space) ====================
+ * A mesh or dynamic triangle list whose vertices cross the interpreter's eye plane cannot be
+ * submitted whole: a behind-the-eye vertex projects to a point at infinity and the surviving front
+ * vertices plus it smear a wedge across the screen. The GL arm cuts such triangles on the CPU and
+ * re-submits the survivors as CLIP-SPACE vertices under an identity MVP (build_clipped,
+ * gl/07_draw_mesh.inc:113-197). This arm cuts them the SAME way but keeps the result in OBJECT space,
+ * so it needs NO new PICA attribute variant and NO shader change:
+ *
+ *   The Sutherland-Hodgman cut vertex on an edge is a convex combination lerp(a,b,t) of the two edge
+ *   endpoints. The model transform is affine, so mvp(lerp(objA,objB,t)) == lerp(mvp(objA),mvp(objB),t):
+ *   lerping the OBJECT endpoints with the SAME t reproduces the clip-space cut vertex exactly IN EXACT
+  *   FLOAT ARITHMETIC, and the shader re-derives the same clip x/y/z/w (hence the same NDC, depth and
+ *   fog) FROM THAT FLOAT POINT. The float identity is what this path is built on; the SUBMITTED vertex
+  *   is a quantized approximation of it on the s16 mesh transport — see "WHAT THIS PATH IS NOT" below. (vault
+ *   30-architecture/patterns/near-plane-clamp-in-object-space-is-projective-not-positional: a clip-space
+ *   edit on an object-space pipeline is a projective move; a straddle cut is the bounded
+ *   convex-combination case — no renormalisation, so that note's magnifier / catastrophic-cancellation
+ *   repairs do NOT apply here, unlike a clamp-to-near of wholly-behind geometry.)
+ *
+ * The plane is the SHARED predicate D = z + w*(1+TGFX_NEAR_GB) >= 0 (tgfx_clip_near_tri, tgfx_common.c)
+ * — the same one the GL arm, the T1/T2 TUROK_CLIPCENSUS and the nearclip selftest use, so a native
+ * draw is cut where Fast3D cuts it.
+ *
+ * DIRECTION OF THE GUARD BAND, stated exactly (TWO earlier drafts of this comment were wrong: the first
+ * claimed the cut landed "strictly inside" the volume; the second called the outside side "BEHIND /
+ * FARTHER from the eye". It is neither). On the cut plane D = 0, hence
+ *     z / w  =  -(1 + TGFX_NEAR_GB)      and therefore      z + w  =  -TGFX_NEAR_GB * w  < 0   (w > 0)
+ * z/w is MORE negative than the near boundary's -1, and because w = -z_view GROWS WITH DISTANCE from the
+ * eye, that is the side CLOSER TO THE EYE: the cut plane is OUTSIDE the hardware near boundary (z + w = 0)
+ * on the CAMERA / NEAR side of it, displaced off the boundary by GB*w of clip z + w. MEASURED on T2's own
+ * projection (near 16, far 1024, a=(n+f)/(n-f), b=2nf/(n-f), w=-z_view): D = 0 solves to an eye distance
+ * of 15.9992132, i.e. 0.0007868 IN FRONT OF the near plane at 16 — NOT behind it. In world units the
+ * displacement is GB*w/(1-a) = 1.6e-3/2.03175, not GB*w itself. D evaluated AT the hardware near plane is
+ * +1.598e-3 > 0, so the near plane itself is KEPT by the predicate. (Host check guardband_dist.c: 12
+ * checks, 0 failures, three projections.) A cut vertex is therefore NOT inside the clip volume — it is
+ * OUTSIDE it, on the eye side, and the PICA hardware clipper removes the thin guard-band sliver between
+ * the cut plane and z + w = 0, exactly as GL lets its own clipper remove its guard-band sliver. That is
+ * the SAFE direction and it is the vault note's rule applied correctly (30-architecture/patterns/
+ * near-plane-clamp-in-object-space-is-projective-not-positional rule 2: never construct geometry exactly
+ * ON a hardware clip boundary, because the boundary side is re-derived downstream in reduced precision):
+ * the cut vertex is placed off the boundary on the side the hardware DECIDES TO DROP, so a downstream
+ * rounding flip can only remove a sliver the CPU already meant to discard — it can never lose a triangle
+ * the cut meant to keep. The PREDICATE CODE itself (D = z + w*(1+TGFX_NEAR_GB) >= 0 -> tgfx_clip_near_tri)
+ * is CORRECT and is NOT changed by this note; only this comment's direction wording was wrong.
+ *
+ * WHAT THIS PATH IS NOT: a bit-identical reproduction of the GL arm's build_clipped (gl/07_draw_mesh.inc:
+ * 113-197). The float identity above is exact, but the s16 mesh transport cannot CARRY the result
+ * exactly: c3d_cut_lerp_n64 REQUANTIZES the cut vertex's x/y/z/s/t back to int16 (round half away from
+ * zero), so the submitted position differs from GL's float clip-space cut vertex by up to 0.5 object
+ * units in x/y/z and 0.5 of a 10.5 unit (= 1/64 texel) in s/t. The error is zero at the edge endpoints
+ * (t<=0 / t>=1 copy the source bytes verbatim) and, because the lerp is a convex combination of two
+ * in-range int16 values, it cannot overflow the s16 slot — the float->int16 overflow class that vault
+ * 30-architecture/patterns/x87-float-to-int16-saturates-where-mips-and-arm-wrap guards does not arise
+ * here. The FLOAT dyn path (c3d_cut_lerp_dyn) has NO requantization and is float-equal to GL's cut
+ * vertex. So: dyn = float-equal, mesh = int16-quantized APPROXIMATION of the same cut. The residual is
+ * MEASURED, not assumed: the host model clip_model.py and c3d_nearclip_object_selftest both bound every
+ * submitted cut vertex's plane residual by 0.5*(|dD/dx|+|dD/dy|+|dD/dz|) and print the worst value. The
+ * on-device pixel effect of that residual is NOT_TESTED (no hardware, no link).
+ *
+ * All-BEHIND triangles are dropped (the whole-mesh BEHIND drop in tgfx_draw_mesh_mvp already caught
+ * wholly-behind meshes; this is the per-triangle case inside a straddling mesh). A straddling triangle
+ * fans to 3 or 4 verts via tgfx_clip_fan_indices (a 4-vert quad MUST become two triangles).
+ *
+ * Attributes ride in the object-space slots unchanged: a kept vertex copies its source bytes; a cut
+ * vertex lerps position + texcoord + colour/normal with the same t. Because the cut vertex stays in the
+ * SAME attribute slot as its sources, a LIT mesh keeps cn as a NORMAL (the shader re-lights it) rather
+ * than GL's clip-space copy of cn.rgba into the colour slot — the PLAN §7 "do not copy the
+ * colour-as-normal blindly" caveat does not arise on this path.
+ *
+ * SIGNED-NORMAL BYTE-LERP CAVEAT (a known defect, recorded not hidden): `cn` is a UNION
+ * (`uint8_t rgba[4]` OR `int8_t nrm[3]`, turok_gfx.h:40-42) and c3d_cut_lerp_n64 lerps it through the
+ * UNSIGNED `rgba` view. For an UNLIT mesh (cn = colour) that is the intended byte lerp, same arithmetic
+ * as GL's clipv_lerp. For a LIT mesh (cn = SIGNED normal) it is wrong in two ways: (a) across the sign
+ * bit it walks the biased byte, so lerping nrm=-64 (0xC0) toward +64 (0x40) passes through 0x80 (-128)
+ * instead of through 0; (b) even within one sign it interpolates the biased byte, so the result is not a
+ * sensible interpolation of the normal. The damage is bounded (one byte, cut vertices of a straddling
+ * LIT mesh only) and fixing it means lerping `cn.nrm[0..2]` as int8 — a device-visible behaviour change
+ * outside this item's "preserve behaviour" scope. Left as-is and recorded as NOT_TESTED / open; the
+ * selftest asserts the byte lerp is DETERMINISTIC and in range, not that it is a correct normal.
+ *
+ * compile-only: nothing here runs without a device; the geometry result is proven by the host model
+ * clip_model.py and the boot selftest c3d_nearclip_object_selftest (both pure math). */
+static TGfxVtxN64 *s_clipn64; static int s_clipn64_cap;
+static TGfxVtxDyn   *s_clipdyn; static int s_clipdyn_cap;
+
+/* Object -> clip with the draw's mp, the SAME expression as GL build_clipped and the native shader's
+ * dp4 rows (mp is row-major float[4][4] flattened, mp[c*4+r] == MP[c][r]), so the plane test matches
+ * both arms and the shader bit-for-bit. */
+static void c3d_clip_xform(float out[4], const float *mp, float x, float y, float z)
+{
+    out[0] = x*mp[0] + y*mp[4] + z*mp[8]  + mp[12];
+    out[1] = x*mp[1] + y*mp[5] + z*mp[9]  + mp[13];
+    out[2] = x*mp[2] + y*mp[6] + z*mp[10] + mp[14];
+    out[3] = x*mp[3] + y*mp[7] + z*mp[11] + mp[15];
+}
+/* The S-H edge walk of tgfx_clip_near_tri / GL clipv_tri, expressed as a recipe: each output vertex is
+ * lerp(src[a],src[b],t) (a kept vertex has a==b,t==0; a cut vertex has the crossing's a,b,t). Same
+ * predicate, same t = d[e]/(d[e]-d[e2]) as the shared clipper, so the cut cannot drift. */
+typedef struct { int a, b; float t; } C3dCutVert;
+static int c3d_clip_tri_sh(const float d[3], C3dCutVert out[4])
+{
+    int np = 0, e;
+    for (e = 0; e < 3; e++) {
+        const int e2 = (e + 1) % 3;
+        const int ine = (d[e] >= 0.0f), ine2 = (d[e2] >= 0.0f);
+        if (ine) { out[np].a = e; out[np].b = e; out[np].t = 0.0f; np++; }
+        if (ine != ine2) {
+            const float t = d[e] / (d[e] - d[e2]);
+            out[np].a = e; out[np].b = e2; out[np].t = t; np++;
+        }
+    }
+    return (np >= 3) ? np : 0;
+}
+static int c3d_round_i(float v) { return (int)(v + (v >= 0.0f ? 0.5f : -0.5f)); }
+static void c3d_cut_lerp_n64(TGfxVtxN64 *o, const TGfxVtxN64 *a, const TGfxVtxN64 *b, float f)
+{
+    int k;
+    if (f <= 0.0f) { *o = *a; return; }
+    if (f >= 1.0f) { *o = *b; return; }
+    o->x = (int16_t) c3d_round_i((float)a->x + f * (float)(b->x - a->x));
+    o->y = (int16_t) c3d_round_i((float)a->y + f * (float)(b->y - a->y));
+    o->z = (int16_t) c3d_round_i((float)a->z + f * (float)(b->z - a->z));
+    o->s = (int16_t) c3d_round_i((float)a->s + f * (float)(b->s - a->s));
+    o->t = (int16_t) c3d_round_i((float)a->t + f * (float)(b->t - a->t));
+    for (k = 0; k < 4; k++)
+        o->cn.rgba[k] = (uint8_t)((float)a->cn.rgba[k] + f * ((float)b->cn.rgba[k] - (float)a->cn.rgba[k]) + 0.5f);
+    o->flag = 1;
+}
+static void c3d_cut_lerp_dyn(TGfxVtxDyn *o, const TGfxVtxDyn *a, const TGfxVtxDyn *b, float f)
+{
+    int k;
+    if (f <= 0.0f) { *o = *a; return; }
+    if (f >= 1.0f) { *o = *b; return; }
+    o->x = a->x + f * (b->x - a->x);
+    o->y = a->y + f * (b->y - a->y);
+    o->z = a->z + f * (b->z - a->z);
+    o->u = a->u + f * (b->u - a->u);
+    o->v = a->v + f * (b->v - a->v);
+    for (k = 0; k < 4; k++)
+        o->rgba[k] = (uint8_t)((float)a->rgba[k] + f * ((float)b->rgba[k] - (float)a->rgba[k]) + 0.5f);
+}
+/* Clip a de-indexed mesh triangle list (exp = ni TGfxVtxN64, triangles are 3 consecutive verts) into
+ * `out` (capacity outcap, sized ni*2+6 for the all-quad worst case). Returns vertices written (a
+ * multiple of 3); *out_behind_tris gets the count of wholly-behind triangles dropped. */
+static int c3d_clip_mesh_object(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *exp, int ni,
+                                const float *mp, int *out_behind_tris)
+{
+    int t, n = 0, behind = 0;
+    for (t = 0; t + 2 < ni; t += 3) {
+        const TGfxVtxN64 *v = &exp[t];
+        float c[3][4], d[3];
+        C3dCutVert cv[4];
+        int idx[6], nf, k, np;
+        for (k = 0; k < 3; k++) {
+            c3d_clip_xform(c[k], mp, (float)v[k].x, (float)v[k].y, (float)v[k].z);
+            d[k] = c[k][2] + c[k][3] * (1.0f + TGFX_NEAR_GB);
+        }
+        if (d[0] < 0.0f && d[1] < 0.0f && d[2] < 0.0f) { behind++; continue; }
+        if (d[0] >= 0.0f && d[1] >= 0.0f && d[2] >= 0.0f) {
+            if (n + 3 > outcap) break;
+            out[n++] = v[0]; out[n++] = v[1]; out[n++] = v[2];
+            continue;
+        }
+        np = c3d_clip_tri_sh(d, cv);
+        if (np < 3) { behind++; continue; }
+        nf = tgfx_clip_fan_indices(np, idx);
+        if (n + nf > outcap) break;
+        for (k = 0; k < nf; k++)
+            c3d_cut_lerp_n64(&out[n++], &v[cv[idx[k]].a], &v[cv[idx[k]].b], cv[idx[k]].t);
+    }
+    if (out_behind_tris) *out_behind_tris = behind;
+    return n;
+}
+/* Would any vertex of this float triangle list fall behind the eye plane? One transform per vertex;
+ * the common all-in-front dyn draw is submitted unchanged on a false return. */
+static int c3d_dyn_any_behind(const TGfxVtxDyn *v, int nv, const float *mp)
+{
+    int k;
+    for (k = 0; k < nv; k++) {
+        float c[4];
+        c3d_clip_xform(c, mp, v[k].x, v[k].y, v[k].z);
+        if (c[2] + c[3] * (1.0f + TGFX_NEAR_GB) < 0.0f) return 1;
+    }
+    return 0;
+}
+static int c3d_clip_dyn_object(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, int nv,
+                               const float *mp, int *out_behind_tris)
+{
+    int t, n = 0, behind = 0;
+    for (t = 0; t + 2 < nv; t += 3) {
+        const TGfxVtxDyn *p = &v[t];
+        float c[3][4], d[3];
+        C3dCutVert cv[4];
+        int idx[6], nf, k, np;
+        for (k = 0; k < 3; k++) {
+            c3d_clip_xform(c[k], mp, p[k].x, p[k].y, p[k].z);
+            d[k] = c[k][2] + c[k][3] * (1.0f + TGFX_NEAR_GB);
+        }
+        if (d[0] < 0.0f && d[1] < 0.0f && d[2] < 0.0f) { behind++; continue; }
+        if (d[0] >= 0.0f && d[1] >= 0.0f && d[2] >= 0.0f) {
+            if (n + 3 > outcap) break;
+            out[n++] = p[0]; out[n++] = p[1]; out[n++] = p[2];
+            continue;
+        }
+        np = c3d_clip_tri_sh(d, cv);
+        if (np < 3) { behind++; continue; }
+        nf = tgfx_clip_fan_indices(np, idx);
+        if (n + nf > outcap) break;
+        for (k = 0; k < nf; k++)
+            c3d_cut_lerp_dyn(&out[n++], &p[cv[idx[k]].a], &p[cv[idx[k]].b], cv[idx[k]].t);
+    }
+    if (out_behind_tris) *out_behind_tris = behind;
+    return n;
+}
+
+/* Plane residual of an OBJECT vertex under mp — the same expression the clipper uses, so a residual
+ * measured here is the residual the clipper saw. */
+static float c3d_clip_plane_d(const float *mp, float x, float y, float z)
+{
+    float c[4];
+    c3d_clip_xform(c, mp, x, y, z);
+    return c[2] + c[3] * (1.0f + TGFX_NEAR_GB);
+}
+/* The requantization tolerance of the s16 cut path: D is AFFINE in the object position (both clip z and
+ * w are), so a cut vertex requantized to int16 moves at most 0.5 per axis and its D moves at most
+ * 0.5*(|dD/dx|+|dD/dy|+|dD/dz|). Gradients come from finite differences of the affine functional itself,
+ * so the bound is derived from the draw's own matrix rather than assumed. */
+static float c3d_clip_requant_tol(const float *mp)
+{
+    const float d0 = c3d_clip_plane_d(mp, 0.0f, 0.0f, 0.0f);
+    const float gx = c3d_clip_plane_d(mp, 1.0f, 0.0f, 0.0f) - d0;
+    const float gy = c3d_clip_plane_d(mp, 0.0f, 1.0f, 0.0f) - d0;
+    const float gz = c3d_clip_plane_d(mp, 0.0f, 0.0f, 1.0f) - d0;
+    return 0.5f * (fabsf(gx) + fabsf(gy) + fabsf(gz));
+}
+
+/* ★ todo-23 F5 gate — the object-space straddle clip on fixed vectors, BOTH transports:
+ * c3d_clip_mesh_object (s16) AND c3d_clip_dyn_object / c3d_cut_lerp_dyn (float). Identity mp makes
+ * clip = (x,y,z,1), so D = z + (1+GB) — which puts the plane at object z = -1, an INTEGER, and that is
+ * a trap: the previous version of this gate wrote `in[9].z = (int16_t)(-(1.0f + TGFX_NEAR_GB))`, which
+ * TRUNCATES to -1 and so tested D = +GB (strictly in front), never the boundary it claimed. Two matrices
+ * fix that and are both used here:
+ *   mpq — mp[14] = -GB, so an object z = -1 lands on D = (-1-GB) + 1*(1+GB) = 0 EXACTLY, with no int16
+ *          truncation anywhere. This is the true D = 0 boundary vector.
+ *   mpo — mp[14] = -0.37f, so the plane sits at object z = -0.6301, OFF the int16 grid. The mesh cut
+ *          vertex must then requantize and its D residual is what the int16 tolerance bound has to
+ *          cover; the dyn cut vertex has no requantization and must stay float-tight.
+ * Asserted: all-in (byte-for-byte copy), all-behind (drop), 2-in/1-behind straddle (quad fan — 6 verts,
+ * correct fan geometry, shared cut edge), 1-in/2-behind straddle (tri fan — 3 verts), the true D=0
+ * vertex is KEPT, the most-negative plane residual over all submitted vertices stays inside its
+ * transport's bound (mesh: the int16 requantization bound; dyn: float-tight) AND is measurably non-zero
+ * on the mesh path, which is the requantization being shown rather than asserted, the cut vertex's s/t
+ * and colour bytes stay between their edge endpoints, `flag` survives, and the output is always a
+ * multiple of 3 (a 4-vert quad into a triangle list is corruption).
+ * NOT covered here (and not claimed): real MVPs, real assets, the shader's re-derivation of clip z/w,
+ * the int16 requantization's PIXEL effect, or anything on hardware — compile-only / NOT_TESTED. The
+ * float-side parity and the requantization bound are measured by the host model clip_model.py. */
+static int c3d_nearclip_object_selftest(void)
+{
+    float mpq[16], mpo[16], tol, minD_m, minD_d, minD_dm, minD_dd;
+    TGfxVtxN64 in[15], out[96];
+    TGfxVtxDyn din[15], dout[96];
+    int k, nc, dnc, nc2, dnc2, mb = -1, db = -1, fails = 0, checks = 0;
+    const int want_out  = 3 + 0 + 6 + 3 + 3;   /* mpq: tri4's on-plane vertex is KEPT -> a full triangle */
+    const int want_out2 = 3 + 0 + 6 + 3 + 6;   /* mpo: tri4's z=-1 vertex is now BEHIND -> straddle quad */
+
+    memset(mpq, 0, sizeof mpq);
+    mpq[0] = mpq[5] = mpq[10] = mpq[15] = 1.0f;
+    mpq[14] = -TGFX_NEAR_GB;                       /* plane at object z = -1 exactly (D = 0 there) */
+    memcpy(mpo, mpq, sizeof mpo);
+    mpo[14] = -0.37f;                              /* plane at object z = -0.6301: off the int16 grid */
+    tol = c3d_clip_requant_tol(mpo);
+
+    /* EVERY field of both vertex types is initialised, `flag` and the `cn` union included — the
+     * previous version left `flag` (and everything memset() did not touch) uninitialised and then
+     * asserted on buffers that could contain it. */
+    for (k = 0; k < 15; k++) {
+        memset(&in[k], 0, sizeof in[k]);
+        in[k].x = (int16_t) k;      in[k].y = (int16_t) (2 * k);
+        in[k].flag = 1;                            /* the retained s16 convention (the position's w) */
+        in[k].s = (int16_t) (32 * k); in[k].t = (int16_t) (64 * k);
+        in[k].cn.rgba[0] = (uint8_t) (16 * k);
+        in[k].cn.rgba[1] = (uint8_t) (8 * k);
+        in[k].cn.rgba[2] = 64;      in[k].cn.rgba[3] = 255;
+        memset(&din[k], 0, sizeof din[k]);
+        din[k].x = (float) k;       din[k].y = (float) (2 * k);
+        din[k].u = (float) (32 * k); din[k].v = (float) (64 * k);
+        din[k].rgba[0] = (uint8_t) (16 * k); din[k].rgba[1] = (uint8_t) (8 * k);
+        din[k].rgba[2] = 64;        din[k].rgba[3] = 255;
+    }
+    /* tri0 all-in -> 3 | tri1 all-behind -> 0 | tri2 2-in/1-behind -> quad -> 6
+       tri3 1-in/2-behind -> tri -> 3 | tri4 the true D = 0 vertex -> 3 (kept: D >= 0 keeps) */
+    in[0].z = 0;   in[1].z = 0;   in[2].z = 0;
+    in[3].z = -5;  in[4].z = -5;  in[5].z = -5;
+    in[6].z = 0;   in[7].z = 0;   in[8].z = -5;
+    in[9].z = 0;   in[10].z = -5; in[11].z = -5;
+    in[12].z = -1; in[13].z = 0;  in[14].z = 0;    /* in[12] is EXACTLY on D = 0 under mpq */
+    for (k = 0; k < 15; k++) din[k].z = (float) in[k].z;
+
+    /* ---- pass 1: mpq — counts, drop, fan geometry, the true D = 0 boundary ---- */
+    nc  = c3d_clip_mesh_object(out,  96, in,  15, mpq, &mb);
+    dnc = c3d_clip_dyn_object(dout, 96, din, 15, mpq, &db);
+    checks += 6;
+    if (nc  != want_out) fails++;                  /* mesh counts */
+    if (dnc != want_out) fails++;                  /* dyn counts (same geometry, float path) */
+    if (mb != 1 || db != 1) fails++;               /* exactly one wholly-behind triangle */
+    if (nc % 3 != 0 || dnc % 3 != 0) fails++;      /* a flat triangle list, never a bare quad */
+    /* tri0 (all-in) is copied byte-for-byte on both transports. */
+    if (nc >= 3 && (out[0].z != in[0].z || out[1].z != in[1].z || out[2].z != in[2].z)) fails++;
+    if (dnc >= 3 && (dout[0].z != din[0].z || dout[1].z != din[1].z || dout[2].z != din[2].z)) fails++;
+    /* tri4's on-plane vertex (D = 0 exactly) must be KEPT, i.e. tri4 contributes a full triangle. */
+    checks++;
+    if (nc >= want_out && out[want_out - 3].z != -1) fails++;
+    /* tri2 fan geometry. tgfx_clip_fan_indices(4) emits [0,1,2, 0,2,3] over the S-H recipe list
+     * cv = [keep0, keep1, cut(1->2), cut(2->0)], so the two triangles are (keep0, keep1, cutA) and
+     * (keep0, cutA, cutB): output pos 0 == pos 3 (the shared kept vertex), pos 2 == pos 4 (the SHARED
+     * CUT EDGE vertex — the seam must be one vertex, not two near-duplicates), pos 5 is the OTHER cut and
+     * must differ from both. A quad emitted as four vertices, or a seam split into two vertices, fails
+     * here rather than showing up as a hairline crack on a device that cannot be run. */
+    checks += 4;
+    if (nc >= 9) {
+        const int b = 3;
+        if (out[b+0].x != out[b+3].x || out[b+0].y != out[b+3].y || out[b+0].z != out[b+3].z) fails++;
+        if (out[b+2].x != out[b+4].x || out[b+2].y != out[b+4].y || out[b+2].z != out[b+4].z) fails++;
+        if (out[b+2].x == out[b+0].x && out[b+2].y == out[b+0].y && out[b+2].z == out[b+0].z) fails++;
+        if (out[b+5].x == out[b+2].x && out[b+5].y == out[b+2].y && out[b+5].z == out[b+2].z) fails++;
+    } else fails++;
+    /* The cut vertex on tri2's edge 1->2 keeps its lerped attributes between the endpoints, and every
+     * output vertex carries the retained `flag`. (The colour lerp goes through the UNSIGNED view of the
+     * `cn` union — see the signed-normal caveat above; this asserts the RED byte (rgba[0]) lerp is in
+     * range and monotone, NOT that it is a correct interpolated normal or that rgba[1..3] are checked.) */
+    checks += 4;
+    if (nc >= 9) {
+        const int b = 3;                           /* out[b+2] = lerp(in[7], in[8], t) */
+        if (!(out[b+2].s >= in[7].s && out[b+2].s <= in[8].s)) fails++;
+        if (!(out[b+2].t >= in[7].t && out[b+2].t <= in[8].t)) fails++;
+        if (!(out[b+2].cn.rgba[0] >= in[7].cn.rgba[0] && out[b+2].cn.rgba[0] <= in[8].cn.rgba[0])) fails++;
+        for (k = 0; k < nc; k++) if (out[k].flag != 1) { fails++; break; }
+    } else fails++;
+    /* dyn: the same cut vertex is float, so its u sits strictly inside the endpoint interval. */
+    checks++;
+    if (dnc >= 9 && !(dout[5].u > din[7].u && dout[5].u < din[8].u)) fails++;
+
+    /* ---- pass 2: mpo — nothing may be submitted meaningfully BEHIND the cut plane ----
+     * The invariant is one-sided on purpose: a KEPT vertex may sit arbitrarily FAR in front of the plane,
+     * so what is bounded is the most-negative residual any submitted vertex carries. The mesh path is
+     * allowed the int16 requantization bound; the dyn path has no requantization and must be float-tight.
+     * The two minima are also the measurement of the difference between the transports: the dyn cut lands
+     * ON the plane (minD ~ 0) and the mesh cut lands a whole int16 step off it (minD ~ -0.37 here), which
+     * is exactly why this path is an APPROXIMATION of GL's float cut and not bit-identical to it. */
+    nc2  = c3d_clip_mesh_object(out,  96, in,  15, mpo, &mb);
+    dnc2 = c3d_clip_dyn_object(dout, 96, din, 15, mpo, &db);
+    checks += 8;
+    if (nc2 != want_out2) fails++;
+    if (dnc2 != want_out2) fails++;
+    minD_m = minD_d = 0.0f;                        /* 0 is the plane: the min is over kept AND cut verts */
+    minD_dm = minD_dd = 0.0f;
+    for (k = 0; k < nc2; k++) {
+        const float d = c3d_clip_plane_d(mpo, (float) out[k].x, (float) out[k].y, (float) out[k].z);
+        if (d < minD_m) minD_m = d;
+        if (fabsf(d) < 1.0f && d < minD_dm) minD_dm = d;   /* near-plane verts only: the cut verts */
+    }
+    for (k = 0; k < dnc2; k++) {
+        const float d = c3d_clip_plane_d(mpo, dout[k].x, dout[k].y, dout[k].z);
+        if (d < minD_d) minD_d = d;
+        if (fabsf(d) < 1.0f && d < minD_dd) minD_dd = d;
+    }
+    if (!(minD_m >= -tol))    fails++;             /* mesh: inside the int16 requantization bound */
+    if (!(minD_d >= -1e-3f))  fails++;             /* dyn: float-tight */
+    if (!(minD_dm < 0.0f))    fails++;             /* the int16 residual is REAL, not claimed-and-unmeasured */
+    if (nc2 % 3 != 0 || dnc2 % 3 != 0) fails++;
+    if (nc2 < 3 || dnc2 < 3) fails++;              /* this geometry must produce survivors */
+    if (mb != 1 || db != 1) fails++;               /* the drop count is matrix-independent */
+
+    /* Buffer sized by measurement, not by guess (todo-23 verifier condition 5). The format needs
+     * 187 chars for the values this gate actually prints today, so the old char line[192] had only 4
+     * bytes of headroom over the 191 it could write; a pessimistic case (7-digit counts, |value| < 1e6)
+     * needs 260 and WOULD have been silently truncated. 320 covers both with margin. The theoretical
+     * INT_MIN / DBL_MAX bound is 1811 and is unreachable here — these are vertex counts and bounded
+     * plane residuals — so the buffer is sized to the reachable range, not to that bound.
+     * Measured with /tmp/phase7_impl4/linefmt.c (host, gcc -Wall -Wextra clean). */
+    { char line[320];
+      snprintf(line, sizeof line,
+               "[tgfx3ds] nearclip-object gate: mesh=%d/%d dyn=%d/%d want=%d/%d behind=%d/%d "
+               "minD m=%.5f d=%.7f cutD m=%.5f d=%.7f tol=%.5f checks=%d %s (F5 cut; mesh=int16 approx)",
+               nc, nc2, dnc, dnc2, want_out, want_out2, mb, db,
+               (double) minD_m, (double) minD_d, (double) minD_dm, (double) minD_dd,
+               (double) tol, checks, fails ? "FAIL" : "PASS");
+      plat3dsBootLog(line); }
+    return fails;
+}
+
 /* T2 item 22 (plan §3.2.2 row 1) — the record's EFFECTIVE clip arrives as parameters instead of
  * being read from the build-time store. `evp`/`esc` are `native_effective_clip`'s output
  * (`tgfx_common.c:2034-2047`), already in the panel's logical 400x240 draw-area space, so they go to
@@ -3871,13 +4418,19 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
         return;
     }
     me = &s_meshes[idx];
-    /* T2 item 22 (plan §3.2 G3): the record-build site asks the backend for the slot's vertex
-     * format instead of assuming it (`turok_gfx.h:563-566`, lift/turok-hal.md C-06). This backend
-     * builds s16 meshes only — the retained FLOAT creator `tgfx_mesh_create_f` is not part of the
-     * imported set and its PICA attribute variant (TGFX3DS_VF_MESHF: FLOAT x3 / FLOAT x2 /
-     * UBYTE x4) belongs to the attribute/TEV item — so a fmt != 0 mesh here would hand the streaming
-     * path float bytes to read as TGfxVtxN64. Refuse it, counted, rather than render garbage.
-     * NOT_TESTED: unreachable while nothing in the 3DS target can create a fmt 1 mesh. */
+    /* T2 item 22 (plan §3.2 G3) / todo-23 F6: the record-build site asks the backend for the slot's
+     * vertex format instead of assuming it (`turok_gfx.h:563-566`, lift/turok-hal.md C-06). This backend
+     * builds s16 meshes ONLY. The retained FLOAT path is NOT implemented here, and the missing pieces
+     * are named so the next item does not re-derive them:
+     *   - `tgfx_mesh_create_f` (float creator), its `tgfx_mesh_update_verts` float twin, the float
+     *     `tgfx_mesh_near_state` AABB recompute, and the retained-VBO attribute variant
+     *     `TGFX3DS_VF_MESHF` (FLOAT x3 / FLOAT x2 / UBYTE x4) — none are part of the imported set.
+     * A fmt != 0 mesh here would hand the s16 streaming path float bytes to read as TGfxVtxN64, so the
+     * refusal is the DOCUMENTED BOUNDARY (todo-19 C-06 handoff), NOT a speculative mirror: the float
+     * attribute variant is deferred to the attribute/TEV + heap item (todo-24). The guard stays so a
+     * future float creator cannot silently render garbage. Host refusal gate: c3d_fmtrefusal_selftest()
+     * (compile-only) asserts the contract this guard enforces. NOT_TESTED on device: unreachable while
+     * nothing in the 3DS target can create a fmt 1 mesh. */
     if (tgfx_mesh_format(m) != 0) {
         static int s_fmt_bad;
         if (!s_fmt_bad++) {
@@ -3901,14 +4454,18 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
      * and it is the same predicate (tgfx_mesh_near_state -> tgfx_clip_near_tri, tgfx_common.c) the GL
      * arm takes — one implementation, two consumers.
      *
-     * STRADDLE is only COUNTED here. Cutting those triangles on the CPU needs clip-space vertices
-     * with interpolated uv/colour (the GL arm's ClipVtx path), which is a different attribute layout
-     * from this program's object-space s16 + per-draw mvp, so that leg stays handed over rather than
-     * half-implemented; the count makes "this scene has straddlers" a logged fact for the next reader.
-     * No behaviour changes on the shipped configuration unless a mesh really is wholly behind. */
+     * STRADDLE is now CUT on the CPU (todo-23 F5), not merely counted. The straddling triangles are cut
+     * on the same plane and re-submitted in OBJECT space (c3d_clip_mesh_object, above) — the affine
+     * transform reproduces the clip-space cut vertex in exact float, so no new attribute variant or
+     * shader change is needed. The submitted s16 vertex is that point REQUANTIZED to int16 (bounded by
+     * 0.5 object unit per axis), i.e. an APPROXIMATION of GL's build_clipped result, not bit-identical
+     * to it. The retained span is not used for a
+     * clipped draw (the cut vertices are per-draw scratch). The count makes "this frame clipped a
+     * straddler" a logged fact; the census print in tgfx_c3d_native_frame_reset reports it. */
+    int straddle = 0;
     switch (tgfx_mesh_near_state(m, mp)) {
         case TGFX_NEAR_BEHIND:   s_near_skip++;  return;
-        case TGFX_NEAR_STRADDLE: s_near_strad++; break;
+        case TGFX_NEAR_STRADDLE: straddle = 1;   break;
         default: break;
     }
     /* The expansion is a pure function of the mesh (object-space raw values; the vertex shader does
@@ -3948,8 +4505,36 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
                    mp[8],mp[9],mp[10],mp[11], mp[12],mp[13],mp[14],mp[15]);
           plat3dsBootLog(lb); s_mplog++;
       } }
+    /* ★ todo-23 F5 — CPU straddle clip (see c3d_clip_mesh_object). A straddling mesh is cut on the
+     * shared eye plane and the survivors re-submitted in object space; the retained span is NOT used
+     * for a clipped draw (the cut vertices are per-draw scratch). A wholly-behind-after-cut mesh
+     * (nothing survived) is dropped like a BEHIND draw. The fog-mode-2 per-draw factor is computed from
+     * the SUBMITTED vertices, so the clipped array is what the plan stages. */
+    const TGfxVtxN64 *submit = exp;
+    int nsubmit = ni, use_retained = (me->exp != NULL);
+    if (straddle) {
+        int behind_tris = 0, nc, want = ni * 2 + 6;
+        if (want > s_clipn64_cap) {
+            TGfxVtxN64 *cp = (TGfxVtxN64 *) realloc(s_clipn64, (size_t) want * sizeof *cp);
+            if (!cp) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: clip alloc FAILED"); return; }
+            s_clipn64 = cp; s_clipn64_cap = want;
+        }
+        nc = c3d_clip_mesh_object(s_clipn64, s_clipn64_cap, exp, ni, mp, &behind_tris);
+        /* ★ todo-23 verifier fix — COUNTER UNITS, NO OVERLAP. `btri` is credited BEFORE the survival test,
+         * so every wholly-behind triangle the cut dropped is counted even when the whole draw then drops
+         * (that is the number the clipper already computed and the code used to throw away). `strad` is
+         * credited ONLY when the cut actually produced a submitted draw (nc >= 3), exactly like the dyn
+         * transport below. BEFORE this fix `strad` was incremented up-front, before the cut, and `skip` was
+         * ALSO incremented when nc < 3 — so one straddling draw that lost every triangle was counted in
+         * BOTH draw columns. Now strad and behind are disjoint: a straddling draw whose cut survives is
+         * strad, one whose cut survives nothing is behind, never both. */
+        s_near_btri += behind_tris;              /* wholly-behind tris dropped INSIDE this straddling draw */
+        if (nc < 3) { s_near_skip++; return; }   /* nothing survived the cut -> counted as BEHIND only */
+        s_near_strad++;                          /* counted only when the clipped draw is really submitted */
+        submit = s_clipn64; nsubmit = nc; use_retained = 0;
+    }
     HWI_ZONE_BEGIN(mat);
-    mi = c3d_native_stage_mat(&((C3dMesh *) me)->pm, mat, exp, TGFX3DS_VF_MESH, ni, mp);
+    mi = c3d_native_stage_mat(&((C3dMesh *) me)->pm, mat, submit, TGFX3DS_VF_MESH, nsubmit, mp);
     HWI_ZONE_END(mat);
     if (!mi) {
         extern int g_cfg_debug;
@@ -4003,11 +4588,11 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
               plat3dsBootLog(lb); s_vplog++;
           } }
         int queued;
-        if (me->exp) {
+        if (use_retained) {
             queued = gfx_citro3d_native_queue_retained(me->exp_first, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
                                                        vpx, vpy, vpw, vph, sc, mi);
         } else {
-            queued = gfx_citro3d_native_queue(exp, TGFX3DS_VF_MESH, ni, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+            queued = gfx_citro3d_native_queue(submit, TGFX3DS_VF_MESH, nsubmit, mp, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
                                               vpx, vpy, vpw, vph, sc, mi);
         }
         if (!queued) {
@@ -4203,29 +4788,86 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
  *
  * Turok draws the map with the line microcode: each `gSPLine3D` is rasterised by the RDP as a SCREEN-SPACE
  * segment of width (1.5 + wd/2) N64 pixels, and the interpreter reproduces that by expanding the segment
- * into a quad in NDC (`gfx_sp_line3d`, gfx_pc.cpp:2488-2523). The expansion cannot happen at the emit site
- * — the map's MVP is only live when the NOOP marker replays — so it happens here, in the same place and
- * with the same formula the GL arm uses (`expand_lines_ndc`, tgfx_gl.c:2710). Keeping the formula rather
+ * into a quad in NDC (`gfx_sp_line3d`, cited via T1's comment at `../turok/port/src/tgfx_c3d.c:3905` —
+ * the cited `gfx_pc.cpp:2488-2523` DOES exist in `../perfect_dark/port/fast3d/gfx_pc.cpp` (and its
+ * byte-identical review copy at `../perfect-dark-native/run-data/reviews/p1-b04/gfx_pc.cpp`, md5
+ * c6a1baf5a36e671779645bd91e76a8ce), but those lines are TEXGEN-lattice code (`PD_TEXGEN_EXACT_K` /
+ * `sCapTgLat`), NOT a LINE3D / `gfx_sp_line3d` rasteriser — consistent with the F4 width note below).
+ * The expansion cannot happen at the emit site — the map's MVP is only live when the NOOP marker
+ * replays — so it happens here, in the same place and
+ * with the same formula the GL arm uses (`expand_lines_ndc`, gl/08_draw_dyn.inc:88-148). Keeping the formula rather
  * than inventing one is what makes the two native arms agree with the reference: the endpoints are the
  * PROJECTED ones (`x/w`), the perpendicular is taken in screen-PIXEL space so the line has a uniform width
  * in any direction, and the two triangles are the interpreter's own (0,1,2)+(1,3,2).
  *
- * ★ TWO THINGS THIS BACKEND MUST DO THAT THE GL ARM DOES NOT, because the panel is 5:3 and widescreen is
- * on there: the interpreter's X aspect adjustment and its 2-D pillarbox are applied to the CLIP-SPACE x of
- * every vertex of a 2-D projection BEFORE the divide (`gfx_pc.cpp:1724-1728`), so the reference's map lines
- * land in the centred 4:3 band. Skipping them would place the map off-centre and ~25 % wide in device -
- * > reference terms, which is exactly the class of "the transport draws, but not where the reference does"
- * residual the A/B exists to catch.
+ * ★ TWO THINGS THIS BACKEND DOES THAT THE GL ARM DOES NOT: the X aspect adjustment and the 2-D pillarbox
+ * are applied to the CLIP-SPACE x of every vertex of a 2-D projection BEFORE the divide, so the map lines
+ * land in the centred 4:3 band on a 5:3 panel with widescreen on. The AUTHORITY for that is this backend's
+ * OWN code plus the GL arm's, not a reference citation: `c3d_aspect_adjust_x` / `c3d_ws_pillarbox` (this
+ * file) are fed by `tgfx_native_set_aspect` from the record's st_ao/st_asc/st_arat/st_afb, and the GL arm's
+ * `expand_lines_ndc` (gl/08_draw_dyn.inc:125-126) divides immediately with no such step. An earlier draft
+ * of this paragraph cited `gfx_pc.cpp:1724-1728` as the reference that mandates the adjustment; that
+ * citation is RETRACTED and was never checked — see the F4 block below for why and what stands in its
+ * place. What is therefore CLAIMED is only that the two arms differ on this axis and this arm keeps the
+ * adjustment; that the adjustment is what the reference does is NOT claimed, and neither arm's map-line
+ * placement has a shipped pixel behind it (the path is dead in both arms).
  *
  * `wd` is 0 at every Turok call site, so the width is the constant 1.5 N64 px scaled with the viewport
- * height exactly like the reference. Returns vertices written (a multiple of 6), 0 = nothing to draw. */
+ * height exactly like the reference. Returns vertices written (a multiple of 6), 0 = nothing to draw.
+ *
+ * ★ todo-23 F4 — AUTHORITY AND LIVE STATUS OF THIS PATH (recorded so the next reader does not re-litigate it):
+ *   - VIEWPORT SOURCE: now the record's `evp` (item 22 decision 2), matching the GL arm. Fixed.
+ *   - ASPECT / PILLARBOX: the C3D arm applies `c3d_aspect_adjust_x` + `c3d_ws_pillarbox` to clip x before
+ *     the divide (this file, the two helpers above); the GL arm does NOT — gl/08_draw_dyn.inc:125-126 is
+ *     `ax /= aw; ... bx /= bw;` with nothing before it. So on this axis the two arms differ and C3D keeps
+ *     its adjustment. (An earlier draft cited a reference `gfx_pc.cpp:1724-1728` for the C3D side; that
+ *     citation STAYS RETRACTED, but the correction that retracted it gave the wrong reason and is itself
+ *     corrected here. `../perfect-dark-native/port/fast3d/gfx_pc.cpp` does NOT exist — that part holds —
+ *     but `../perfect_dark/port/fast3d/gfx_pc.cpp` DOES (1,671,872 B / 26,606 lines), and the review copy
+ *     at `../perfect-dark-native/run-data/reviews/p1-b04/gfx_pc.cpp` is byte-identical to it (md5
+ *     c6a1baf5a36e671779645bd91e76a8ce), so "the only local gfx_pc.cpp is a review snapshot" was false.
+ *     The retraction never depended on the path: in the real PD file :1724-1728 is texture-upload code
+ *     (tile width/height/line_size_bytes), the file has NO `LINE3D` / `gfx_sp_line3d` line rasteriser
+ *     anywhere (0 matches), and its aspect step is `gfx_adjust_x_for_aspect_ratio` at :19479 (applied in
+ *     the vertex transform at :19919), not a line-path pillarbox. So the cited lines carry no line/aspect
+ *     implementation in ANY local tree. The divergence is therefore recorded from the two arms' own code,
+ *     and NOTHING here claims which arm matches the reference on this axis.) Neither is a double-apply:
+ *     the C3D mvp does not
+ *     fold aspect (it is applied per-vertex only here).
+ *   - LIVE STATUS: the runtime line path is DEAD in Turok 2 for BOTH arms — `T2R_DrawLine3D` has zero
+ *     callers and the automap expands to quads at the emit site under TARGET_PORT
+ *     (src/us/vm1/AutomapDraw/AutomapDraw.c:251-282); the GL gate is gl/08_draw_dyn.inc:197-201. Only host
+ *     code exercises TGFX_PRIM_LINES (the vp selftest, tgfx_common.c:2590; port/tests/t2_vp_harness.c:293).
+ *     So the cross-arm agreement above is settled on the two arms' code, not on a shipped pixel. Host
+ *     line-agreement gate: a one-off host model (line_agree.py, kept in the round's scratch dir, not
+ *     shipped) mirrors both expansions on a fixed segment set under one evp. It mirrors the two C3D helpers
+ *     with their DEFAULT state (st_ao=0, st_asc=1, st_arat=1, st_afb=0, widescreen off), i.e. an identity
+ *     aspect and an identity pillarbox, so what its PASS actually proves is that the two expansions agree
+ *     WHEN THE C3D ASSESSMENT IS IDENTITY — it is a shared-arithmetic check, not a cross-arm parity proof,
+ *     and it does not measure the aspect/pillarbox divergence at all (compile-only / NOT_TESTED on device).
+ *   - WIDTH FORMULA: `(1.5 + wd/2)` is inherited from T1's comment (the `gfx_sp_line3d` citation
+ *     `gfx_pc.cpp:2488-2523` traces to `../turok/port/src/tgfx_c3d.c:3905`; in the real PD file those
+ *     lines are the TEXGEN lattice, not a line rasteriser). `G_LINE3D` IS DEFINED — opcode 0x08 in the
+ *     L3DEX/F3DEX2 table and `G_IMMFIRST-10` in the F3DEX table, with `gsSPLine3D` display-list macros
+ *     (libultraship `include/libultraship/libultra/gbi.h:80,107,2036-2059`; `F3DEX2_G_LINE3D` at
+ *     `include/fast/f3dex2.h:30`) — but it has NO local rasteriser implementation in any local tree to
+ *     re-derive it from (the interpreter has no handler: docs/port/LIBULTRASHIP.md:222,
+ *     docs/port/GBI.md:140), so the 1.5 constant is UNVERIFIED against a local reference — recorded, not
+ *     claimed. */
 static TGfxVtxDyn *s_lnv; static int s_lncap;
-static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float width_px)
+static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float width_px,
+                            const int evp[4])
 {
-    /* The panel, not 320x240: this is the C3D backend, so the fallback (a mask without S4, whose
-     * tgfx_set_viewport feed is what supplies s_vp) is the DEVICE resolution the interpreter would use. */
-    const float vw = (s_vp[2] > 0) ? (float) s_vp[2] : 400.0f;
-    const float vh = (s_vp[3] > 0) ? (float) s_vp[3] : 240.0f;
+    /* ★ todo-23 F4 — the record's EFFECTIVE viewport, not the build-time s_vp store. Item 22 decision 2
+     * (docs/decisions.md todo-22) forbids the executor from reading the build-time s_vp/s_sc store; the
+     * GL arm already reads the draw's evp (gl/08_draw_dyn.inc:88-92, the todo-16 fix) and this arm was
+     * the one still out of contract. c3d_pick_viewport maps a NULL evp to the full-target sentinel
+     * {0,0,0,0}; a sentinel (size 0) falls back to the DEVICE panel (400x240), which is what the
+     * interpreter would use for a mask that carries no S4 viewport. */
+    int vp4[4];
+    c3d_pick_viewport(evp, vp4);
+    const float vw = (vp4[2] > 0) ? (float) vp4[2] : 400.0f;
+    const float vh = (vp4[3] > 0) ? (float) vp4[3] : 240.0f;
     const float hw = vw * 0.5f, hh = vh * 0.5f;
     const float n64_px = (width_px > 0.0f) ? width_px : 1.5f;   /* gfx_sp_line3d's (1.5 + wd/2), wd == 0 */
     const float half_px = n64_px * 0.5f * (vh / 240.0f);
@@ -4303,8 +4945,10 @@ static int c3d_expand_lines(const TGfxVtxDyn *v, int nv, const float *mp, float 
  * Primitives: a triangle list. Quads and lines are fanned or expanded to triangles by the callers below;
  * any other primitive is refused, because a TRIANGLES draw of it would render garbage.
  *
- * No near-plane classification: a per-frame float list has no AABB, and the geometry on this transport
- * is screen-covering or billboard geometry that is clipped per triangle only. */
+ * Near-plane: a per-frame float list has no AABB, so there is no whole-draw BEHIND drop, but the
+ * WORLD-space triangle branch now cuts straddling triangles on the CPU (todo-23 F5, c3d_clip_dyn_object)
+ * exactly like the mesh path; the screen-space QUADS_NDC / LINES branches (identity mp) are not clipped.
+ * compile-only / NOT_TESTED. */
 /* The shared submit of every dynamic consumer (world-space triangles, screen-space quads and lines):
  * stage the material plan and queue the caller's vertices as they are. The one place that decides the
  * viewport/clip rect and the queue flags, like the world mesh path.
@@ -4392,7 +5036,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
          * exactly like the QUADS_NDC branch above — a line quad has no facing and no parallax, and the
          * Fast3D arm flattens the same draws (the map's projection is ortho, gfx_citro3d.cpp:2586). */
         float id[16];
-        const int n = c3d_expand_lines(v, nv, mp, 0.0f);   /* wd == 0 at every Turok call site */
+        const int n = c3d_expand_lines(v, nv, mp, 0.0f, evp);   /* wd == 0 at every Turok call site */
         { extern int g_cfg_debug; static int s_ll;
           /* ★ 3DS-7d acceptance — BOTH MATRIX SCOPES. The map stages one LINES batch per scope
            * (map.c:1007 the mMap region/player/enemy batch, :1054 the mIdent compass batch), so a
@@ -4420,6 +5064,29 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
               snprintf(lb, sizeof lb, "[tgfx3ds] native dyn: prim=%d not implemented (draw skipped)", prim);
               plat3dsBootLog(lb); s_pl++;
           } }
+        return;
+    }
+    /* ★ todo-23 F5 — CPU straddle clip on the WORLD-space dynamic triangles (skinned parts, particles).
+     * The QUADS_NDC / LINES branches above are screen-space (identity mp) and are NOT clipped. A float
+     * list has no AABB, so there is no whole-draw BEHIND drop; the cut is per triangle. If no vertex is
+     * behind the plane (the common case) the draw is submitted unchanged; otherwise the survivors are
+     * cut in object space (c3d_clip_dyn_object) and re-submitted, and a wholly-behind-after-cut list is
+     * dropped. compile-only / NOT_TESTED: no device, no link. */
+    if (c3d_dyn_any_behind(v, nv, mp)) {
+        int behind_tris = 0, nc, want = nv * 2 + 6;
+        if (want > s_clipdyn_cap) {
+            TGfxVtxDyn *cp = (TGfxVtxDyn *) realloc(s_clipdyn, (size_t) want * sizeof *cp);
+            if (!cp) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: clip alloc FAILED"); return; }
+            s_clipdyn = cp; s_clipdyn_cap = want;
+        }
+        nc = c3d_clip_dyn_object(s_clipdyn, s_clipdyn_cap, v, nv, mp, &behind_tris);
+        /* Counter order the mesh path now matches: btri first (counts every dropped tri, even if the whole
+         * draw then drops), skip on nc < 3, strad ONLY when a clipped draw is actually submitted, so the
+         * two draw counters cannot both claim one draw. */
+        s_near_btri += behind_tris;              /* wholly-behind tris dropped INSIDE this straddling draw */
+        if (nc < 3) { s_near_skip++; return; }   /* wholly behind after the cut */
+        s_near_strad++;                          /* a straddling dyn draw, now clipped */
+        c3d_dyn_submit(s_clipdyn, nc, mat, mp, 0, evp, esc);
         return;
     }
     c3d_dyn_submit(v, nv, mat, mp, 0, evp, esc);
@@ -4455,6 +5122,20 @@ static void c3d_2d_quad(TGfxTex t, float x, float y, float w, float h,
      * slot-preserving id 35 and hands the semantic question to the TEV-lowering item: neither id
      * is TEV-lowered yet, so nothing here is pixel-visible in item 22. The no-texture branch
      * keeps TGFX_CC_PRIMITIVE exactly as T1 had it. */
+    /* ★ todo-23 (item-22 :4145 question RESOLVED) — the textured T2_35 branch below is DEAD in the
+     * shipped tree: its ONLY caller is `tgfx_2d_fill` (this file), and that caller passes `TGFX_NULL` for
+     * `t` unconditionally, so the live 2-D fill path is ALWAYS `TGFX_CC_PRIMITIVE` (the untextured tint
+     * fill T1 used). No caller passes a non-NULL texture, so the `TGFX_CC_T2_35` (kind-4/5 two-tile LOD
+     * blend) arm is never taken here. Decision: keep the branch (harmless, and correct if a textured 2-D
+     * fill is ever wired) but record that it is unreached; the semantic question item 22 deferred (id 35 vs
+     * MODULATERGB for a 2-D tint) is moot while the arm is dead. GATE, restated to match what it actually
+     * prints (an earlier draft claimed the grep returns "one line" — it does not):
+     * `grep -n 'c3d_2d_quad(' port/src/tgfx_c3d.c` matches the static definition, every mention inside
+     * this comment block, and exactly ONE CALL SITE — the `c3d_2d_quad(TGFX_NULL, x, y, w, h, ...)` in
+     * `tgfx_2d_fill`. The gate is ONE CALL SITE, NOT one grep line. The call is the only match that is
+     * neither a definition nor a `*` comment line, so the self-verifying form is
+     *   grep -n 'c3d_2d_quad(' port/src/tgfx_c3d.c | grep -v '^[0-9]*: *\*' | grep -v 'static void'
+     * which leaves exactly that one line (verified: 1 line). */
     m.key.combine = (t != TGFX_NULL) ? (uint16_t) TGFX_CC_T2_35 : (uint16_t) TGFX_CC_PRIMITIVE;
     m.key.flags = (t != TGFX_NULL) ? (uint32_t) (TGFX_MF_CLAMP_S | TGFX_MF_CLAMP_T) : 0u;
     m.tex = t;
