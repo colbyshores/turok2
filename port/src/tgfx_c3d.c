@@ -4176,6 +4176,43 @@ static int c3d_clip_dyn_object(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v,
     return n;
 }
 
+/* The part of a dynamic list between the eye and the near plane. The RDP and the PC context (GL_DEPTH_CLAMP)
+ * draw it at near depth; PICA cuts it off. Cuts each triangle to D < 0 and w >= C3D_SHELL_W in object space;
+ * the caller draws the result with a matrix that puts z just behind the near plane. Returns the vertices written. */
+#define C3D_SHELL_W 0.0625f
+static int c3d_clip_dyn_shell(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, int nv, const float *mp)
+{
+    int t, n = 0;
+    for (t = 0; t + 2 < nv; t += 3) {
+        TGfxVtxDyn poly[2][5];
+        int np = 3, pass, k;
+        memcpy(poly[0], &v[t], 3 * sizeof *v);
+        for (pass = 0; pass < 2 && np >= 3; pass++) {
+            const TGfxVtxDyn *in = poly[pass & 1];
+            TGfxVtxDyn *o = poly[!(pass & 1)];
+            float d[5];
+            int m = 0;
+            for (k = 0; k < np; k++) {
+                float c[4];
+                c3d_clip_xform(c, mp, in[k].x, in[k].y, in[k].z);
+                d[k] = pass ? c[3] - C3D_SHELL_W : -(c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
+            }
+            for (k = 0; k < np; k++) {
+                const int k2 = (k + 1) % np;
+                if (d[k] >= 0.0f) o[m++] = in[k];
+                if ((d[k] >= 0.0f) != (d[k2] >= 0.0f))
+                    c3d_cut_lerp_dyn(&o[m++], &in[k], &in[k2], d[k] / (d[k] - d[k2]));
+            }
+            np = m;
+        }
+        if (n + 3 * (np - 2) > outcap) break;
+        for (k = 1; k + 1 < np; k++) {   /* two passes: the result is back in poly[0] */
+            out[n++] = poly[0][0]; out[n++] = poly[0][k]; out[n++] = poly[0][k + 1];
+        }
+    }
+    return n;
+}
+
 /* Plane residual of an OBJECT vertex under mp — the same expression the clipper uses, so a residual
  * measured here is the residual the clipper saw. */
 static float c3d_clip_plane_d(const float *mp, float x, float y, float z)
@@ -5042,10 +5079,11 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
      * The QUADS_NDC / LINES branches above are screen-space (identity mp) and are NOT clipped. A float
      * list has no AABB, so there is no whole-draw BEHIND drop; the cut is per triangle. If no vertex is
      * behind the plane (the common case) the draw is submitted unchanged; otherwise the survivors are
-     * cut in object space (c3d_clip_dyn_object) and re-submitted, and a wholly-behind-after-cut list is
-     * dropped. compile-only / NOT_TESTED: no device, no link. */
+     * cut in object space (c3d_clip_dyn_object) and re-submitted, and the part between the eye and the
+     * near plane follows at near depth (c3d_clip_dyn_shell). */
     if (c3d_dyn_any_behind(v, nv, mp)) {
-        int behind_tris = 0, nc, want = nv * 2 + 6;
+        int behind_tris = 0, nc, ns, k, want = nv * 3;   /* the shell part: up to 5 corners a triangle */
+        float shell[16];
         if (want > s_clipdyn_cap) {
             TGfxVtxDyn *cp = (TGfxVtxDyn *) realloc(s_clipdyn, (size_t) want * sizeof *cp);
             if (!cp) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native dyn: clip alloc FAILED"); return; }
@@ -5056,9 +5094,16 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
          * draw then drops), skip on nc < 3, strad ONLY when a clipped draw is actually submitted, so the
          * two draw counters cannot both claim one draw. */
         s_near_btri += behind_tris;              /* wholly-behind tris dropped INSIDE this straddling draw */
-        if (nc < 3) { s_near_skip++; return; }   /* wholly behind after the cut */
-        s_near_strad++;                          /* a straddling dyn draw, now clipped */
-        c3d_dyn_submit(s_clipdyn, nc, mat, mp, 0, evp, esc);
+        if (nc >= 3) {
+            s_near_strad++;                      /* a straddling dyn draw, now clipped */
+            c3d_dyn_submit(s_clipdyn, nc, mat, mp, 0, evp, esc);
+        } else s_near_skip++;                    /* nothing past the near plane */
+        ns = c3d_clip_dyn_shell(s_clipdyn, s_clipdyn_cap, v, nv, mp);
+        if (ns < 3) return;
+        memcpy(shell, mp, sizeof shell);
+        /* z = -0.9 w, not -w: the shader's 24-bit floats cannot keep a vertex exactly on the plane. */
+        for (k = 0; k < 4; k++) shell[k * 4 + 2] = -0.9f * mp[k * 4 + 3];
+        c3d_dyn_submit(s_clipdyn, ns, mat, shell, 0, evp, esc);
         return;
     }
     c3d_dyn_submit(v, nv, mat, mp, 0, evp, esc);
