@@ -17,7 +17,7 @@ Current goldens (since todo-33; sha256, first 16 digits). Recipe: `--game --draw
 | 1201 | none | `073992ab0167e524` |
 | 1801 | none | `8fa97b79ec5e352c` |
 | 2101 | none | `b781d2fd7d1de3ca` |
-| 3DS 1201 / 1801 / 2403 in Mandarine | none | `438d7f216733defb` / `167ce76410092201` / `2870e835b4a27b34` |
+| 3DS 1201 / 1801 / 2403 in Mandarine, `-DT2_EMU_OLD3DS=ON`, `skip_pak 1`, `pak 1`, `capture_only 1` | none | `b4dae445e1b1696b` / `8592bf5c41c956c0` / `2d811d1f57026f68` |
 
 Superseded: `4525fa3e...` and everything older. Compare with the GBI binary's next drawn frame, not the same number (D-31-0).
 
@@ -353,7 +353,7 @@ Superseded: `4525fa3e...` and everything older. Compare with the GBI binary's ne
 
 - **Textures live as long as their cache block** (D-40-1): uploads down from 2,332 to 68 in 400 frames.
 - **todo-32 — `tools/port/gates.sh <build dir>`** runs every PC check in one go.
-- **todo-33/34 — the whole game against the old build:** 580,000 state lines identical, every frame drawn to the good ending, 144 pictures
+- **todo-33/34 — the whole game against the old build:** 580,000 state lines identical (the later menu fixes change 2,460, D-35-2), every frame drawn to the good ending, 144 pictures
   compared. It found one renderer defect, walls that vanished when the player stood against them (D-33-1, fixed).
 - **todo-35 — the whole game under AddressSanitizer:** three old bugs outside the renderer, fixed (D-35-1).
 - **todo-37 — swapping works** under Xvfb, with and without the window (D-37-1).

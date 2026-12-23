@@ -1941,14 +1941,20 @@ through eight levels. Checked at the two places (levels 135 and 60): error again
 ## 2026-12-23: todo-32, 34, 35, 37 — gates, playthrough, memory checker, swap
 
 **D-32-1 — one command.** `tools/port/gates.sh <build dir>` runs every PC check (no display lists, no switches, alignment, self-tests,
-five golden pictures) in about ten seconds on displays of its own. A golden changes only together with docs/STATUS.md and its reason here.
+five golden pictures) in about ten seconds on displays of its own, and builds first. A golden changes only together with docs/STATUS.md and its reason here.
 
 **D-34-1 — the whole game with every frame drawn.** The route of D-33-0 in four parts, each drawing its own quarter: 290,000 frames, rc 0,
-state identical to the old build throughout, the good ending included.
+state identical to the reference of D-35-2 throughout, the good ending included. Built from `4a89afd0`.
 
 **D-35-1 — the whole game under AddressSanitizer** (`T2_ASAN=ON`, the same route, 120 of every 1500 frames drawn, `T2_TEX_VERIFY` on: no
 texture slot was ever stale). It found three bugs, none in the renderer, all older than it: a saved note read past its image, the note
-name check read one character too many, and the menu poll callback was called without its menu. @@ASAN@@
+name check read one character too many, and the menu poll callback was called without its menu. After the fixes the whole run ends with rc
+0, no report and the state of the reference in D-35-2. Built from `4a89afd0`. The self-tests and a four-player match are clean too.
+
+**D-35-2 — menus on a 64-bit host.** Eight more menu callbacks used N64 offsets (found in review). All views of `Menu` in `src/us/vm1` have
+been checked against the struct since; `PakMenu_IsSavePortalMenu` and `PakMenu_GetPort` still have N64 offsets, and no caller; other modules were checked by the port's own `n64viewcheck.py` rounds, not again here. These fixes change the game's state against the old build:
+2,460 of the 580,000 lines, one actor hash while a save portal is open. The old build with the same fixes in its menus gives the new
+build's state in all 580,000 lines, so the reference for D-34-1 and D-35-1 is that one, not the plain `pre-native-baseline`.
 
 **D-37-1 — swapping no longer blocks.** The note about `SDL_GL_SwapWindow` hanging under Xvfb is out of date: 900 frames with real swaps end
 with rc 0, with the window and with `--no-window`. `T2_NO_SWAP=1` is only faster. The swap interval is 0; tearing and pacing on a real

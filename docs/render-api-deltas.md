@@ -1,7 +1,7 @@
 # Render API: where this port differs from ../turok
 
 For anyone who moves renderer code between the two repositories. The API is `port/include/turok_gfx.h`; the copy came from
-../turok at `2588b7f7`. It had 101 functions, it has 115 now. Everything not listed here has the same signature and meaning.
+../turok at `2588b7f7`. It had 101 functions, it has 116 now. Everything not listed here has the same signature and meaning.
 
 ## Changed signatures
 
@@ -19,8 +19,9 @@ For anyone who moves renderer code between the two repositories. The API is `por
 | `tgfx_get_viewport`, `tgfx_get_scissor` | the draw records the values it was staged with |
 | `tgfx_depth_clear_full_target` | tells a full clear from a partial one, for both backends |
 | `tgfx_mesh_create_f`, `tgfx_mesh_update_verts_f`, `tgfx_mesh_format` | kept meshes with float vertices that change every frame (skinned models). PC only, tested, not used by the game: for the performance pass |
-| `tgfx_native_stage_enable` | nothing is staged for a frame that is not shown; skipped frames piled up 65,534 draws |
+| `tgfx_native_stage_enable`, `tgfx_native_staging` | nothing is staged for a frame that is not shown; skipped frames piled up 65,534 draws |
 | `turok_native_walk_render_id`, `tgfx_drawstate_last_renderid`, `tgfx_drawstate_frame_cycle_raw` | Turok 2 names its render modes by number; the render-mode table is indexed by it (todo-11) |
+| `tgfx_clip_eye_tri` | the cut at the eye plane, below |
 | `tgfx_lightzero_selftest`, `tgfx_clipcensus_*` | self-test and measurement, no effect on the picture |
 
 ## Added states
@@ -36,6 +37,7 @@ For anyone who moves renderer code between the two repositories. The API is `por
 
 | what | here | ../turok | reason |
 |---|---|---|---|
+| geometry nearer than the near plane | drawn at the nearest depth, cut only at the eye (`TGFX_EYE_W`) | cut away at the near plane | the N64 microcode does not clip there; a wall the player stood against vanished (D-33-1) |
 | zero light direction | gives zero | gives NaN | D-31-2 |
 | fog and vertex light on the PC | cut to whole bytes, always | behind uniforms that stay off | measured closer to the N64 interpreter, D-31-1 |
 | back faces of dynamic draws | culled when the material says so, PC and 3DS | never culled | skinned models showed stray triangles, D-31-3 |

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# gates.sh <ninja build dir> [archive.o2r] [rom.z64]: every check a renderer change must pass on the PC, in about a minute.
-#   no display lists and no interpreter (check_no_gbi.sh), no picture-changing switch (check_no_switches.sh), the alignment of
+# gates.sh <ninja build dir> [archive.o2r] [rom.z64]: every check a renderer change must pass on the PC, in about ten seconds.
+#   Builds first. Then: no display lists and no interpreter (check_no_gbi.sh), no picture-changing switch (check_no_switches.sh), the alignment of
 #   the data image (check_align.py), the self-tests, and the golden pictures of docs/STATUS.md.
 # Runs on Xvfb displays of its own (never on a real one). Exit 0 only if everything passes. The goldens hold for Mesa's
 # software renderer; on another GL driver the pictures may differ without being wrong.
 set -u
 [ $# -ge 1 ] || { sed -n '2,6p' "$0"; exit 2; }
-B="$(realpath "$1")"; A="${2:-/tmp/t2out/turok2.o2r}"; cd "$(dirname "$0")/../.." || exit 2
-R="$(realpath "${3:-baserom.us.z64}")"; BIN="$B/app/turok2"; W="$(mktemp -d)"; NEW="START@4400 A@4500 A@4700 A@4800"
+B="$(realpath "$1")"; A="$(realpath "${2:-/tmp/t2out/turok2.o2r}")"; R="${3:+$(realpath "$3")}"; cd "$(dirname "$0")/../.." || exit 2
+R="${R:-$(realpath baserom.us.z64)}"; BIN="$B/app/turok2"; W="$B/gates"; NEW="START@4400 A@4500 A@4700 A@4800"
 for f in "$BIN" "$A" "$R"; do [ -f "$f" ] || { echo "gates: no such file: $f" >&2; exit 2; }; done
+mkdir -p "$W"; find "$W" -maxdepth 1 -type f \( -name 'g*' -o -name 'r?' -o -name '*.log' \) -delete   # an older run's results
+grep -qx "CMAKE_HOME_DIRECTORY:INTERNAL=$PWD/port" "$B/CMakeCache.txt" || { echo "gates: $B is not a build of $PWD" >&2; exit 2; }
+ninja -C "$B" turok2 > "$W/build.log" 2>&1 || { echo "FAIL  the build ($W/build.log)"; exit 1; }     # never test an old binary
+miss="$(ldd "$BIN" | grep "not found")"; [ -z "$miss" ] || { echo "FAIL  the game cannot start, set LD_LIBRARY_PATH:"; echo "$miss"; exit 1; }
 export SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 T2_NO_SWAP=1; unset WAYLAND_DISPLAY
 
 xrun() {    # xrun <log> <args...>: the game on a display that Xvfb picks itself

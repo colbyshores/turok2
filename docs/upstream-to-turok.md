@@ -16,6 +16,8 @@ For the owner of ../turok, which this project does not change. Each line was fou
 
 ## Only if ../turok meets the same situation
 
+- **Meshes cut at the near plane** (`tgfx_clip_near_tri`): this port must not do it (D-33-1). ../turok copied the cut from its own interpreter,
+  so it may be right there; its microcode decides.
 - **Depth writes forced on after a depth clear** (`port/src/tgfx_c3d.c`): right for a game that clears in mid-frame, wrong for one that
   clears at the start.
 - **Back-face culling of 3DS meshes:** ../turok measured it as making no difference to its pictures. It mattered here for decals.
