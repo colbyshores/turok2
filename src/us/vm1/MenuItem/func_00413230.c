@@ -21,8 +21,6 @@
 #include "structs/menu.h"
 #include "structs/menu_model.h"
 #include "structs/camera.h"
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "globals/game.h"
 #include "globals/menu.h"
 #include "globals/scene.h"

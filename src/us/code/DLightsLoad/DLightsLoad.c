@@ -2,8 +2,6 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "globals/render.h"
 #include "t2native.h"
 

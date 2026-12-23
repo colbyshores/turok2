@@ -18,7 +18,6 @@
 #include "structs/game_object.h"
 #include "globals/swoosh.h"
 #include "globals/math.h"
-#include "gfx.h"
 #include "t2native.h"
 /* WRONG CUT: REAL CScene__LoadLightSettings size 0x18C (splat cut it into CScene__LoadLightSettings + func_0042AB2C). */
 #include "common.h"
@@ -71,7 +70,6 @@
 /* do { } while (0) blocks around the region setup and the second table lookup raise those pseudos' priority (GCC weights refs by loop depth) without a scheduling barrier at the call's argument moves; RW-shaped object loop (off = k), do/while loops with explicit k = 0 before the count load. */
 /* Loop shapes after thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00289054.c, func_00289054, with Turok 2's layouts. */
 #include "common.h"
-#include "gbi_t2.h"
 #include "structs/camera.h"
 /* FAKEMATCH (round 21 audit): 1 register pin (`register ... asm("$n")`); without them: CScene__DrawGeometry
  * 54 of 385 words. */
@@ -609,7 +607,6 @@ void CScene__Update(CScene *world) {
 
     old = gLitVerticesKey;
     input = &gEngineApp_m_Settings;
-    gSceneGeometryDL = 0;
     gLitVerticesKey = input->unkC;
     if (input->cheatFlags & 0x4000) {
         gLitVerticesKey |= 0x100;

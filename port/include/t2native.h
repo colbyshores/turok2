@@ -50,6 +50,7 @@ void T2R_ClearFrame(int depth, unsigned int color5551);
 void T2R_SetFrameClear(unsigned int fill5551, int depth);
 void T2R_DrawTint(unsigned int rgba_bytes);
 void T2R_InvalidateModeCache(void);
+void T2R_CacheBlockFreed(const void *data, int size);   /* CCache frees data[size]: drop what was decoded from it */
 
 /* material / textures / models */
 int  T2R_SetupMaterial(void *material, int pass);

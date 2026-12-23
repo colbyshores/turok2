@@ -259,29 +259,11 @@ void ModelSweep_TestTriangle(ModelSweep *ms, ProjVertex **v) {
     }
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "t2model.h"
 #include <stdio.h>
 #include "structs/gbi.h"
 #include "structs/vector.h"
-/* One command of a model part's display list (Model_Decompress's output). The port's Gfx
- * has host-sized words in host byte order, and Model_Decompress marks segment addresses
- * with bit 0 (include/gbi_t2.h): read the opcode and the segment offset with shifts. */
-#ifdef TARGET_PORT
-typedef Gfx DLCmd;
-#define DLCMD_OP(c) ((u8) ((c)->w0 >> 24))
-#define DLCMD_SEGOFF(c) ((c)->w1 & 0xFFFFFE)
-#else
-typedef union DLCmd {
-    struct { u32 w0; u32 w1; };
-    u8 b[8];
-} DLCmd;
-#define DLCMD_OP(c) ((c)->b[0])
-#define DLCMD_SEGOFF(c) ((c)->w1 & 0xFFFFFF)
-#endif
-
-/* Walk one polygon group's display list (F3DEX2 G_VTX/G_TRI1/G_TRI2) and
+/* Walk one polygon group's packed vertex/triangle stream (t2model.h) and
  * sweep against every triangle that is not wholly outside the sweep. */
 void ModelSweep_TestGroup(ModelSweep *ms, s32 *group) {
     ProjVertex verts[32];

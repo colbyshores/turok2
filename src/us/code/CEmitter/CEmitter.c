@@ -1,8 +1,6 @@
 /* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SCHED/8023A284_4.CPP, func_8023A4E0_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/vector.h"
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "structs/camera.h"
 #include "structs/emitter.h"
 #include "globals/engine.h"

@@ -403,8 +403,6 @@ void Trail_PlaceNodes(Swoosh *e) {
     }
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "t2native.h"
 #include <stdlib.h>
 #include "protos/cache.h"

@@ -265,7 +265,6 @@ void Video_SetMode(unsigned width,int a1,int a2,int a3,int a4,int a5) {
  while(node) {node->x=0;node->y=0;node->width=gScreenWidth;node->height=gScreenHeight;node=node->next;}
 }
 #endif
-#include "gfx.h"
 #include "structs/menu.h"
 #include "globals/menu.h"
 /* The port (round 12 C27): the byte reads below are N64 offsets of CPlayer (m_Data at 0x520:

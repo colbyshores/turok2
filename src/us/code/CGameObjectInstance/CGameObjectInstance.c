@@ -76,8 +76,6 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "structs/gbi.h"
 /* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_2.c, func_8024BC94_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */

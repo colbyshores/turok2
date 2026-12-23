@@ -2,7 +2,6 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-#include "gfx.h"
 #include "globals/render.h"
 #include "t2native.h"
 #include <string.h>
@@ -27,7 +26,6 @@ void Render_SetCombineMode(u32 mode) {
 /* Render_DrawShadowQuad: from AbuN64/ragewars-decomp (Turok: Rage Wars), src/func_80268CE0_de.c, func_8026992C_de. */
 /* Render_SetupMaterial: after AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER_3/80268160_12.CPP, func_80269A80_de, with Turok 2's layouts. */
 #include "common.h"
-#include "gbi_t2.h"
 #include "globals/game.h"
 #include "globals/engine.h"
 #include "structs/light.h"
@@ -305,8 +303,6 @@ void Model_BlendMorphFrames(void *resource, f32 t, void *unused) { /* Render_Dra
 }
 
 #include "structs/table.h"
-/* F3DEX2 triangle word: three vertex indices, each times 2 (libultra's __gsSP1Triangle_w1). */
-#define TRI_WORD(a, b, c) (((((a) * 2) & 0xFF) << 16) | ((((b) * 2) & 0xFF) << 8) | (((c) * 2) & 0xFF))
 /* Bytes of an offset table of n entries: the count, n offsets and the next free offset, 8-aligned. */
 #define TABLE_SIZE(n) (((n) * 4 + 0xF) & ~7)
 

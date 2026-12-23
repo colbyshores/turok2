@@ -292,7 +292,7 @@ void __scHandleRSP(OSSched *sc) {
                 gSchedRspTotalTime = sGfxRspTime;
                 gSchedRspTime = TICKS_TO_SEC(osGetTime() - sAudioTaskStartTime);
                 frame = frameOf(t->framebuffer);
-                CCache__PostDisplayListDone(0, frame->m_pDisplayList == (void *)gDisplayList0);
+                CCache__PostDisplayListDone(0, frame->m_nCacheLocks);
                 if (osSendMesg(t->msgQ, t->msg, 0) == -1) {
                     *(volatile u8 *)0 = 0;
                 }
@@ -507,7 +507,7 @@ void __scExec(OSSched *sc, OSScTask *sp, OSScTask *dp) {
         }
     }
     if (dp != NULL && dp != sp) {
-        osDpSetNextBuffer(dp->list.t.output_buff, *dp->list.t.output_buff_size);
+        osDpSetNextBuffer(NULL, 0);     /* no RDP command buffer: t2ultra.c only completes the task */
         sSchedRdpTaskStarted = 1;
         sSchedRdpTaskCounter = 0;
         sc->curRDPTask = dp;

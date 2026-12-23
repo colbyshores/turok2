@@ -7,12 +7,8 @@
  * game.h; set up by CEngineApp__Construct). gEngineApp_m_pCurrentFrameData (CEngineApp.m_pCurrentFrameData)
  * is the frame being built; CEngineApp__Update copies it to gFrameData, the frame
  * CEngineApp__Draw finishes and sends (m_Msg) to the RSP task queue gGfxFrameMessageQueue.
- * The display list starts at m_pDisplayList and the engine writes it through
- * gDList (gfx.h); m_pLineList is the second list (the debug lines and the
- * pause/menu overlay). The draw code checks the list against gDisplayListSize (its
- * length, in commands) before adding an object.
- * The lists are void * so that the header does not need gfx.h (game.h
- * includes this one). tools/check_structs.py checks the offsets. */
+ * On the N64 a frame also carried its two display lists (0x114..0x120); here the draws are staged
+ * through t2native.h and only the frame's set of cache locks is left of them. */
 
 #include "common.h"
 #ifdef TARGET_PORT
@@ -36,13 +32,11 @@ typedef struct CFrameData {
     /* 0x088 */ u8 m_LineTask[0x68];     /* OSScTask */
 #endif
     /* 0x0F0 */ CFrameMsg m_Msg;         /* sent to gGfxFrameMessageQueue when the frame is done */
-    /* 0x110 */ uptr m_pFrameBuffer;     /* its colour image (gCFB[i], gDPSetColorImage); an address */
-    /* 0x114 */ void *m_pDisplayList;    /* Gfx *: the start of the frame's list */
-    /* 0x118 */ void *m_pLineList;       /* Gfx *: the line / overlay list */
-    /* 0x11C */ s32 m_DisplayListSize;   /* in bytes */
-    /* 0x120 */ s32 m_LineListSize;
+    /* 0x110 */ uptr m_pFrameBuffer;     /* its colour image (gCFB[i]); an address */
+    /* 0x114 */ s32 m_nCacheLocks;       /* gEvenOdd: which lock bit of CCache its blocks have */
+    /* 0x118 */ u8 pad118[0x124 - 0x118];
     /* 0x124 */ u32 m_nPredictTicks;     /* the retraces the frame took (gNextTicks) */
-    /* 0x128 */ s32 m_bLines;            /* the line list has lines (Automap_IsShown) */
+    /* 0x128 */ s32 m_bLines;            /* the automap is drawn, in a second task (Automap_IsShown) */
     /* 0x12C */ struct CFrameData *m_pPrev;
     /* 0x130 */ struct CFrameData *m_pNext;
     /* 0x134 */ u8 unk134[0x140 - 0x134];
@@ -72,12 +66,10 @@ extern VideoMode gVideoModes[2][5];
 extern VideoMode gVideoModesPAL[5];
 
 /* The graphics pool gPoolBuffers (GfxPool_Alloc / GfxPool_Clear / GfxPool_Free): the
- * cache blocks of the display lists, the RSP FIFO, the three colour frame buffers,
- * the depth buffer and the audio heap (structs/cache.h CMemEntry; was GfxPool). */
+ * cache blocks of the three colour frame buffers, the depth buffer and the audio heap (structs/cache.h CMemEntry; was GfxPool). */
 typedef struct CGfxPool {
     /* 0x00 */ s32 ready;
-    /* 0x04 */ struct CMemEntry *gfx;       /* gDisplayList1 */
-    /* 0x08 */ struct CMemEntry *dynamic;   /* gRspFifoBuffer */
+    /* 0x04 */ u32 pad4[2];                 /* the display lists' and the RSP FIFO's blocks on the N64 */
     /* 0x0C */ struct CMemEntry *fb[3];     /* gCFB */
     /* 0x18 */ struct CMemEntry *depth;     /* gDepthBuffer */
     /* 0x1C */ struct CMemEntry *vtx;       /* gAudioHeapBase */

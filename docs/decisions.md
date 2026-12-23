@@ -1785,3 +1785,38 @@ script replays on both. New `turok2.cfg` keys: `input`, `env`, `skip_pak`, `star
 `capture_only`. The circle pad's Y sign was inverted (`-cp.dy`); it now matches `../turok/port/src/input_3ds.c`.
 
 **Known 3DS defect, open:** a dark dashed gap crosses the Acclaim logo (attract frames 1140-1500), absent on the PC.
+
+## 2026-12-22: todo-27/28/29 — the game builds no display lists
+
+**D-28-1 — what went.** `gDList`, `Gfx`, `include/gfx.h`, `include/gbi_t2.h`, the RSP task's list, FIFO, yield and
+microcode fields, the static display lists' declarations, `port/tests/gbi`, and the N64 `#else` branches that wrote
+commands (AutomapDraw, CCamera, ModelSweep, CEngineApp). The vm2 twins (compiled, never linked) take the bodies vm1
+already had. The interpreter's switches in the PC program (`T2_NATIVE_GBI`, `T2_DLDUMP*`, `T2_DLCHECK`) have nothing left to
+read and go with todo-30. A frame still sends one task, or two with the automap open: the task only times the frame.
+
+**D-28-2 — the cache arena got the buffers back.** GfxPool_Alloc no longer allocates the display and line lists and the
+32 KB RSP FIFO. `CFrameData` lost its list pointers; `m_nCacheLocks` (gEvenOdd) names the frame's set of cache locks,
+which the N64 derived by comparing the list pointer with `gDisplayList0`.
+
+**D-28-3 — `port/gen` and `port/gen-arm` must be regenerated when a struct inside a global changes.** `CFrameData` is
+part of `gEngineApp`; with the old data its aliases (gScene, ...) pointed at the wrong bytes and the boot crashed in
+`CPlayer__SetupActors`.
+
+**D-29-1 — a mesh lives as long as the cache block it was decoded from.** Every block CCache frees goes through
+`CCache__FreeData`, which calls `T2R_CacheBlockFreed`; the slot's mesh is handed to the owner ledger, so a draw staged
+this frame still replays. In the golden run 10 of 14 level flushes found nothing left to do. The frame locks stay: they
+no longer protect the renderer, but they order the evictions, and the game's timing depends on that order.
+
+**D-28-4 — owner's decision, 2026-12-22: this branch does not keep the matched N64 build.** It is the PC and 3DS port;
+the display-list code goes for good. The build had been broken here since `22592b47` (todo 1-17: 18 files with unguarded
+`T2R_*` calls), and the ROM needs that
+code, so todo-36 is closed as not applicable, not as passed. The census and the options:
+docs/reviews/gbi-census-and-matching-decision.md.
+
+**D-28-5 — owner's decision, 2026-12-22: `native-renderer` becomes `main` at the end.** Today's `main` (`0e190001`, also
+tag `pre-native-baseline`) is first kept as a permanent branch with the matching source and `make verify`. Not before
+todo 26-40 are done and the 3DS build has run on hardware, and only when the owner says so. Until then nothing from this
+branch is merged into `main`.
+
+**Gate:** `tools/check_no_gbi.sh [binary]` (comments may name N64 commands, code may not use them). Until todo-30 lands it
+still reports the interpreter's files in `port/app`.

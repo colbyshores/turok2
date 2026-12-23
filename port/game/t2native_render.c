@@ -1385,7 +1385,7 @@ static int s_geo_count, s_geo_cap;
  * decompresses fresh model parts at new addresses, so the old slots never match again yet keep
  * their mesh alive through the HAL owner token forever -> unbounded growth across levels.
  *
- * Trigger (port-only, NO matched-C edit -- the ROM build is byte-identical): at frame BEGIN
+ * Trigger: at frame BEGIN
  * compare a cached token against (gScene.m_nLevel, gScene.m_pLevelHeader) and flush on EITHER
  * changing. m_nLevel ALONE misses same-index reloads: CScene__LoadLevel assigns m_nLevel
  * directly with no -1 between loads (CScene.c:961 and the VM_TEXT variant :1146; the -1 init is
@@ -1522,6 +1522,19 @@ static void t2_geo_flush(const char *why)
     }
     for (i = 0; i < s_geo_count; i++) t2_geo_release_slot(i);
     s_geo_count = 0;
+}
+
+void T2R_CacheBlockFreed(const void *data, int size)
+{
+    const char *lo = (const char *) data, *hi = lo + size;
+    int i = 0;
+    if (data == NULL) return;
+    while (i < s_geo_count) {
+        const char *p = (const char *) s_geo_slots[i].part;
+        if (p < lo || p >= hi) { i++; continue; }
+        t2_geo_release_slot(i);
+        s_geo_slots[i] = s_geo_slots[--s_geo_count];
+    }
 }
 
 /* Free the tokens retired at the previous frame-begin. This is best-effort defence-in-depth, NOT a
@@ -3886,6 +3899,23 @@ int T2R_DecoderSelftest(void)
         DC_CHECK(t2_dec_truncated(f, 0, vtx, 1) == -1, "packed_len==0 must fail (no valid bytes)");
     }
 
+    /* a freed cache block takes exactly the slots decoded from it (todo-29) */
+    {
+        static const unsigned char block[64];
+        int n0 = s_geo_count, a = t2_geo_slot_alloc(), b = t2_geo_slot_alloc(), c = t2_geo_slot_alloc();
+        DC_CHECK(a >= 0 && b >= 0 && c >= 0, "slot alloc");
+        if (a >= 0 && b >= 0 && c >= 0) {
+            s_geo_slots[a].part = block;            /* first byte of the block */
+            s_geo_slots[b].part = block + 32;       /* first byte after it */
+            s_geo_slots[c].part = block + 31;       /* last byte of it */
+            T2R_CacheBlockFreed(block, 32);
+            DC_CHECK(s_geo_count == n0 + 1, "freed block: %d slots left, want %d", s_geo_count, n0 + 1);
+            DC_CHECK(s_geo_count == n0 + 1 && s_geo_slots[n0].part == block + 32, "the neighbour's slot stays");
+            T2R_CacheBlockFreed(block + 32, 1);
+            DC_CHECK(s_geo_count == n0, "freed neighbour: %d slots left, want %d", s_geo_count, n0);
+            T2R_CacheBlockFreed(NULL, 32);
+        }
+    }
 #undef DC_CHECK
     fprintf(stderr, "[decselftest] %d checks, %d failure(s) -> %s\n", checks, fail, fail ? "FAIL" : "PASS");
     fflush(stderr);

@@ -278,7 +278,7 @@ int main(void)
 
         /* b. take the gfx task started during the pump (game.cpp:1026). */
         hadTask = T2Port_TakeGfxTask(&task);
-        got = hadTask && cfg->draw && task.dataPtr != NULL;
+        got = hadTask && cfg->draw;
         if (got && !markerDone) {
             markerDone = 1;
             plat3dsBootLogForce("A: T2 3DS game loop live (first gfx task received)");

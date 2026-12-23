@@ -268,7 +268,6 @@ s32 MissionMenu_SelectOk_2(s32 arg0, s32 arg1, s32 arg2) {
     return ret;
 }
 
-#include "gfx.h"
 #include "globals/frame.h"
 #include "globals/render.h"
 #include "globals/framebuffer.h"
@@ -298,12 +297,6 @@ void GfxPool_Alloc_2(CGfxPool *pool) {
     u32 size;
     u32 base;
 
-    if (pool->gfx != 0) {
-        CCache__Deallocate(0, pool->gfx);
-    }
-    if (pool->dynamic != 0) {
-        CCache__Deallocate(0, pool->dynamic);
-    }
     if (pool->depth != 0) {
         CCache__Deallocate(0, pool->depth);
     }
@@ -317,8 +310,6 @@ void GfxPool_Alloc_2(CGfxPool *pool) {
     }
 
     pool->ready = 0;
-    pool->gfx = 0;
-    pool->dynamic = 0;
     pool->depth = 0;
     pool->vtx = 0;
     for (j = 2; j >= 0; j--) {
@@ -352,16 +343,8 @@ void GfxPool_Alloc_2(CGfxPool *pool) {
         memset((void *) gCFB[i], 0, size);
     }
     memset((void *) gDepthBuffer, 0, size);
-    pool->gfx = CCache__Allocate(0, (gDisplayListSize + gLineListSize) * (2 * GFX_SIZE), 0x23, "display lists");
-    pool->dynamic = CCache__Allocate(0, 0x8000, 0x23, "fifo");
     pool->vtx = CCache__Allocate(0, 0x22000, 0x23, sGfxPoolText_AudioHeap);
-    gDisplayList1 = (uptr)pool->gfx->data;
-    gLineList0 = gDisplayList1 + gDisplayListSize * GFX_SIZE;
-    gDisplayList0 = gLineList0 + gLineListSize * GFX_SIZE;
-    gLineList1 = gDisplayList0 + gDisplayListSize * GFX_SIZE;
-    gRspFifoSize = 0x8000;
     gAudioHeapSize = 0x22000;
-    gRspFifoBuffer = (u64 *) (uptr)pool->dynamic->data;
     gAudioHeapBase = (uptr)pool->vtx->data;
     for (i = 0; i < gTotalFramebuffers; i++)
         ;

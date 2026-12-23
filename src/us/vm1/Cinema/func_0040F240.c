@@ -1,7 +1,6 @@
 #include "common.h"
 #include "t2native.h"
 #include "rw/abu_types.h"
-#include "gfx.h"
 #include "structs/vector.h"
 #include "structs/world.h"
 #include "structs/game_object.h"

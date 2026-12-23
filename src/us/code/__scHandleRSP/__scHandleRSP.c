@@ -196,7 +196,7 @@ void __scHandleRSP(OSSched *o) {
                 s += 2;
             }
 sel:
-            CCache__PostDisplayListDone(0, (sptr)s->m_pDisplayList == gDisplayList0);
+            CCache__PostDisplayListDone(0, s->m_nCacheLocks);
             if (osSendMesg(j->msgQ, j->msg, 0 /* OS_MESG_NOBLOCK */) == -1) {
                 *(u8 *)0 = 0;
             }

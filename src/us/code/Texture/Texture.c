@@ -116,8 +116,6 @@ void Texture_DecompressCallback(s32 unused, LoadRequest *req) {
     }
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "t2native.h"
 #include "globals/render.h"
 #include "protos/cache.h"

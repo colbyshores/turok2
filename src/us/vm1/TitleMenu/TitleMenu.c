@@ -60,7 +60,6 @@ DEFERRED s32 SingleMenu_GoBack(void *arg0, Outer8043E56C *arg1) {
 #include "structs/vector.h"
 #include "globals/game.h"
 #include "ultra_types.h"
-#include "gfx.h"
 #include "structs/controller.h"
 #include "structs/list.h"
 #include "structs/table.h"

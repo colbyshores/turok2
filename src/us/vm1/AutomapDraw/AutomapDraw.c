@@ -142,8 +142,6 @@ void Automap_Update(Look004001D0 *look) {
     }
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "structs/gbi.h"
 #include "structs/vector.h"
 #include "structs/world.h"
@@ -155,10 +153,6 @@ void Automap_Update(Look004001D0 *look) {
  * orthographic view around the player, with an arrow for the player and a
  * compass in the corner. */
 
-
-/* gSPVertex(pkt, v, n, 0) and gSPLine3D(pkt, v0, v1, 0) (F3DEX2). */
-#define VTX_W0(n) (0x01000000 | (((n) & 0xFF) << 12) | (((n) & 0x7F) << 1))
-#define LINE_W0(a, b) (0x08000000 | (((((a) * 2) & 0xFF) << 16) | ((((b) * 2) & 0xFF) << 8)))
 
 typedef struct {
     /* 0x00 */ u8 pad0[8];
@@ -175,7 +169,6 @@ typedef struct {
     /* 0x0C */ f32 maxZ;
     /* 0x10 */ u32 count;
 } Area; /* 0x14 bytes */
-extern Vp gScreenViewport[];
 extern void CMtxF__InvertAffine(f32 *out, f32 *m);
 extern void CMtxF__ToMtxAffine(f32 *m, Mtx *out);
 extern void CMtxF__TransformPoint(f32 *m, CVector3 *in, CVector3 *out);
@@ -294,7 +287,6 @@ void Automap_Draw(MapView *view) {
     CVector3 viewCorners[4];
     CGameRegion *regions;
     s32 areaCount;
-    Vp *vp;
     s32 showAll;
     Area *areas;
     Area *area;
@@ -330,12 +322,10 @@ void Automap_Draw(MapView *view) {
     s32 height;
     s32 bright;
     s32 fade;
-    s32 remaining;
     s32 count;
     s32 k;
     s32 *code;
 
-    vp = &gScreenViewport[gEvenOdd];
     if (gEngineApp_m_Settings_nextMode == 1) {
         return;
     }
@@ -654,30 +644,11 @@ void Automap_Draw(MapView *view) {
 draw:
     /* Draw the lines in batches of up to 32 vertices; nVtx now counts the
      * batch's first vertex. */
-#ifdef TARGET_PORT
     /* the same lines (every index pair), as quads: the world matrix scales by 0.1, so half a
      * pixel is 5 units */
     for (i = 0; i < nIdx - 1 && nVtx >= 2; i += 2) {
         T2_MAP_LINE(vtx, sAutomapLineIndices[i], sAutomapLineIndices[i + 1], 5.0f);
     }
-#else
-    remaining = nVtx;
-    nVtx = 0;
-    i = 0;
-    while (remaining >= 2) {
-        count = MIN(remaining, 32);
-        GFX_CMD(VTX_W0(count), GBI_ADDR(&vtx[nVtx]));
-        while (sAutomapLineIndices[i + 1] - nVtx < count && i < nIdx - 1) {
-            GFX_CMD(LINE_W0(sAutomapLineIndices[i] - nVtx, sAutomapLineIndices[i + 1] - nVtx), 0);
-            i += 2;
-        }
-        if (sAutomapLineIndices[i + 1] - nVtx == count) {
-            count--;
-        }
-        remaining -= count;
-        nVtx += count;
-    }
-#endif
 
     /* The player's arrow. */
     vtx = sAutomapYellowVtx[gEvenOdd];
@@ -693,15 +664,9 @@ draw:
     vtx[0].cn[3] = alpha;
     vtx[1].cn[3] = alpha;
     vtx[2].cn[3] = alpha;
-#ifdef TARGET_PORT
     T2_MAP_LINE(vtx, 0, 1, 5.0f);
     T2_MAP_LINE(vtx, 0, 2, 5.0f);
     T2Automap_Flush(); /* before the compass's matrix */
-#else
-    GFX_CMD(VTX_W0(3), GBI_ADDR(vtx));
-    GFX_CMD(LINE_W0(0, 1), 0);
-    GFX_CMD(LINE_W0(0, 2), 0);
-#endif
 
     /* The compass. */
     vtx = sAutomapMagentaVtx[gEvenOdd];
@@ -737,7 +702,6 @@ draw:
     vtx[5].cn[3] = alpha;
     vtx[6].cn[3] = alpha;
     vtx[7].cn[3] = alpha;
-#ifdef TARGET_PORT
     T2_MAP_LINE(vtx, 0, 1, 1.0f);
     T2_MAP_LINE(vtx, 1, 2, 1.0f);
     T2_MAP_LINE(vtx, 1, 3, 1.0f);
@@ -745,15 +709,6 @@ draw:
     T2_MAP_LINE(vtx, 5, 6, 1.0f);
     T2_MAP_LINE(vtx, 6, 7, 1.0f);
     T2Automap_Flush();
-#else
-    GFX_CMD(VTX_W0(8), GBI_ADDR(vtx));
-    GFX_CMD(LINE_W0(0, 1), 0);
-    GFX_CMD(LINE_W0(1, 2), 0);
-    GFX_CMD(LINE_W0(1, 3), 0);
-    GFX_CMD(LINE_W0(4, 5), 0);
-    GFX_CMD(LINE_W0(5, 6), 0);
-    GFX_CMD(LINE_W0(6, 7), 0);
-#endif
 }
 
 typedef struct {

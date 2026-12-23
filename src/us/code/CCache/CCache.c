@@ -232,6 +232,14 @@ static __inline__ CMemEntry *find_stale(CMemEntry **recent) {
     return 0;
 }
 
+/* Every block the cache gives back: meshes the renderer decoded from it go with it. A draw staged this
+ * frame keeps its mesh until the frame has been replayed (the owner ledger, turok_gfx.h), so a block
+ * does not have to stay for the renderer's sake; the frame locks below only order the evictions. */
+static s32 CCache__FreeData(CMemEntry *entry) {
+    T2R_CacheBlockFreed(entry->data, entry->size);
+    return CHeap__Free(&gHeap, entry->data);
+}
+
 s32 CCache__FreeOldestMemEntry(s32 unused0, s32 unused1, s32 keep_recent) {
     CMemEntry *recent;
     CMemEntry *node;
@@ -245,7 +253,7 @@ s32 CCache__FreeOldestMemEntry(s32 unused0, s32 unused1, s32 keep_recent) {
     }
     if (node != 0) {
         CCache__DetachCacheEntry(0, node);
-        result = CHeap__Free(&gHeap, node->data);
+        result = CCache__FreeData(node);
         CList__Remove(&gCache_memAgeList, node);
         if (node->flags & 0x1000) {
             CList__Remove(&gCache_memLockedList, node);
@@ -327,6 +335,7 @@ void CCache__Compact(s32 unused, s32 all) {
             CHeap__Free(&gHeap, entry->data);
             newData = CHeap__Alloc(&gHeap, entry->size);
             if (newData < (u8 *)entry->data) {
+                T2R_CacheBlockFreed(entry->data, entry->size);     /* it moves: the old address is gone */
                 memmove(newData, entry->data, entry->size);
                 entry->data = newData;
                 CList__Remove(&gCache.memLockedList, entry);
@@ -808,7 +817,7 @@ void CCache__Main(void) {
                 }
                 if (!(p->flags & 0x702)) {
                     CCache__DetachCacheEntry(0, p);
-                    CHeap__Free(&gHeap, p->data);
+                    CCache__FreeData(p);
                     CCache__FreeMemEntry(0, p);
                 }
                 CCache__FreeCacheEntry(0, msg);
@@ -895,12 +904,12 @@ CCacheEntry *CCache__CompleteRequest(s32 unused, CCacheEntry *request, s32 dropR
                 CHashTable__Remove(existing->requestId);
                 existing->memEntry->cacheEntry = 0;
                 if (!(existing->memEntry->flags & 0x702)) {
-                    CHeap__Free(&gHeap, existing->memEntry->data);
+                    CCache__FreeData(existing->memEntry);
                     release_2044A8(existing->memEntry);
                 }
                 CCache__FreeCacheEntry(0, existing);
             } else {
-                CHeap__Free(&gHeap, request->memEntry->data);
+                CCache__FreeData(request->memEntry);
                 release_2044A8(request->memEntry);
                 CCache__FreeCacheEntry(0, request);
                 return existing;
@@ -920,8 +929,6 @@ CCacheEntry *CCache__CompleteRequest(s32 unused, CCacheEntry *request, s32 dropR
     return 0;
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 
 /* A tracked allocation (list at gCache_memLockedList). */
 typedef struct HeapNode HeapNode;
@@ -1486,7 +1493,7 @@ loop_4:
     }
     if (!(temp_s0->flags & 0x702)) {
         CCache__DetachCacheEntry(0, temp_s0);
-        CHeap__Free(&gHeap, temp_s0->data);
+        CCache__FreeData(temp_s0);
         CCache__FreeMemEntry(0, temp_s0);
     }
     *arg1 = arg2;
@@ -1945,7 +1952,7 @@ loop_1:
     }
     if (!(e->flags & 0x702)) {
         CCache__DetachCacheEntry(0, e);
-        CHeap__Free(&gHeap, e->data);
+        CCache__FreeData(e);
         CCache__FreeMemEntry(0, e);
     }
 }

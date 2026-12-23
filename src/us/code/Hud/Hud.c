@@ -190,8 +190,6 @@ void COverlay__Update(COverlay *ov) {
     } while (1);
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #define CLAMP0(v) ((v) > 0 ? (v) : 0)
 
 void Hud_DrawBoxOutline(s32 x0, s32 y0, s32 x1, s32 y1, s32 border, u8 r, u8 g, u8 b, u8 a) {

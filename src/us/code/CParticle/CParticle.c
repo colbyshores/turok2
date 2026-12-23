@@ -1779,8 +1779,6 @@ void CParticle__Attach(CParticle *actor, CVector3 *outPosition, CVector3 *outHea
 }
 
 #include "structs/list.h"
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "t2native.h"
 #include "structs/frame.h"
 #include "globals/render.h"

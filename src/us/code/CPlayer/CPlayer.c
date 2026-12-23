@@ -24,7 +24,6 @@
 #include "globals/scene.h"
 #include "protos/scene.h"
 #include "structs/camera.h"
-#include "gfx.h"
 #include "structs/vector.h"
 #include "structs/game.h"
 #include "globals/render.h"
@@ -61,7 +60,6 @@ void CCache__Unlock(s32, struct CMemEntry *);
 /* CPlayer code: CPlayer__LoseLife, 0x0042E29C-0x0042E430 (splat had it inside the data at 0x0042D50C). */
 #include "common.h"
 #include "structs/world.h"
-#include "gbi_t2.h"
 /* Player_FindAutoAimTarget and Player_UpdateAim, one source file: the file's .rodata
  * opens with Player_FindAutoAimTarget's literals at 0x800A6AF0, and Player_UpdateAim's
  * jump table at 0x800A6B28 is 8-aligned from there (from its own start,

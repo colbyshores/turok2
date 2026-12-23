@@ -7,7 +7,6 @@
 #include "structs/world.h"
 #include "structs/intelligence.h"
 #include "common.h"
-#include "gfx.h"
 #include "structs/warp_fade.h"
 
 extern f32 gScene_m_WarpTime;            /* gScene.m_WarpTime */
@@ -74,7 +73,6 @@ extern s32 gLevelLightsEnabled;     /* 1; 0 skips the level lights (debug switch
 extern s32 gNextUniqueId;           /* Instance_NextUniqueId, from 0x380000 */
 extern s8 gColorPulseTable[64];     /* the colour pulse (Model_PulseVertexColors, LightVolume_GetFlicker) */
 
-extern Gfx *gSceneGeometryDL;       /* the level's display list once built this frame */
 extern s32 gCinemaHidesActors;      /* 1: a playing cinema path draws only actors flagged 0x200 */
 extern CWarpFadeColor gWarpFadeColors[3];   /* by CScene m_WarpFade */
 extern s32 gDLightBufferOffset;     /* 0 / 0x20, flipped by DLights_SwapBuffers */

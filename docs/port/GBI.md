@@ -1,5 +1,8 @@
 # Display lists on the host (Phase 7 round 2, q4)
 
+History: since todo 27-29 (docs/decisions.md) the game builds no display lists, and the headers and
+tests named below are gone.
+
 The engine builds its display lists at run time, one command at a time through `gDList`
 (F3DEX2, the "F3DEX.NoN fifo 2.05" microcode: `0xDE` G_DL, `0xDA` G_MTX, `0x01` G_VTX ...).
 libultraship's Fast3D interprets F3DEX2 (`GBI_UCODE=F3DEX_GBI_2`), so the command words can stay

@@ -1,5 +1,6 @@
 /* Sets the video mode for the TV type and memory size: screen size, VI features. The mode record is read as an s32 array (an in-struct read changes GCC's alias ordering). */
 #include "common.h"
+#include "t2native.h"
 #include "structs/frame.h"
 #include "globals/camera.h"
 #include "globals/render.h"
@@ -222,7 +223,6 @@ void Video_SetMode_2(unsigned width,int a1,int a2,int a3,int a4,int a5) {
  while(node) {node->x=0;node->y=0;node->width=gScreenWidth;node->height=gScreenHeight;node=node->next;}
 }
 
-#include "gfx.h"
 #include "structs/menu.h"
 #include "globals/menu.h"
 
@@ -265,25 +265,9 @@ void InventoryMenu_DrawItem_2(MenuItem *item, MenuItemLayout *box, s32 unused, M
         gMenuCurrentFont = 0x14;
         Hud_SetupTextureMode((s32) (window->fade * (window->alpha * 255.0f)));
     }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE7000000;
-        g->w1 = 0;
-    }
-    {
-        Gfx *g = gDList++;
-        g->w0 = 0xE3000A01;
-        g->w1 = 0x100000;
-    }
-    if (owned) {
-        Gfx *g = gDList++;
-        g->w0 = 0xFB000000;
-        g->w1 = ((s32) (window->fade * (window->alpha * 255.0f)) & 0xFF) | 0xFFFFFF00;
-    } else {
-        Gfx *g = gDList++;
-        g->w0 = 0xFB000000;
-        g->w1 = ((s32) (window->fade * (window->alpha * 255.0f)) & 0xFF) | 0x32323200;
-    }
+    T2R_SetCycleType(1);
+    if (owned) T2R_SetEnvColor(255, 255, 255, (int) ((s32) (window->fade * (window->alpha * 255.0f)) & 0xFF));
+    else T2R_SetEnvColor(0x32, 0x32, 0x32, (int) ((s32) (window->fade * (window->alpha * 255.0f)) & 0xFF));
     Hud_DrawSprite(item->image, 0, (s16) box->left, (s16) box->top, box->scaleX, box->scaleY, 1);
 }
 

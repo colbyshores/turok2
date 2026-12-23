@@ -804,8 +804,8 @@ void     tgfx_native_set_aspect(float ofs, float scale, float ratio, int fb_acti
  * docs/gbi_removal/44_kill_the_gbi_log.md §44.97 measures the same loss on PD's native path).
  * Our native path submits a whole SECTION mesh with no CPU transform, so it needs the same cut.
  *
- * Turok 2's ucode is F3DEX2, not Turok 1's F3DEX 1.x: gspF3DEX_NoN_fifo, "F3DEX.NoN fifo 2.05"
- * (include/gbi_t2.h:4, CEngineApp_engine.c:475,572-573), and F3DEX2 does no near clipping at all -
+ * Turok 2's ucode is F3DEX2, not Turok 1's F3DEX 1.x: gspF3DEX_NoN_fifo, "F3DEX.NoN fifo 2.05",
+ * and F3DEX2 does no near clipping at all -
  * the desktop baseline mirrors that (CLIP_NEAR is commented out in the LUS interpreter,
  * /tmp/t2base_build/_deps/libultraship-src/src/fast/interpreter.cpp:1652) and reproduces the RDP's
  * z-clamp with GL_DEPTH_CLAMP, which PICA200 cannot do. Hence the CPU cut.

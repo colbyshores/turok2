@@ -969,8 +969,6 @@ void CCamera__AdvanceAttributes(CCamera *cam) {
     cam->m_FieldOfView = cam->m_LastFieldOfView + k * (fov - cam->m_LastFieldOfView);
 }
 
-#include "gfx.h"
-#include "gbi_t2.h"
 #include "globals/math.h"
 #ifdef TARGET_PORT /* the camera's region is a host CGameRegion (pointer-wide vertex and neighbour
                     * slots): at 0x1C the view read the high half of m_pNeighbours[1], 0, and the
@@ -1356,7 +1354,6 @@ void Texture_InvalidateCache(void);
 void Render_SetRenderMode(s32 arg0);
 u32 Cinema_GetFogColor(void);        /* a cinematic's fog colour, 0xFF00 for none */
 void DLights_Load(CCamera *cam);
-#define GFX(dl, a, b) GFX_W((dl)++, a, b)
 
 static __inline__ void ResetPixelScale(CCamera *cam) {
     cam->m_PixelXScale = 1.0f;
@@ -1861,14 +1858,6 @@ void CCameraPool__Draw(CCameraPool *pool, void *world) {
     MenuPool_Draw(pool->m_MainCamera.m_MenuPool);
 }
 
-/* gDPFillRectangle with float corners, each converted to an unsigned int. */
-#define FILL_RECT(ulx, uly, lrx, lry)                                               \
-    {                                                                               \
-        Gfx *_g = gDList++;                                                     \
-        _g->w0 = 0xF6000000 | (T2_F2U(lrx) & 0x3FF) << 14 | (T2_F2U(lry) & 0x3FF) << 2;   \
-        _g->w1 = (T2_F2U(ulx) & 0x3FF) << 14 | (T2_F2U(uly) & 0x3FF) << 2;          \
-    }
-
 /* Draws a one-pixel frame around a camera's viewport (the borders of a
  * split screen): four fill rectangles in fill mode, colour 0x10001. */
 void CCamera__DrawBorder(CCamera *cam) {
@@ -2155,7 +2144,6 @@ void CCamera__DrawGlare(CCamera *cam, f32 x, f32 y, f32 alpha, s32 sun, s32 unus
         150, 150, 255, 200, 150, 255, 255, 150, 255
     };
     f32 dx, dy, dist, dirX, dirY, t, size, radius, adx, clamped;
-    Gfx *g;
     s32 i;
 
     if (alpha != 0.0f) {
@@ -2268,27 +2256,13 @@ static inline void ScreenPos(CCamera *cam, CVector3 *point, f32 *x, f32 *y) {
 /* The glares (lens flares) of the objects this camera sees. */
 void CCamera__DrawGlares(CCamera *cam) {
     CParticle *e;
-    u32 *dl;
-    u32 *q0;
-    u32 **pp;
     f32 sx, sy;
     s32 mask;
 
     mask = 8 << cam->m_Index;
     Hud_SetupTextureMode(0x64);
     Render_SetRenderMode(0x1A);
-#ifdef TARGET_PORT
     T2R_SetTextureFilter(0x2000);
-#else
-    pp = (u32 **) &gDList;
-    q0 = *pp;
-    dl = q0;
-    __asm__("" : "+r"(dl));
-    dl[0] = 0xE3001201;
-    dl[1] = 0x2000;
-    __asm__("" : : : "memory");
-    *pp = q0 + 2;
-#endif
     for (e = gScene.m_ParticleSystem.m_DrawList.m_pHead; e != NULL; e = e->m_pDrawNext) {
         if ((e->m_dwFlags & mask) && (e->m_pEffect->m_dwFlags & 0x80000)) {
             ScreenPos(cam, &e->header.m_vPos, &sx, &sy);

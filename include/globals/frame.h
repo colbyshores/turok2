@@ -40,7 +40,7 @@ extern OSScClient gGfxClient;             /* the engine thread, osScAddClient'ed
 extern OSScMsg *gGfxMsg;                 /* the message CEngineApp__Main received ("pMsg") */
 
 /* The thread stacks and threads (Turok 3's names). */
-extern u64 gGfxYieldBuffer[];            /* the RSP yield buffer (the start of the cleared BSS) */
+extern u64 gGfxYieldBuffer[];            /* Boot: the start of the cleared BSS */
 extern u8 gThreadStackAudio[0x2800];
 extern u8 gThreadStackIdle[0x80];
 extern u8 gThreadStackMain[0x8000];
@@ -54,17 +54,9 @@ extern OSThread gThreadMain;
 /* The identity matrix, guMtxIdent at boot (CEngineApp__Construct); the emitters load it. */
 extern Mtx gIdentityMtx;
 
-/* The RDP fifo (CEngineApp__SubmitGfxTask's output buffer). */
-extern s32 gRspFifoSize;                 /* 0x8000 */
-extern u64 *gRspFifoBuffer;
-
 /* The pool buffers (addresses, set at boot). */
 extern sptr gAudioHeapBase;
 extern s32 gAudioHeapSize;
-extern sptr gLineList0;
-extern sptr gLineList1;
-extern sptr gDisplayList0;
-extern sptr gDisplayList1;
 extern sptr gDepthBuffer;
 
 /* The crash screen. */

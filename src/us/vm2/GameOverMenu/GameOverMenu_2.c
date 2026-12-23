@@ -13,7 +13,6 @@ void GameOverMenu_Init_2(Menu *menu) {
 
 #include "structs/vector.h"
 #include "ultra_types.h"
-#include "gfx.h"
 #include "structs/list.h"
 
 s32 GameOverMenu_Poll_2(void);
