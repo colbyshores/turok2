@@ -577,7 +577,7 @@ def main():
         env.append("T2_LEGACY_INTEL9=1")
     if not a.n64_sound:  # round 17 merge: the silent stream the routes were tuned on (no sound world)
         env.append("T2_LEGACY_NOSOUND=1")
-    if a.legacy:  # round 26 o3: the voice ids byte-swapped and the old draw sort key byte (t2debug.c)
+    if a.legacy:  # round 26 o3: the voice ids byte-swapped (t2debug.c)
         env += ["T2_LEGACY_VOICE=1"]
     with open(os.path.join(a.out, "teleport.env"), "w") as fp:
         fp.write("T2_TELEPORT=\"%s\"\n" % ";".join(tps))

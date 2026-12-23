@@ -1938,3 +1938,49 @@ through eight levels. Checked at the two places (levels 135 and 60): error again
 
 **What is left in the pairs** is the weapon at a wall: the old build lost it there, the N64 and this port do not (todo-12).
 
+## 2026-12-23: todo-32, 34, 35, 37 — gates, playthrough, memory checker, swap
+
+**D-32-1 — one command.** `tools/port/gates.sh <build dir>` runs every PC check (no display lists, no switches, alignment, self-tests,
+five golden pictures) in about ten seconds on displays of its own. A golden changes only together with docs/STATUS.md and its reason here.
+
+**D-34-1 — the whole game with every frame drawn.** The route of D-33-0 in four parts, each drawing its own quarter: 290,000 frames, rc 0,
+state identical to the old build throughout, the good ending included.
+
+**D-35-1 — the whole game under AddressSanitizer** (`T2_ASAN=ON`, the same route, 120 of every 1500 frames drawn, `T2_TEX_VERIFY` on: no
+texture slot was ever stale). It found three bugs, none in the renderer, all older than it: a saved note read past its image, the note
+name check read one character too many, and the menu poll callback was called without its menu. @@ASAN@@
+
+**D-37-1 — swapping no longer blocks.** The note about `SDL_GL_SwapWindow` hanging under Xvfb is out of date: 900 frames with real swaps end
+with rc 0, with the window and with `--no-window`. `T2_NO_SWAP=1` is only faster. The swap interval is 0; tearing and pacing on a real
+monitor are NOT_TESTED.
+
+## 2026-12-23: todo-40 — cross-check with ../perfect-dark-native
+
+All 15 pitfalls of its `docs/lift/turok-hal.md` section 4 apply here. Thirteen are handled in the code (checked by reading, not by our
+notes); two are partly open: P11 (stereo) and P12 (the cost on an Old 3DS), which need a console.
+
+**D-40-1 — what it found: textures were uploaded again every second frame** (its render-api section 5.8: load once). Fixed by giving a
+texture the life of its cache block, as D-29-1 did for meshes. 2,332 uploads in 400 frames before, 68 after.
+
+**Still open from the cross-check, to look at on a console, in this order:**
+1. Cut-out threshold: a blue rim on leaves (D-26-1).
+2. Stereo: the game culls for one eye, so things may vanish at the edge of the other. Slider up, turn slowly.
+3. Streaks on walls with a texture repeated many times: PICA coordinates have 24 bits, and Mandarine does not show it.
+4. A viewport partly off the screen is made smaller, not moved (`gfx_citro3d.cpp:427`). No such viewport has been seen.
+
+**Sources adopted** (PDN = ../perfect-dark-native, PD = ../perfect_dark):
+
+| ours | from |
+|---|---|
+| todo-9 deferred release | PDN render-api 5.8, turok-hal P6; PD 3ds_native_gfx_spec 9.2, 9.3, 9.8 |
+| todo-10 near clip | PDN D16, D56, turok-hal C-06; PD `gfx_pc.cpp`. Corrected by D-33-1 |
+| todo-11 render modes | PDN D64, render-api 5.4, 5.7, 5.12 |
+| todo-12 depth clear by rectangle | PDN D65, render-api 5.2, 5.3, P9 |
+| todo-13 to 15 textures, HUD, effects | PDN D65, render-api 5.4, 5.7, 5.8, 5.12 |
+| todo-16, 17 views, retained lists | PDN render-api 5.2, D84, P2, P6, P12 |
+| todo-18, 21 decoder, combiner table | PDN render-api 5.5, recipes 0.5, D64, D65, D67, D68, P7 |
+| todo-22 to 24 3DS backend, flushes, heap, capture | PDN turok-hal; PD `gfx_citro3d.cpp`, `pdgfx_c3d.cpp`; vault: 3ds-adaptive-linear-heap |
+| todo-26 memory cap in the emulator | PD (`PD_EMU_AVAIL_CAP_KB`), through the vault note on the Old 3DS boot fit |
+| todo-26 hardware scripts | ../turok, which has them from PD |
+| texture slots (D-40-1) | PDN render-api 5.8 |
+

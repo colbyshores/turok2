@@ -1,18 +1,19 @@
 # Native renderer migration status
 
-Paused: 2026-12-17
-Phase: 1 (native renderer imported and running on PC; visual parity in progress)
-Branch: native-renderer (baseline tag: pre-native-baseline, no commits yet — all work in working tree)
-Reference: ../turok (read-only) at 2588b7f7 (todo-22 import HEAD; the PD lift doc
-pins the older 21b8154d, and the previous pin here, f31efd7, was stale)
+Date: 2026-12-22. Branch `native-renderer`; baseline tag `pre-native-baseline`; renderer copied from ../turok `2588b7f7`.
+
+**Where it stands:** the game draws only through the native renderer, on the PC and on the 3DS; no display lists, no interpreter, no
+switches. The 3DS version runs in the Mandarine emulator, also with an Old 3DS's memory, and has not run on a console. The checklist is in
+`AGENTS.md`, how to run the 3DS build in `docs/port/3DS.md`.
+
 Baseline parity capture: /tmp/t2out/base.ppm (600-frame headless run, frame 301 legal screen)
-Current goldens (since todo-31; sha256, first 16 digits). Recipe: `--game --draw --no-window --pak-blank --skip-pak-check`,
+Current goldens (since todo-33; sha256, first 16 digits). Recipe: `--game --draw --no-window --pak-blank --skip-pak-check`,
 `T2_NO_SWAP=1`, `T2_DRAW_FROM` three frames before the shot.
 
 | frame | input | sha256 |
 |---|---|---|
-| 13201 | `START@4400 A@4500 A@4700 A@4800` | `9c54af2c17406c8f` |
-| 13201 with the map (file `.13202`) | the same and `L@13100` | `84a32282859d3636` |
+| 13201 | `START@4400 A@4500 A@4700 A@4800` | `0e68ad6413b4e77f` |
+| 13201 with the map (file `.13202`) | the same and `L@13100` | `02c32a9d7b6d2945` |
 | 1201 | none | `073992ab0167e524` |
 | 1801 | none | `8fa97b79ec5e352c` |
 | 2101 | none | `b781d2fd7d1de3ca` |
@@ -347,56 +348,25 @@ Superseded: `4525fa3e...` and everything older. Compare with the GBI binary's ne
 - **todo-26 — the 3DS build matches the PC picture, starts a new game, and boots and plays 10800 frames with an Old 3DS's memory, all
   in Mandarine.** Runbook docs/port/3DS.md; docs/decisions.md D-26-1 to D-26-4. NOT_TESTED: a console.
 
-## Active investigation (resume here)
-1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
-   env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants
-   [1.76, 1.93, 14.09, 15.24]; with T2_NOSHADOW=1 T2_NODECAL=1 mean ~7.38,
-   quadrants [1.76, 1.93, 10.16, 15.66].
-   Combine row 4: cycle1 RGB=(PRIM-ENV)*TEX0+ENV, alpha=TEX0.a*PRIM.a.
-   Check TextureInfo format/frame/palette against ROM decoder and render-mode blending.
-2. Skinned weapon/hand right side wrong (dark/white-gray vs baseline brown glove);
-   T2_SKIN_NOTEXGEN produced byte-identical output. Positions truncated to s16,
-   normals not transformed in all paths, pose hash re-decodes per draw.
-3. T2R_DrawShadowQuad uses I8 16x16 shadow texture + T2R_DrawDecalQuad but currently worsens
-   parity; keep T2_NOSHADOW until fixed.
-4. Toggle findings: T2_NOHUD negligible; T2_NOSKIN worse bottom-right; T2_NODECAL no change;
-   T2_NOMESHCACHE no change; T2_NODYN slight top-left gain; T2_NOTEXGEN no change;
-   T2_NOFOG worse; T2_NOCULL no change; T2_NOLITVERT huge regression; T2_NOTRANS black translucent pixels.
-
-## Open switches
-- See docs/migration-switches.md (temporary debug toggles in t2native_render.c still need cleanup).
 - **todo-31 — no switches left.** Fog and shade are cut to bytes, dynamic draws cull back faces (skinned models showed stray
   triangles), a zero light direction gives zero. docs/migration-switches.md, docs/decisions.md D-31.
 
-## Blockers
-- SDL_GL_SwapWindow blocks under Xvfb/Mesa/llvmpipe without T2_NO_SWAP=1; real display/swap validation pending.
-- Split-screen/WS-H unsupported: CScene__BuildGeometryDisplayList is a no-op. The "no per-record viewport
-  capture" half of this blocker is CLOSED — todo-24 made BOTH arms snapshot the staged viewport/scissor into
-  every record, so per-record rects exist on 3DS too; what remains is the missing N-view display-list build,
-  and the C3D per-record clip is compile-only / NOT_TESTED on hardware.
-- Deferred alpha/shadow parity unimplemented (T2R_BeginDeferredAlpha stub).
-- ASAN not rerun after descriptor/cache fixes; last working build T2_ASAN=OFF.
-- 3DS Old-3DS linear-heap BUDGET is a todo-25 blocker (model arithmetic, not a device result): at
-  `avail` = 25 MB the split grants `lin` = 12,451,840 B = 11.875 MiB, and the two fixed linear consumers
-  booked before any texture is admitted are the C3D command buffer (4,194,304 B) and the streaming VBO
-  (1,573,104 B) — ~6.4 MiB left, which cannot simultaneously satisfy the tex-pool `keep` of 10 MiB, its
-  4 MiB floor and the 4 MiB span reserve. The split, `C3D_DEFAULT_CMDBUF_SIZE * 16`, `VBO_MAX_VERTS`,
-  `C3D_TEXPOOL_RESERVE_KB` and `C3D_RET_RESERVE_KB` must be tuned together on hardware at todo-25.
-  See docs/decisions.md todo-24 "Budget coherence".
-- 3DS backend IMPORTED AND COMPILING (todo-22 import + todo-23 classification + todo-24 heap/flush/clip/capture,
-  all compile-and-archive only): vendored citro3d 1.7.1
-  + the C3D/PICA backend + both PICA shader pipelines build for ARM as static archives
-  (`t2_citro3d`, `t2_native3ds` [17 members], `t2_c3d_shaders`). todo-23 wired render ids 27..30, gated TEV
-  read-slots, excluded PREV from mix-splits, threaded the line viewport, and implemented the CPU near-plane straddle clip (object-space,
-  mesh+dyn). todo-24 added the adaptive heap split + real `g_heap*` telemetry, the two missing GPU cache flushes
-  (tex upload + streaming VBO), the split-screen zero-scissor flip, and the frame-locked capture writer — all
-  compile-only. todo-25a CLOSED the link half: `turok2.elf` + `turok2.3dsx` link with 0 undefined
-  references (see the todo-25a entry above). Boot and the pthreads
-  question are closed (item 26). Still open: the device tuning of the heap budget. See the todo-22/23/24/25a entries in
-  `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
+- **Textures live as long as their cache block** (D-40-1): uploads down from 2,332 to 68 in 400 frames.
+- **todo-32 — `tools/port/gates.sh <build dir>`** runs every PC check in one go.
+- **todo-33/34 — the whole game against the old build:** 580,000 state lines identical, every frame drawn to the good ending, 144 pictures
+  compared. It found one renderer defect, walls that vanished when the player stood against them (D-33-1, fixed).
+- **todo-35 — the whole game under AddressSanitizer:** three old bugs outside the renderer, fixed (D-35-1).
+- **todo-37 — swapping works** under Xvfb, with and without the window (D-37-1).
 
-## Next actions
-1. Texture verification gaps left open by todo-13 (see docs/decisions.md todo-13): the 128x32/32x128 fmt-3 clamp
-   shapes and the palette-cycling path (pass % palettes) are unexercised by the current capture harness - a warp
-   that draws model 95 (bank 1665) and a scene that passes a nonzero batch pass to a palettes>1 bank would close them.
-2. Rerun ASAN; update docs; commit on native-renderer.
+## Open
+Each needs a person, a console or its own task; none blocks a test on hardware.
+
+1. **A console run.** Order and what to look at: docs/port/3DS.md, section 4.
+2. **Owner's choice: the depth clear before the weapon.** The N64 and this port clear the depth there; the old interpreter build did
+   not, and its weapon can vanish into a near wall (docs/decisions.md todo-12). This port follows the N64.
+3. **Warp 7602, 3DS only:** three floor objects too many, about 160 pixels, cause unknown (D-26).
+4. **Speed.** Not worked on yet, on purpose. Without drawing, 20,000 frames cost 4.4 s of CPU here and 3.7 s in the old build. The Old 3DS
+   will need its own pass, starting from a measurement on the console.
+5. **Music.** The game makes sound; nobody has checked that the music is right. `t2audio_test --song N` comes out nearly silent.
+6. **Texture shapes no capture has shown:** 128x32 and 32x128 in format 3, and palette animation (docs/decisions.md todo-13).
+7. **macOS** cannot open its window with this renderer (D-30-2).

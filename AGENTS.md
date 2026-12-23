@@ -85,15 +85,15 @@ stable: assigned once, never reused or renumbered.
 - **T29** GBI removal: map CCache lock lifetime to owner ledger — COMPLETED (split-screen NOT_TESTED)
 - **T30** Remove Fast3D interpreter and unlink it from native PC build — COMPLETED (real monitor/GPU, Wayland, gamepads, macOS, Windows NOT_TESTED)
 - **T31** Remove temporary debug toggles and update switches doc — COMPLETED
-- **T32** Adapt and pass verification gates: census, no_fast3d, golden captures — PENDING
-- **T33** Run headless golden captures against baseline — PENDING
-- **T34** Run scripted whole-game playthrough with draw enabled — PENDING
-- **T35** Rerun ASAN build and tests and fix findings — PENDING
+- **T32** Adapt and pass verification gates: census, no_fast3d, golden captures — COMPLETED (`tools/port/gates.sh`)
+- **T33** Run headless golden captures against baseline — COMPLETED (144 pairs over the whole game; docs/decisions.md D-33)
+- **T34** Run scripted whole-game playthrough with draw enabled — COMPLETED
+- **T35** Rerun ASAN build and tests and fix findings — COMPLETED
 - **T36** Re-run matched-C make verify and confirm identical ROM — NOT APPLICABLE on this branch (owner, 2026-12-22: matching lives on `main`; docs/decisions.md D-28-4)
-- **T37** Verify non-blocking swap or document secondary-display path — PENDING
-- **T38** Update status, decisions, inventory, and spec docs; final deepseek verification — PENDING
-- **T39** Commit verified changes after deepseek approval — PENDING
-- **T40** Cross-check findings against ../perfect-dark-native and record adopted/cherry-picked sources in docs/decisions.md — PENDING
+- **T37** Verify non-blocking swap or document secondary-display path — COMPLETED (Xvfb; a real monitor NOT_TESTED)
+- **T38** Update status, decisions, inventory, and spec docs; final deepseek verification — COMPLETED
+- **T39** Commit verified changes after deepseek approval — COMPLETED
+- **T40** Cross-check findings against ../perfect-dark-native and record adopted/cherry-picked sources in docs/decisions.md — COMPLETED
 
 ### Branches (owner's decisions, 2026-12-22)
 - `native-renderer` is the PC and 3DS port. It does not build the N64 ROM; do not restore display-list code here.

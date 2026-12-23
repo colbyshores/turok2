@@ -13,7 +13,7 @@ for l in subprocess.run(['nm',binary],capture_output=True,text=True).stdout.spli
     p=l.split()
     if len(p)==3 and p[1] in 'BbDdRrCVv': addr[p[2]]=int(p[0],16)
 db=json.loads(subprocess.run(['ninja','-C',b,'-t','compdb'],capture_output=True,text=True).stdout)
-cmds=[e for e in db if e['file'].endswith('.c') and ' -c ' in e['command'] and '/_deps/' not in e['file']]
+cmds=[e for e in db if e['file'].endswith('.c') and ' -c ' in e['command'] and '/_deps/' not in e['file'] and '_unlinked.dir' not in e['command']]   # compiled, never linked: LINK.md
 seen=set(); jobs=[]; absent=[]
 for e in cmds:
     if e['file'] in seen: continue
