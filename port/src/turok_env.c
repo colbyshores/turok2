@@ -11,41 +11,20 @@ static const char *const s_names[TENV_COUNT] = {
     [TENV_TEX_CENSUS]           = "TUROK_TEX_CENSUS",
     [TENV_NATIVE_MESHLOG]       = "TUROK_NATIVE_MESHLOG",
     [TENV_NATIVE_MESHLOG_FRAME] = "TUROK_NATIVE_MESHLOG_FRAME",
-    [TENV_NATIVE_IDBUF]         = "TUROK_NATIVE_IDBUF",
     [TENV_NATIVE_WATCH]         = "TUROK_NATIVE_WATCH",
     [TENV_NATIVE_WATCH_FRAME]   = "TUROK_NATIVE_WATCH_FRAME",
     [TENV_NATIVE_WATCH_SIZE]    = "TUROK_NATIVE_WATCH_SIZE",
     [TENV_NATIVE_WATCH_ALL]     = "TUROK_NATIVE_WATCH_ALL",
-    [TENV_NATIVE_SKIPMESH]      = "TUROK_NATIVE_SKIPMESH",
-    [TENV_NATIVE_ONLYMESH]      = "TUROK_NATIVE_ONLYMESH",
     [TENV_NATIVE_DYNLOG]        = "TUROK_NATIVE_DYNLOG",
     [TENV_NATIVE_DYNFRAME]      = "TUROK_NATIVE_DYNFRAME",
-    [TENV_KILLALL]              = "TUROK_KILLALL",
-    [TENV_REGENLOG]             = "TUROK_REGENLOG",
-    [TENV_REGENSTATE]           = "TUROK_REGENSTATE",
-    [TENV_FORCERUN]             = "TUROK_FORCERUN",
-    [TENV_AUDIO_LOCKSTEP]     = "TUROK_AUDIO_LOCKSTEP",
-    [TENV_VOICESTATS]         = "TUROK_VOICESTATS",
-    [TENV_VOICE_SOFT]         = "TUROK_VOICE_SOFT",
-    [TENV_VOICEPACK]          = "TUROK_VOICEPACK",
-    [TENV_WAVEDUMP]           = "TUROK_WAVEDUMP",
     [TENV_DRAWSTATS]          = "TUROK_DRAWSTATS",
     [TENV_STAGEHASH]          = "TUROK_STAGEHASH",
     [TENV_CAPONCE_CHECK]      = "TUROK_CAPONCE_CHECK",
-    [TENV_RETAIN_CHECK]       = "TUROK_RETAIN_CHECK",
-    [TENV_SECT_CHECK]         = "TUROK_SECT_CHECK",
-    [TENV_NATIVE_RANGE]       = "TUROK_NATIVE_RANGE",
     [TENV_SELFTEST]           = "TUROK_SELFTEST",
     [TENV_MEMW]               = "TUROK_MEMW",
     [TENV_P1VERIFY]           = "TUROK_P1VERIFY",
     [TENV_CLIPCENSUS]         = "TUROK_CLIPCENSUS",
-    [TENV_NATIVE_NODCLEAR]    = "TUROK_NATIVE_NODCLEAR",
-    [TENV_NATIVE_DCRWHOLE]    = "TUROK_NATIVE_DCRWHOLE",
-    [TENV_NATIVE_VPSCGLOBAL]  = "TUROK_NATIVE_VPSCGLOBAL",
-    /* ★ Every enum row needs its string row: turokEnv() walks s_names[] with getenv() and a missing
-     * designated initializer is a NULL name -> getenv(NULL) segfaults on the first lookup.
-     * todo-20 S6 (docs/migration-switches.md). */
-    [TENV_NATIVE_LITZERO]     = "TUROK_NATIVE_LITZERO",
+    /* Every enum row needs its string row: getenv(NULL) would segfault on the first lookup. */
 };
 
 static const char *s_value[TENV_COUNT];

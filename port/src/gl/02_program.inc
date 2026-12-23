@@ -53,16 +53,8 @@ static GLuint build_program(void) {
         "uniform vec3 u_ambient;\n"
         "uniform vec3 u_lcoeff[8];\n"
         "uniform vec3 u_lcol[8];\n"
-        /* u_qlit / u_qfog select integer shade / fog truncation; both default 0 and are armed by
-         * the value-parsed T2_QLIT / T2_QFOG A/B arms (todo-20 S2, docs/migration-switches.md).
-         * u_qtexgen (todo-20 S3) selects the S10.5 texgen trunc, whose grid comes in as
-         * u_texgenMult = the raw texture_scaling_factor (multU, multV). The UV quantiser (u_texQ)
-         * is always on: tex_scale carries the RDP tile shift. */
-        "uniform int u_qlit;\n"
+        /* The UV quantiser (u_texQ) is always on: tex_scale carries the RDP tile shift. */
         "uniform float u_shadeGain;\n"
-        "uniform int u_qfog;\n"
-        "uniform int u_qtexgen;\n"
-        "uniform vec2 u_texgenMult;\n"
         "out vec2 v_uv;\n"
         "out vec4 v_color;\n"
         "out float v_fog;\n"
@@ -77,12 +69,11 @@ static GLuint build_program(void) {
         /* The RDP accumulates the shade in an int and truncates after every light: `int r = ambient;
          * r += intensity*col`, clamped. Reproduce it in 0..255 units, or the shade runs up to nl+1
          * levels brighter (float accumulation rounds to nearest). */
-        "    vec3 s = (u_qlit == 1) ? floor(u_ambient * 255.0 + 0.5) : (u_ambient * 255.0);\n"
+        "    vec3 s = floor(u_ambient * 255.0 + 0.5);\n"
         "    for (int i = 0; i < 8; i++) {\n"
         "      if (i >= u_nlights) break;\n"
         "      float d = dot(nrm, u_lcoeff[i]) / 127.0;\n"
-        "      if (d > 0.0) s = (u_qlit == 1) ? floor(s + d * (u_lcol[i] * 255.0))\n"
-        "                                   : s + d * (u_lcol[i] * 255.0);\n"
+        "      if (d > 0.0) s = floor(s + d * (u_lcol[i] * 255.0));\n"
         "    }\n"
         "    v_color = vec4(clamp(s * u_shadeGain, 0.0, 255.0) / 255.0, a_color.a);\n"
         "  } else {\n"
@@ -99,22 +90,9 @@ static GLuint build_program(void) {
         "  if (u_texgen == 1) {\n"
         "    float dx = clamp(dot(nrm, u_lookat[0]) / 127.0, -1.0, 1.0);\n"
         "    float dy = clamp(dot(nrm, u_lookat[1]) / 127.0, -1.0, 1.0);\n"
-        /* todo-20 S3 (T2_TEXGENTRUNC): the baseline truncates the generated texcoord to the S10.5
-         * INTEGER grid BEFORE the /32 and the tile-width divide --
-         *   U = (int32_t)(dotx * texture_scaling_factor.s)   (interpreter.cpp:1626)
-         *   u = U / 32.0                                     (interpreter.cpp:2012)
-         * then the tile shift, then /texW. The folded u_texScale (multU/65536/32/texW) cannot
-         * express that grid, so the trunc runs on u_texgenMult (= raw multU = tex_q*65536) and the
-         * normalisation runs on u_uvStep (= 1/(32*texW)). trunc() matches the (int32_t) cast
-         * (toward zero). Tile shifts/shiftt and the tile origin stay unmodeled here, exactly as in
-         * the u_texQ branch below -- pre-existing, documented in docs/decisions.md todo-20.
-         * The CPU-baked twin of this branch is turok_uv_cpu_texgen (include/turok_gfx.h), used by
-         * clipv_uv (gl/07_draw_mesh.inc) for the near-clip-straddle and pre-projection paths. */
-        "    if (u_qtexgen == 1) {\n"
-        "      v_uv = trunc(vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texgenMult) * u_uvStep + u_uvBias;\n"
-        "    } else {\n"
-        "      v_uv = vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texScale * 65536.0 + u_uvBias;\n"
-        "    }\n"
+        /* The interpreter also truncated U to the S10.5 grid before the /32; measured, and not adopted
+         * (docs/decisions.md D-31-3). The CPU twin of this expression is clipv_uv (gl/07_draw_mesh.inc). */
+        "    v_uv = vec2(dx + 1.0, dy + 1.0) * 0.25 * u_texScale * 65536.0 + u_uvBias;\n"
         "  } else if (u_texQ.x != 0.0 && u_texQ.y != 0.0) {\n"
         "    v_uv = floor(a_uv * u_texQ) * u_uvStep + u_uvBias;\n"
         "  } else {\n"
@@ -123,8 +101,7 @@ static GLuint build_program(void) {
         "  vec4 p = u_mvp * a_pos;\n"
         /* The fog factor is a uint8: (uint8)clamp(z*winv*mul+off, 0, 255), truncated to 1/255 before
          * interpolation. A negative w gives winv = INT16_MAX. */
-        "  float fg = clamp(p.z / p.w * u_fogMul + u_fogOff, 0.0, 255.0);\n"
-        "  if (u_qfog == 1) fg = floor(fg);\n"
+        "  float fg = floor(clamp(p.z / p.w * u_fogMul + u_fogOff, 0.0, 255.0));\n"
         "  v_fog = fg / 255.0;\n"
         "  gl_Position = p;\n"
         "}\n";
@@ -151,8 +128,6 @@ static GLuint build_program(void) {
         "uniform float u_edgeref;\n"
         "uniform int u_amask;\n"
         "uniform float u_lod;\n"
-        "uniform int u_f3pt;\n"
-        "uniform vec2 u_texSize;\n"
         "uniform float u_primlod;\n"
         "uniform int u_cc[16];\n"
         /* Cycle: Turok's world is G_CYC_1CYCLE, and the cycle-2 combiner runs only when the draw is
@@ -160,12 +135,6 @@ static GLuint build_program(void) {
          * every mode whose cycle 2 is not PASS2 (e.g. mode 12 TRILERP__MODULATERGB2 = TEXEL0*SHADE).
          * Published per draw. */
         "uniform int u_2cyc;\n"
-        /* Draw-ID attribution (TUROK_NATIVE_IDBUF): when .a > 0.5 every fragment of the draw is painted
-         * with its mesh-id colour instead of shading, so a captured frame shows which draw owns each
-         * pixel. A diagnostic mode, never the default. */
-        "uniform vec4 u_idc;\n"
-        /* u_fogvis: nonzero paints the fog factor as greyscale; the host always uploads 0. */
-        "uniform int u_fogvis;\n"
         "out vec4 fragColor;\n"
         "#define WRAP(x, low, high) mod((x)-(low), (high)-(low)) + (low)\n"
         /* rgb selector -> vec3 (G_CCMUX_*: 0 COMBINED,1 TEXEL0,2 TEXEL1,3 PRIM,4 SHADE,5 ENV,
@@ -209,22 +178,7 @@ static GLuint build_program(void) {
         "  return vec4(r, a);\n"
         "}\n"
         "void main(){\n"
-        "  if (u_idc.a > 0.5) { fragColor = vec4(u_idc.rgb, 1.0); return; }\n"
-        "  if (u_fogvis == 1) { fragColor = vec4(vec3(v_fog), 1.0); return; }\n"
-        "  vec4 t0;\n"
-        "  if (u_useTex == 1) {\n"
-        "    if (u_f3pt == 1) {\n"
-        "      vec2 off = fract(v_uv * u_texSize - vec2(0.5));\n"
-        "      off -= step(1.0, off.x + off.y);\n"
-        "      vec2 tc0 = v_uv;\n"
-        "      vec4 c0 = texture(u_tex, tc0 - off / u_texSize);\n"
-        "      vec4 c1 = texture(u_tex, tc0 - vec2(off.x - sign(off.x), off.y) / u_texSize);\n"
-        "      vec4 c2 = texture(u_tex, tc0 - vec2(off.x, off.y - sign(off.y)) / u_texSize);\n"
-        "      t0 = c0 + abs(off.x) * (c1 - c0) + abs(off.y) * (c2 - c0);\n"
-        "    } else {\n"
-        "      t0 = texture(u_tex, v_uv);\n"
-        "    }\n"
-        "  } else { t0 = vec4(1.0); }\n"
+        "  vec4 t0 = (u_useTex == 1) ? texture(u_tex, v_uv) : vec4(1.0);\n"
         "  vec4 t1 = (u_useTex1 == 1) ? texture(u_tex1, v_uv) : t0;\n"   /* TEXEL1: a real second tile when bound, else TEXEL0 (TRILERP collapses) */
         "  vec4 c0 = cc_cycle(ivec4(u_cc[0],u_cc[1],u_cc[2],u_cc[3]), ivec4(u_cc[4],u_cc[5],u_cc[6],u_cc[7]), t0,t1,u_prim,u_env,v_color,vec4(0.0));\n"
         /* The RDP wraps between cycles only and skips cycle 2 for G_CYC_1CYCLE. */
@@ -306,14 +260,6 @@ void tgfx_init(void) {
         s_u_texQ     = glGetUniformLocation(s_prog, "u_texQ");
         s_u_uvStep   = glGetUniformLocation(s_prog, "u_uvStep");
         s_u_uvBias   = glGetUniformLocation(s_prog, "u_uvBias");
-        s_u_qlit     = glGetUniformLocation(s_prog, "u_qlit");
-        s_u_qfog     = glGetUniformLocation(s_prog, "u_qfog");
-        s_u_qtexgen  = glGetUniformLocation(s_prog, "u_qtexgen");
-        s_u_texgenMult = glGetUniformLocation(s_prog, "u_texgenMult");
-        s_u_idc      = glGetUniformLocation(s_prog, "u_idc");
-        s_u_fogvis   = glGetUniformLocation(s_prog, "u_fogvis");
-        s_u_f3pt     = glGetUniformLocation(s_prog, "u_f3pt");
-        s_u_texSize  = glGetUniformLocation(s_prog, "u_texSize");
     }
     s_lit_n = 0;
     s_lit_amb[0] = s_lit_amb[1] = s_lit_amb[2] = 0.0f;

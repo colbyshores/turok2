@@ -6,11 +6,19 @@ Branch: native-renderer (baseline tag: pre-native-baseline, no commits yet — a
 Reference: ../turok (read-only) at 2588b7f7 (todo-22 import HEAD; the PD lift doc
 pins the older 21b8154d, and the previous pin here, f31efd7, was stale)
 Baseline parity capture: /tmp/t2out/base.ppm (600-frame headless run, frame 301 legal screen)
-Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b864cae71f3ea3547947c5d9fbc529179332932bd2d9d3d (MAE 0.5602 vs base_game)
-  Reproduced byte-identical by the todo-18 default / T2_NOSHADOW / T2_NOMESHCACHE captures (/tmp/phase2a2/final_*.ppm.13201.ppm).
-  SUPERSEDED prior goldens (do NOT diff new captures against these): ee370dfb... (verify_p1j/verify_p1g3/p1j_game/p1k_*, MAE 0.9883 vs
-  base_game) and ff244026... (verify_uvfix*, MAE 6.3732) - owner-ledger, skin, nearclip, per-record viewport and todo-18 decoder-unification
-  work all landed after them, so their MAE figures predate the current golden.
+Current goldens (since todo-31; sha256, first 16 digits). Recipe: `--game --draw --no-window --pak-blank --skip-pak-check`,
+`T2_NO_SWAP=1`, `T2_DRAW_FROM` three frames before the shot.
+
+| frame | input | sha256 |
+|---|---|---|
+| 13201 | `START@4400 A@4500 A@4700 A@4800` | `9c54af2c17406c8f` |
+| 13201 with the map (file `.13202`) | the same and `L@13100` | `84a32282859d3636` |
+| 1201 | none | `073992ab0167e524` |
+| 1801 | none | `8fa97b79ec5e352c` |
+| 2101 | none | `b781d2fd7d1de3ca` |
+| 3DS 1201 / 1801 / 2403 in Mandarine | none | `438d7f216733defb` / `167ce76410092201` / `2870e835b4a27b34` |
+
+Superseded: `4525fa3e...` and everything older. Compare with the GBI binary's next drawn frame, not the same number (D-31-0).
 
 ## Environment
 - Build dir: /tmp/t2build (target: turok2), local toolchain: /tmp/t2sys
@@ -357,6 +365,8 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
 
 ## Open switches
 - See docs/migration-switches.md (temporary debug toggles in t2native_render.c still need cleanup).
+- **todo-31 — no switches left.** Fog and shade are cut to bytes, dynamic draws cull back faces (skinned models showed stray
+  triangles), a zero light direction gives zero. docs/migration-switches.md, docs/decisions.md D-31.
 
 ## Blockers
 - SDL_GL_SwapWindow blocks under Xvfb/Mesa/llvmpipe without T2_NO_SWAP=1; real display/swap validation pending.
@@ -386,10 +396,7 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
 
 ## Next actions
-1. Finish translucent floor/water fix (format/palette/combine/blend validation, then re-diff).
-2. Fix skinned weapon/hand texture/UV/frame selection; correct CPU shade/T2R_DrawTris paths.
-3. Remove temporary debug toggles/logging; finish GBI cleanup (gDList, GFX_, _gbi->, gSP*, gDP*, #else branches).
-4. Texture verification gaps left open by todo-13 (see docs/decisions.md todo-13): the 128x32/32x128 fmt-3 clamp
+1. Texture verification gaps left open by todo-13 (see docs/decisions.md todo-13): the 128x32/32x128 fmt-3 clamp
    shapes and the palette-cycling path (pass % palettes) are unexercised by the current capture harness - a warp
    that draws model 95 (bank 1665) and a scene that passes a nonzero batch pass to a palettes>1 bank would close them.
-5. Rerun ASAN; update docs; commit on native-renderer.
+2. Rerun ASAN; update docs; commit on native-renderer.

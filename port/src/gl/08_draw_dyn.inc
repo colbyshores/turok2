@@ -169,7 +169,6 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
     apply_depth_state();
     dynlog_draw(v, nv, mat, mp);
     if (!s_native_prog_bound) { glUseProgram(s_prog); s_native_prog_bound = 1; }
-    if (s_u_idc >= 0) glUniform4f(s_u_idc, 0.0f, 0.0f, 0.0f, 0.0f);
     if (s_u_mvp >= 0 && mp) glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, mp);
     upload_material_uniforms(mat);
     if (s_u_texScale >= 0)
@@ -179,6 +178,16 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
      * clear it for their whole draw) */
     if (s_u_texgen >= 0)
         glUniform1i(s_u_texgen, ((mat && (mat->key.flags & TGFX_MF_TEXGEN) && s_tg_valid) ? 1 : 0));
+    /* A 3-D draw culls back faces as the material says, with the mesh path's rule (tgfx_draw_mesh_mvp):
+     * the interpreter culled every triangle, whoever built it. Skinned models are drawn here. The 2-D
+     * quad and line branches below switch it off again (docs/decisions.md D-31-3). */
+    if (mat && (mat->key.flags & TGFX_MF_CULL_BACK)) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        glFrontFace(GL_CCW);
+    } else {
+        glDisable(GL_CULL_FACE);
+    }
     if (prim == TGFX_PRIM_QUADS_NDC) {
         /* The caller's 4 verts are the quad, in screen space. Same device as the line expansion:
          * identity MVP, unit UV scale, no culling (a 2D quad has no facing). Depth and blend come from
@@ -265,15 +274,11 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         /* todo 16: the record's EFFECTIVE clip (see tgfx_draw_mesh_mvp): the replay classified it
          * (screen-space QUADS_NDC -> full target + record scissor; 3D -> record viewport), the
          * zero-viewport fallback already ran, and a w<=0||h<=0 scissor is CLIP-ALL — tested BEFORE
-         * glScissor (a negative extent is UB there). The control arm (tgfx_native_vpscg_control)
-         * instead reproduces the PRE-FIX executor: a degenerate global SKIPPED glViewport (the old
-         * `if (s_vp[2]>0&&s_vp[3]>0)` guard) and a degenerate scissor DISABLED the scissor test.
-         * The fixed arm never delivers a degenerate evp (the fallback ran), so the skip branch is
-         * control-only by construction. */
+         * glScissor (a negative extent is UB there). */
         if (evp[2] > 0 && evp[3] > 0) glViewport(evp[0], evp[1], evp[2], evp[3]);
         if (esc[2] <= 0 || esc[3] <= 0) {
-            if (tgfx_native_vpscg_control) glDisable(GL_SCISSOR_TEST);
-            else { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0); }
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, 0, 0);
         } else {
             glEnable(GL_SCISSOR_TEST);
             glScissor(esc[0], esc[1], esc[2], esc[3]);

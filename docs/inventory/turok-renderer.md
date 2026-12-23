@@ -118,7 +118,6 @@ Staging (the draw API)
 - `tgfx_native_stage_depth_clear()` (S4)
 - `tgfx_native_staged_count/_get`, `tgfx_native_geom_mode`, `tgfx_mesh_hash`, `tgfx_tex_hash`,
   `tgfx_native_stagehash_since`, `tgfx_native_staged_rewind` (host-only probes)
-- `tgfx_native_mesh_selected` (TUROK_NATIVE_ONLYMESH A/B filter)
 
 Replay / frame
 - `tgfx_native_replay(idx, mp)` (legacy marker executor), `tgfx_native_replay_all()`,
@@ -333,7 +332,7 @@ PC requirements:
 - `gfx_opengl_api` + a window manager (`gfx_sdl` default; `gfx_egl_wm` headless GBM; `gfx_osmesa_wm`
   software) + glad. PNG capture hooks (`gfx_glreadpixels_png`, `gfx_egl_save_png`, `gfx_osmesa_save_png`).
 - Env config (`turok_env.h`): `TUROK_SELFTEST`, `TUROK_CAPTURE_FRAME/PATH`, `TUROK_TICK_FPS=0`
-  determinism for goldens, `TUROK_NATIVE_ONLYMESH`, `TUROK_P1VERIFY`.
+  determinism for goldens, `TUROK_P1VERIFY`.
 
 3DS requirements (the heavier backend):
 - `gfx_3ds` window manager: `gfxInitDefault`, `C3D_Init(C3D_DEFAULT_CMDBUF_SIZE*16)`, three render

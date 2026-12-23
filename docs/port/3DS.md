@@ -2,7 +2,7 @@
 
 For whoever builds or tests the 3DS version, person or agent. The PC build is in [QUICKSTART.md](QUICKSTART.md).
 
-**State (2026-12-23): emulator only.** The game boots in Mandarine, plays the intro, starts a new game and matches the PC
+**State (2026-12-22): emulator only.** The game boots in Mandarine, plays the intro, starts a new game and matches the PC
 picture. It has not run on a console yet. Not tested at all: sound, live controls, stereo 3-D, split screen.
 
 ## 1. Build

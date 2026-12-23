@@ -117,7 +117,7 @@ add_library(t2_native3ds STATIC
     # target): the VOID context hooks whose host definitions live in the excluded
     # fast3d/t2_window_sdl2.cpp, and the retained FLOAT mesh creators, which exist only in the GL
     # backend (port/src/gl/04_resources.inc) while C3D builds fmt 0 only. Both files state the
-    # behavioural consequence (T2_SKIN_MESH must stay OFF on 3DS) — read them before changing this.
+    # behavioural consequence — read them before changing this.
     "${T2_PORT_DIR}/src/t2_glctx_3ds.c"
     "${T2_PORT_DIR}/src/tgfx_mesh_f_3ds.c"
     # T2-owned header, listed so it is tracked with the target (no object is produced for it)

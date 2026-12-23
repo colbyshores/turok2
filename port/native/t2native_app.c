@@ -65,10 +65,8 @@ int T2NativeApp_Init(const struct T2NativeAppWindow *win)
      * update/AABB) but stages NO draws: it runs here, after tgfx_init, before the first frame. */
     if (turokEnvHasWord(TENV_SELFTEST, "skinmesh"))
         T2R_SkinMeshSelftest();
-    /* The todo-20 CPU-lighting / TEXGEN selftest is pure (shade-rounding and texgen-grid vectors
-     * through the static helpers in the game bridge TU) and needs no GL. The TUROK_NATIVE_LITZERO
-     * half of the same `lit` word runs earlier, inside tgfx_native_init, where the HAL's static
-     * light state lives. */
+    /* The CPU-lighting selftest is pure. The other half of the `lit` word, the zero-direction guard,
+     * runs earlier, inside tgfx_native_init, where the HAL's static light state lives. */
     if (turokEnvHasWord(TENV_SELFTEST, "lit"))
         T2R_LightSelftest();
     /* The combine-selector selftest (todo-21) is pure (raw-word re-decode + pinned invariants on the

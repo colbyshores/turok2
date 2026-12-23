@@ -55,8 +55,7 @@ static void meshlog_draw(int i, const TGfxMaterial *mat, const float *mp)
          * (a) the AABB recomputed from `verts` now (a stale mn/mx would differ), (b) the NDC box of
          * the real vertices, a bound on what the draw can cover only if it matches (a), (c) whether
          * the GL VBO holds the same bytes as `verts` (a recycled buffer name would paint another
-         * mesh's geometry), (d) any index >= nv (GL reads past the buffer). These do not depend on
-         * slot numbers, unlike IDBUF and SKIPMESH.
+         * mesh's geometry), (d) any index >= nv (GL reads past the buffer).
          * (vault: turok/findings/s7-wedge-is-a-foreign-vbo-upload) */
         float rmn[3], rmx[3], vx0 = 1e30f, vx1 = -1e30f, vy0 = 1e30f, vy1 = -1e30f;
         int vbehind = 0, maxidx = -1, nbadidx = 0, vbodiff = -1, bmatch = -1, vbo_size = -1;
@@ -161,28 +160,10 @@ static void meshlog_draw(int i, const TGfxMaterial *mat, const float *mp)
     }
 }
 
-/* Draw-ID attribution (TUROK_NATIVE_IDBUF=1): paints every native draw with its mesh handle
- * encoded in the colour, blending off and depth writes forced on, giving a 'who drew this
- * pixel' map. Pair it with TUROK_NATIVE_MESHLOG, which prints that handle's material
- * (cc/rm/flags/tex).
- * Encoding: R = handle & 0xff, G = handle >> 8, B = 160 (a constant, so an un-attributable
- * pixel reads as background and not as handle 0).
- * (vault: turok/findings/draw-id-attribution-and-fog-factor-maps) */
-static int idbuf_on(void)
-{
-    static int s_on = -1;
-    if (s_on < 0) s_on = turokEnv(TENV_NATIVE_IDBUF) ? 1 : 0;
-    return s_on;
-}
-
 /* Pixel-watch probe (TUROK_NATIVE_WATCH="x,y" [+ _WATCH_FRAME=N, default 200, and
  * _WATCH_SIZE=WxH]): after every draw of one frame, reads one pixel back and logs the draw
  * that changed it: kind (M = staged mesh, D = dynamic), handle, cc/rm/tex and the before and
  * after RGBA.
- * It covers what the other attribution instruments cannot: IDBUF forces depth writes on and
- * blending off, hiding a draw that runs with the depth test disabled; SKIPMESH/ONLYMESH
- * identify a set of draws but leave a hole, and handles depend on creation order; MESHLOG
- * bounds what a draw can cover, not what it did.
  * One glReadPixels per draw (a pipeline sync), so it is gated by env var and frame number.
  * (vault: turok/findings/gbi-arm-pixel-watch-owner-colour-differs) */
 static int watch_on = -1, watch_x, watch_y, watch_frame = 200, watch_w = 640, watch_h = 480;
@@ -447,33 +428,3 @@ static void pixwatch_draw(char kind, int id, const TGfxMaterial *mat, const floa
     }
     memcpy(last, px, 4); have = 1;
 }
-
-/* TEMP diagnostic: TUROK_NATIVE_SKIPMESH="68,1,2" skips draws of those mesh handles so a single
- * culprit section can be isolated out of a full frame with plain captures. */
-static int mesh_list_has(const char *list, int i)
-{
-    char buf[512], *p;
-    snprintf(buf, sizeof buf, "%s", list);
-    for (p = strtok(buf, ","); p; p = strtok(NULL, ","))
-        if (atoi(p) == i) return 1;
-    return 0;
-}
-
-/* The COMPLEMENT of SKIPMESH: TUROK_NATIVE_ONLYMESH="101" draws only the listed handles. This is
- * the attribution probe a full-frame pixel diff cannot give — if the isolated draw is still off vs
- * the reference at its own pixels the defect is INSIDE that draw's material/shade; if it matches,
- * the full-frame error is a coverage/winner difference between two draws. */
-static int mesh_skipped(int i)
-{
-    static char s_skip[512], s_only[512]; static int s_on = -1;
-    if (s_on < 0) {
-        const char *v = turokEnv(TENV_NATIVE_SKIPMESH), *o = turokEnv(TENV_NATIVE_ONLYMESH);
-        snprintf(s_skip, sizeof s_skip, "%s", v ? v : "");
-        snprintf(s_only, sizeof s_only, "%s", o ? o : "");
-        s_on = 1;
-    }
-    if (s_only[0]) return !mesh_list_has(s_only, i);
-    if (s_skip[0]) return mesh_list_has(s_skip, i);
-    return 0;
-}
-

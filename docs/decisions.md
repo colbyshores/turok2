@@ -1854,7 +1854,7 @@ seen at frame ~7500 of the attract sequence. Moving the arrays is no option, sin
 The same cause made the unit quad crash at todo 25; that one symbol stays in `ALIGN16`.
 **Gate:** `tools/port/check_align.py <build dir> <binary>` compares what clang assumes with the linked addresses.
 
-## 2026-12-23: todo-26 — the 3DS matches the PC, starts a game, and fits an Old 3DS's memory (emulator)
+## 2026-12-22: todo-26 — the 3DS matches the PC, starts a game, and fits an Old 3DS's memory (emulator)
 
 **D-26-1 — picture parity.** Six causes, one commit each: draws after a depth clear were forced to write depth (a Turok 1
 workaround; the logo gap), the cut-out threshold (0xC0, now the PC's 0.19 with opaque survivors), no back-face culling, 2-D
@@ -1875,3 +1875,43 @@ owner creates `run-data/HARDWARE_ALLOWED`. Runbook: docs/port/3DS.md.
 
 **Open:** warp 7602 shows three floor objects only on the 3DS (about 160 pixels, cause unknown).
 **NOT_TESTED:** a console; the memory of later levels; sound, live input, stereo, split screen.
+
+## 2026-12-22: todo-31 — the switches are gone, and what they measured
+
+**D-31-0 — compare a native frame with the baseline's NEXT drawn frame.** The GBI binary shows a picture one drawn frame
+late: native 3001 matches baseline 3005 at MAE 0.85, and baseline 3001 at 5.95. Same-number comparisons are only right while
+nothing moves, so older MAE figures for moving attract frames are too high (3601: 11.94 by number, 1.44 paired). The
+idle gameplay frame 13201 is not affected.
+
+Measured on 28 paired frames, 15 attract (1203-5404) and 13 gameplay with walking and turning (12602-16203). Mean MAE and share
+of exact pixels against the GBI binary:
+
+| arm | attract | gameplay | frames better / worse |
+|---|---|---|---|
+| all off (before) | 0.8989, 64.78% | 0.5798, 69.80% | |
+| fog and shade bytes (`QFOG`+`QLIT`) | 0.8988, 64.80% | 0.5774, 70.30% | 10 / 0 against all off |
+| + `LITTRUNC` | 0.8961, 65.32% | 0.5755, 70.53% | 18 / 3 against the row above |
+| + `TEXGENTRUNC` | 0.8988, 64.80% | 0.5774, 70.30% | 2 / 5 |
+| + `SKIN_MESH` | 0.8804, 64.90% | 0.5774, 70.30% | 8 / 0 |
+| + `LITZERO` | identical | identical | 0 / 0 |
+| **shipped** | **0.8775, 65.44%** | **0.5755, 70.53%** | 19 / 3 |
+
+**D-31-1 — fog factor, GL shade and CPU shade are cut to bytes as the interpreter cut them.** The three frames where the
+CPU truncation scores worse (5404, 13203, 13503; by 0.0009-0.0033) lose nothing real: the pixels that change belong to the
+weapon, and the baseline does not show the weapon there. It drops the depth clear before the weapon, so the weapon
+disappears into a near wall; we keep the clear, as the N64 does (todo-12). In 5404 exact pixels rise from 60.83% to 61.71%.
+The 3DS shares the CPU shade. Its shader does not truncate fog or GPU shade; there the values stay in float up to the TEV.
+
+**D-31-2 — a zero light direction gives zero.** No captured frame changes. It keeps a NaN out of the PICA.
+
+**D-31-3 — one path for skinned models, and it culls.** `T2_SKIN_MESH` looked better only because retained meshes cull back
+faces and dynamic draws did not: single triangles showed on the creature's head and hands (frame 3001, 2126 pixels, mean
+error 14.0 there against 0.31). `tgfx_draw_dyn_mvp` now culls by the material's flag, and the arm went: the 3DS never had it (it would
+have dropped the models). `tgfx_mesh_create_f` and `tgfx_mesh_update_verts_f` stay in the GL backend with their selftest,
+unused by the game, for the performance pass. The C3D dynamic draw culls the same way (it dropped
+the flag to follow the old GL draw). `T2_TEXGENTRUNC` was worse on 5 frames and better on 2, so the generated texture coordinate stays in float.
+
+**D-31-4 — falsifiers without switches.** `t2_vp_harness planted` stages both views under one rect and must find view A
+empty; the zero-direction test computes the bare 0/0 next to the guard; the shade test counts the rows that rounding would fail.
+
+**Gate:** `tools/check_no_switches.sh`.

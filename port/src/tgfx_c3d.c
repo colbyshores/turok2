@@ -19,8 +19,7 @@
  * assumed. `tgfx_gl.c` consumes 11 of the 13 `TGFX_MF_*` bits (FOG, LIGHTING, CULL_BACK, TEXGEN,
  * CLAMP_S/T, MIRROR_S/T, ALPHA_MASK, TEX_POINT, NO_MIP). CONSUMED so far (iter 130): FOG, LIGHTING,
  * TEXGEN, CLAMP_S/T, MIRROR_S/T, ALPHA_MASK and (iter 181, behind the `nativepoint` lever) TEX_POINT;
- * STILL UNCONSUMED: CULL_BACK (a CPU-side decision, the GPU is told NONE — see c3d_plan_build) and
- * NO_MIP (every texture is one level, so every draw samples level 0). Every PICA path below must
+ * since todo-26 also CULL_BACK and NO_MIP (mip chains exist now). Every PICA path below must
  * read the same flags or the 3DS will silently render the GL look minus the feature. The two exceptions are DEPTH_TEST/DEPTH_WRITE, which have no setter anywhere
  * in `src/PR/tengine` — depth arrives via `tgfx_set_depth_state()` (see the note in turok_gfx.h),
  * so do NOT implement them here and assume they are live.
@@ -2126,7 +2125,7 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * mechanism and therefore the parity-correct one, cf. mdk-sdl ad997c4f, which chose
      * the distance-proportional pull where its oracle offered one.) */
     p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? 1.0f - 0.0015f : 1.0f;
-    /* As GL: only a mesh with CULL_BACK culls (c3d_dyn_submit drops the flag). The panel rotation keeps
+    /* As GL: a draw with CULL_BACK culls. The panel rotation keeps
      * the winding. Without the cull, the depth bias of a decal pass (the attract arrows' second pass)
      * pulls the back faces of a thin mesh in front of its front faces. */
     p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
@@ -4987,12 +4986,6 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
 {
     int mi, vpx, vpy, vpw, vph;
     const int *sc;
-    TGfxMaterial nocull;
-    if (mat->key.flags & TGFX_MF_CULL_BACK) {   /* the GL arm never culls a dynamic draw */
-        nocull = *mat;
-        nocull.key.flags &= ~TGFX_MF_CULL_BACK;
-        mat = &nocull;
-    }
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
     s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */

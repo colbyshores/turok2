@@ -84,7 +84,7 @@ stable: assigned once, never reused or renumbered.
 - **T28** GBI removal: delete gDList/GFX opcodes and static display-list generators — COMPLETED
 - **T29** GBI removal: map CCache lock lifetime to owner ledger — COMPLETED (split-screen NOT_TESTED)
 - **T30** Remove Fast3D interpreter and unlink it from native PC build — COMPLETED (real monitor/GPU, Wayland, gamepads, macOS, Windows NOT_TESTED)
-- **T31** Remove temporary debug toggles and update switches doc — PENDING
+- **T31** Remove temporary debug toggles and update switches doc — COMPLETED
 - **T32** Adapt and pass verification gates: census, no_fast3d, golden captures — PENDING
 - **T33** Run headless golden captures against baseline — PENDING
 - **T34** Run scripted whole-game playthrough with draw enabled — PENDING

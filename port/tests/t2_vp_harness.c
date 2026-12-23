@@ -8,24 +8,19 @@
  * Manual init (PLAN §5C.1): tgfx_native_init -> gfx_init(gfx_sdl2_wm, gfx_opengl_api) -> tgfx_init
  * -> gfx_start_frame. T2NativeApp_Init is NOT used: it references the game-lib selftests
  * (T2R_RenderModesSelftest/T2R_TextureSelftest), unresolved on a t2_native-only link. The same
- * holds for t2_native_env_f3pt/t2_native_env_point (defined in the game bridge TU, referenced by
- * gl/05_material.inc) — stubbed off here — and for gScreenWidth/gScreenHeight (game Video.c).
+ * holds for gScreenWidth/gScreenHeight (game Video.c).
  *
  * gfx_sdl2_wm ALWAYS creates a real window (no offscreen mode): run under DISPLAY=:601 (NEVER :1).
  *
- * Usage: t2_vp_harness [horiz|vert|ndc|degen|zerovp|cull|ctrldegen] [out.ppm]
- *   horiz/vert   split layouts, fixed or control arm (env TUROK_NATIVE_VPSCGLOBAL=1)
+ * Usage: t2_vp_harness [horiz|vert|planted|ndc|degen|zerovp|cull] [out.ppm]
+ *   horiz/vert   split layouts
+ *   planted      horiz with both views staged under view B's rects (the bug todo 16 fixed): the
+ *                counting must show an empty view A, or horiz/vert prove nothing
  *   ndc          viewport != scissor: NDC fill -> full target, 3D -> record vp (exact counts)
  *   degen        degenerate record scissor -> CLIP-ALL (red draws nothing)
  *   zerovp       zero record viewport -> full-target fallback (red covers the target)
  *   cull         GL_CULL_FACE restored after QUADS_NDC/LINES draws
- *   ctrldegen    control arm + degenerate globals -> pre-fix carry (skip glViewport, scissor off)
- * Every mode defines expectations for BOTH arms (edge modes: the control arm substitutes the final
- * build-time globals — ndc red=left half, degen scissor-disabled red=full, zerovp skip-glViewport
- * into the injected 320x240 = 76800, cull coincides). ctrldegen is control-only and exits rc=2
- * with a clear message when the env is not armed. Control detection uses
- * turokEnvHasWord(..., "1") — TUROK_NATIVE_VPSCGLOBAL=0 runs FIXED expectations (matching the
- * renderer's parse). Exit 0 = all pixel assertions PASS.
+ * Exit 0 = all pixel assertions PASS.
  *
  * Deviations from PLAN §5C.3 (documented, harness-only, needed for falsifiable assertions):
  *  - the NDC fill uses a DISTINCT prim colour (green) and a depth-OFF draw state, staged BEFORE
@@ -33,9 +28,6 @@
  *    the NDC fill would cover the 3D draw in the same colour inside the scissor, and the plan's
  *    own assertions ("view A's 3D appears only in A's rect", "the NDC quad covers exactly the
  *    scissored half regardless of the full-target viewport") could not be measured.
- *  - the plan's unresolved-symbol list omitted t2_native_env_f3pt/point; stubbed here (0 = off).
- *    todo-20 added three more of the same kind (t2_native_env_qlit/qfog/texgentrunc), also stubbed
- *    0 = off, so the harness keeps exercising the un-armed default.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -53,14 +45,6 @@ extern struct GfxRenderingAPI gfx_opengl_api;
 
 /* Game-side globals the renderer references; the game lib is NOT linked here. */
 int32_t gScreenWidth = 480, gScreenHeight = 360;
-int t2_native_env_f3pt(void) { return 0; }
-int t2_native_env_point(void) { return 0; }
-/* todo-20: the GL material-bind path also reads the CPU-lighting / TEXGEN A/B accessors, which live
- * in the game bridge TU that is NOT linked here. Stubbed OFF, which is their default: the harness
- * asserts the un-armed renderer behaviour, exactly as the f3pt/point stubs above do. */
-int t2_native_env_qlit(void) { return 0; }
-int t2_native_env_qfog(void) { return 0; }
-int t2_native_env_texgentrunc(void) { return 0; }
 
 #define TW 640
 #define TH 480
@@ -139,11 +123,8 @@ int main(int argc, char **argv)
     const char *mode = (argc > 1) ? argv[1] : "horiz";
     const char *out  = (argc > 2) ? argv[2] : "/tmp/t2out/vp_harness.ppm";
     const int vert = (strcmp(mode, "vert") == 0);
-    const int split = (strcmp(mode, "horiz") == 0 || vert);
-    /* C4 (deepseek): detection MUST match the renderer's parse — turokEnvHasWord(...,"1") — so
-     * TUROK_NATIVE_VPSCGLOBAL=0 (or any other value) runs the FIXED expectations, not the control
-     * ones (a bare getenv() != NULL made "=0" a false FAIL). */
-    const int control = turokEnvHasWord(TENV_NATIVE_VPSCGLOBAL, "1");
+    const int planted = (strcmp(mode, "planted") == 0);
+    const int split = (strcmp(mode, "horiz") == 0 || vert || planted);
     struct GfxInitSettings settings;
     float idm[16];
     TGfxMaterial mat, matg;
@@ -151,7 +132,7 @@ int main(int argc, char **argv)
     TGfxVtxDyn ndc[4];
     TGfxVtxDyn tri[6];
     int va[4], vb[4];          /* view A / view B rects (GL bottom-up), per CCameraPool__Advance */
-    int a3d[4], b3d[4];        /* where the 3D draws must land in the FIXED arm */
+    int a3d[4], b3d[4];        /* where the 3D draws must land */
     unsigned char *rgb;
     long redA, redB, redOut, grnA, grnB, grnOut;
     int fails = 0, i;
@@ -228,7 +209,7 @@ int main(int argc, char **argv)
     }
     if (split) {
         for (i = 0; i < 2; i++) {
-            const int *v = i ? vb : va;
+            const int *v = (i || planted) ? vb : va;
             const float x0n = i ? 0.0f : -1.0f, x1n = i ? 1.0f : 0.0f;
             tgfx_set_viewport(v[0], v[1], v[2], v[3]);
             tgfx_set_scissor(v[0], v[1], v[2], v[3]);
@@ -292,27 +273,8 @@ int main(int argc, char **argv)
         tgfx_native_stage_dyn_state(ndc, 4, &matg, TGFX_PRIM_QUADS_NDC, &stndc);
         tgfx_native_stage_dyn_state(lin, 2, &matg, TGFX_PRIM_LINES, &stndc);
         glEnable(GL_CULL_FACE);
-    } else if (strcmp(mode, "ctrldegen") == 0) {
-        /* C5: control arm with DEGENERATE final globals reproduces the PRE-FIX executor: a
-         * degenerate global SKIPPED glViewport (draws land at the pre-frame full-target viewport)
-         * and a degenerate scissor DISABLED the scissor test. Staging is the ndc mode's; the
-         * globals are collapsed AFTER staging so the control snapshot is {0,0,0,0}/{0,0,0,0}.
-         * Without the carry the control arm would clip-all and paint NOTHING. */
-        if (!control) {
-            fprintf(stderr, "[vpharness] ctrldegen must run with TUROK_NATIVE_VPSCGLOBAL=1\n");
-            return 2;
-        }
-        tgfx_set_viewport(0, 0, 320, 480);
-        tgfx_set_scissor(0, 0, TW, TH);
-        ident(idm);
-        turok_native_walk_matrix(FLAG_PROJ_LOAD, idm);
-        turok_native_walk_matrix(FLAG_MV_LOAD, idm);
-        tgfx_native_stage_dyn_state(ndc, 4, &matg, TGFX_PRIM_QUADS_NDC, &stndc);
-        tgfx_native_stage_dyn_state(tri, 6, &mat, TGFX_PRIM_TRIS, &st3d);
-        tgfx_set_viewport(0, 0, 0, 0);
-        tgfx_set_scissor(0, 0, 0, 0);
     } else {
-        fprintf(stderr, "[vpharness] usage: %s [horiz|vert|ndc|degen|zerovp|cull|ctrldegen] [out.ppm]\n", argv[0]);
+        fprintf(stderr, "[vpharness] usage: %s [horiz|vert|planted|ndc|degen|zerovp|cull] [out.ppm]\n", argv[0]);
         return 2;
     }
 
@@ -320,9 +282,8 @@ int main(int argc, char **argv)
     /* zerovp hardening (deepseek final cond. 2): leave a NON-full GL viewport active when replay
      * starts. With the zero-vp fallback in native_effective_clip the executor receives the full
      * target and paints 307200; if the fallback (or its wiring) were removed, the zero evp would
-     * reach the executor's control-carry skip branch and the draw would land in the injected
-     * 320x240 viewport (76800) — the assertion below then FAILs instead of passing vacuously.
-     * The control arm deliberately takes that skip path, so its expected count is 76800. */
+     * skip glViewport in the executor and the draw would land in the injected 320x240 viewport
+     * (76800) — the assertion below then FAILs instead of passing vacuously. */
     const int zinject = (strcmp(mode, "zerovp") == 0);
     if (zinject) glViewport(0, 0, 320, 240);
     tgfx_native_replay_all();
@@ -335,87 +296,38 @@ int main(int argc, char **argv)
 
     if (!split) {
         /* ---- edge modes: exact pixel-count assertions ---- */
-        /* Edge modes carry EXPLICIT expectations for BOTH arms (deepseek final cond. 2): the
-         * control arm substitutes the final build-time globals (ndc: vp=left/sc=full; degen:
-         * vp=full/sc=degenerate -> carry disables the scissor; zerovp: vp=degenerate -> carry
-         * skips glViewport into the injected 320x240; cull: globals are the full target, so the
-         * arms coincide). No edge mode runs fixed expectations blind under control. */
         if (strcmp(mode, "ndc") == 0) {
             long redL = count_kind(rgb, TW, 1, 0, 0, 320, TH);
             long redR = count_kind(rgb, TW, 1, 320, 0, TW, TH);
             long grnL = count_kind(rgb, TW, 0, 0, 0, 320, TH);
             long grnR = count_kind(rgb, TW, 0, 320, 0, TW, TH);
-            fprintf(stderr, "[vpharness] mode=ndc arm=%s redL=%ld redR=%ld greenL=%ld greenR=%ld\n",
-                    control ? "control" : "fixed", redL, redR, grnL, grnR);
-            if (!control) {
-                /* NDC fill -> FULL target (right half stays green); 3D -> record vp (left half,
-                 * drawn over the green). A replay using the record vp for the NDC fill: greenR=0. */
-                if (redL != 153600 || redR != 0 || grnR != 153600 || grnL != 0) {
-                    fprintf(stderr, "[vpharness] FAIL: NDC classification (want red=left half 153600, "
-                                    "green=right half 153600)\n"); fails++;
-                }
-            } else {
-                /* control: BOTH draws clip to vp=left half -> green fills the left half, the red
-                 * 3D (full NDC) covers it entirely. */
-                if (redL != 153600 || redR != 0 || grnL != 0 || grnR != 0) {
-                    fprintf(stderr, "[vpharness] FAIL: control ndc (want red=left half 153600, "
-                                    "green=0)\n"); fails++;
-                }
+            fprintf(stderr, "[vpharness] mode=ndc redL=%ld redR=%ld greenL=%ld greenR=%ld\n", redL, redR, grnL, grnR);
+            /* NDC fill -> FULL target (right half stays green); 3D -> record vp (left half,
+             * drawn over the green). A replay using the record vp for the NDC fill: greenR=0. */
+            if (redL != 153600 || redR != 0 || grnR != 153600 || grnL != 0) {
+                fprintf(stderr, "[vpharness] FAIL: NDC classification (want red=left half 153600, "
+                                "green=right half 153600)\n"); fails++;
             }
         } else if (strcmp(mode, "degen") == 0) {
             long red = count_kind(rgb, TW, 1, 0, 0, TW, TH);
             long grn = count_kind(rgb, TW, 0, 0, 0, TW, TH);
-            fprintf(stderr, "[vpharness] mode=degen arm=%s red=%ld green=%ld\n",
-                    control ? "control" : "fixed", red, grn);
-            if (!control) {
-                if (red != 0) { fprintf(stderr, "[vpharness] FAIL: degenerate scissor must clip ALL\n"); fails++; }
-                if (grn != 307200) { fprintf(stderr, "[vpharness] FAIL: valid NDC fill must cover the target\n"); fails++; }
-            } else {
-                /* control: final globals vp=full (valid), sc=DEGENERATE -> the carry DISABLES the
-                 * scissor test (pre-fix), so the red 3D draws everywhere over the green fill. */
-                if (red != 307200 || grn != 0) {
-                    fprintf(stderr, "[vpharness] FAIL: control degen (want red=307200 green=0 — "
-                                    "degenerate global disables the scissor)\n"); fails++;
-                }
-            }
+            fprintf(stderr, "[vpharness] mode=degen red=%ld green=%ld\n", red, grn);
+            if (red != 0) { fprintf(stderr, "[vpharness] FAIL: degenerate scissor must clip ALL\n"); fails++; }
+            if (grn != 307200) { fprintf(stderr, "[vpharness] FAIL: valid NDC fill must cover the target\n"); fails++; }
         } else if (strcmp(mode, "zerovp") == 0) {
             long red = count_kind(rgb, TW, 1, 0, 0, TW, TH);
-            fprintf(stderr, "[vpharness] mode=zerovp arm=%s red=%ld\n",
-                    control ? "control" : "fixed", red);
-            if (!control) {
-                if (red != 307200) { fprintf(stderr, "[vpharness] FAIL: zero record vp must fall back to the "
-                                                "full target (307200, not the injected 320x240)\n"); fails++; }
-            } else {
-                /* control: degenerate global vp -> carry SKIPS glViewport -> the draw lands in the
-                 * injected 320x240 viewport (76800). This is the pre-fix behaviour the arm exists
-                 * to reproduce; it also proves the injection is live (a reset viewport would give
-                 * 307200). */
-                if (red != 76800) { fprintf(stderr, "[vpharness] FAIL: control zerovp (want 76800 in the "
-                                        "injected viewport — pre-fix skip-glViewport carry)\n"); fails++; }
-            }
+            fprintf(stderr, "[vpharness] mode=zerovp red=%ld\n", red);
+            if (red != 307200) { fprintf(stderr, "[vpharness] FAIL: zero record vp must fall back to the "
+                                            "full target (307200, not the injected 320x240)\n"); fails++; }
         } else if (strcmp(mode, "cull") == 0) {
             long grn = count_kind(rgb, TW, 0, 0, 0, TW, TH);
             int cull_after = glIsEnabled(GL_CULL_FACE);
-            fprintf(stderr, "[vpharness] mode=cull arm=%s green=%ld cull_after_replay=%d\n",
-                    control ? "control" : "fixed", grn, cull_after);
-            /* cull mode's final globals are the full target (valid vp+sc), so the control arm
-             * substitutes the same rects — expectations coincide with the fixed arm. */
+            fprintf(stderr, "[vpharness] mode=cull green=%ld cull_after_replay=%d\n", grn, cull_after);
             if (grn <= 0) { fprintf(stderr, "[vpharness] FAIL: NDC/line draws must render (cull off during them)\n"); fails++; }
             if (!cull_after) { fprintf(stderr, "[vpharness] FAIL: GL_CULL_FACE not restored by the dyn executor\n"); fails++; }
-        } else if (strcmp(mode, "ctrldegen") == 0) {
-            long red = count_kind(rgb, TW, 1, 0, 0, TW, TH);
-            long grn = count_kind(rgb, TW, 0, 0, 0, TW, TH);
-            fprintf(stderr, "[vpharness] mode=ctrldegen arm=control red=%ld green=%ld\n", red, grn);
-            /* Pre-fix carry: degenerate globals -> no viewport change (full target), scissor test
-             * OFF -> the green NDC fill covers the target, then the full-NDC red 3D covers it all.
-             * Without the carry (clip-all/zero-vp applied) NOTHING would be painted. */
-            if (red != 307200 || grn != 0) {
-                fprintf(stderr, "[vpharness] FAIL: control arm must reproduce pre-fix degenerate-global "
-                                "handling (want red=307200 green=0)\n"); fails++;
-            }
         }
-    } else if (!control) {
-        /* FIXED arm: each view's 3D lands only in its own rect; each NDC fill spans the full
+    } else {
+        /* Each view's 3D lands only in its own rect; each NDC fill spans the full
          * target but is clipped to its scissor, so green covers exactly the two halves. */
         redA   = count_kind(rgb, TW, 1, a3d[0], a3d[1], a3d[0] + a3d[2], a3d[1] + a3d[3]);
         redB   = count_kind(rgb, TW, 1, b3d[0], b3d[1], b3d[0] + b3d[2], b3d[1] + b3d[3]);
@@ -423,26 +335,19 @@ int main(int argc, char **argv)
         grnA   = count_kind(rgb, TW, 0, va[0], va[1], va[0] + va[2], va[1] + va[3]);
         grnB   = count_kind(rgb, TW, 0, vb[0], vb[1], vb[0] + vb[2], vb[1] + vb[3]);
         grnOut = count_kind_outside(rgb, TW, 0, va, vb);
-        fprintf(stderr, "[vpharness] mode=%s arm=fixed redA=%ld redB=%ld redOut=%ld greenA=%ld greenB=%ld greenOut=%ld\n",
+        fprintf(stderr, "[vpharness] mode=%s redA=%ld redB=%ld redOut=%ld greenA=%ld greenB=%ld greenOut=%ld\n",
                 mode, redA, redB, redOut, grnA, grnB, grnOut);
-        if (redA <= 0) { fprintf(stderr, "[vpharness] FAIL: view A 3D not visible in its rect\n"); fails++; }
-        if (redB <= 0) { fprintf(stderr, "[vpharness] FAIL: view B 3D not visible in its rect\n"); fails++; }
-        if (redOut != 0) { fprintf(stderr, "[vpharness] FAIL: red outside the two 3D rects (viewport leak)\n"); fails++; }
-        if (grnA <= 0 || grnB <= 0) { fprintf(stderr, "[vpharness] FAIL: NDC fill missing in a view half\n"); fails++; }
-        if (grnOut != 0) { fprintf(stderr, "[vpharness] FAIL: green outside the scissored halves (scissor leak)\n"); fails++; }
-    } else {
-        /* CONTROL arm (TUROK_NATIVE_VPSCGLOBAL=1): every draw replays at the LAST build-time rect
-         * (view B's) — the pre-fix behaviour. View A's half must stay unpainted. */
-        long paintA = count_kind(rgb, TW, 1, va[0], va[1], va[0] + va[2], va[1] + va[3]) +
-                      count_kind(rgb, TW, 0, va[0], va[1], va[0] + va[2], va[1] + va[3]);
-        long paintB = count_kind(rgb, TW, 1, vb[0], vb[1], vb[0] + vb[2], vb[1] + vb[3]) +
-                      count_kind(rgb, TW, 0, vb[0], vb[1], vb[0] + vb[2], vb[1] + vb[3]);
-        long paintOut = count_kind_outside(rgb, TW, 1, vb, vb) + count_kind_outside(rgb, TW, 0, vb, vb);
-        fprintf(stderr, "[vpharness] mode=%s arm=control paintA=%ld paintB=%ld paintOutB=%ld\n",
-                mode, paintA, paintB, paintOut);
-        if (paintA != 0) { fprintf(stderr, "[vpharness] FAIL: control arm painted view A (expected the last-rect bug)\n"); fails++; }
-        if (paintB <= 0) { fprintf(stderr, "[vpharness] FAIL: control arm painted nothing in view B\n"); fails++; }
-        if (paintOut != 0) { fprintf(stderr, "[vpharness] FAIL: control arm painted outside the last rect\n"); fails++; }
+        if (planted) {
+            if (redA != 0 || grnA != 0 || grnB <= 0) {
+                fprintf(stderr, "[vpharness] FAIL: the planted last-rect bug does not show\n"); fails++;
+            }
+        } else {
+            if (redA <= 0) { fprintf(stderr, "[vpharness] FAIL: view A 3D not visible in its rect\n"); fails++; }
+            if (redB <= 0) { fprintf(stderr, "[vpharness] FAIL: view B 3D not visible in its rect\n"); fails++; }
+            if (redOut != 0) { fprintf(stderr, "[vpharness] FAIL: red outside the two 3D rects (viewport leak)\n"); fails++; }
+            if (grnA <= 0 || grnB <= 0) { fprintf(stderr, "[vpharness] FAIL: NDC fill missing in a view half\n"); fails++; }
+            if (grnOut != 0) { fprintf(stderr, "[vpharness] FAIL: green outside the scissored halves (scissor leak)\n"); fails++; }
+        }
     }
 
     fprintf(stderr, "[vpharness] %s (%s)\n", fails ? "FAIL" : "PASS", out);

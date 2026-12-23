@@ -77,18 +77,8 @@ static void clipv_uv(ClipVtx *o, const TGfxVtxN64 *v, const TGfxMaterial *mat,
         if (d1 < -1.0f) d1 = -1.0f; else if (d1 > 1.0f) d1 = 1.0f;
         /* The half-texel offset also applies to the generated uv: 0.5 in U units before the /width
          * normalisation, i.e. a 0.5/texW bias on the normalised coordinate (biasS/biasT). */
-        if (t2_native_env_texgentrunc()) {
-            /* todo-20 S3: the CPU twin of the shader's u_qtexgen branch. This path feeds the
-             * near-clip-straddle and pre-projection fans, which clear u_texgen for the draw, so the
-             * value baked HERE is what lands -- fixing only the shader would leave clipped
-             * reflect-map draws un-truncated. `steps`/`stept` are 1/(32*texW) (the same value the
-             * shader gets as u_uvStep) and qs/qt are tex_q = multU/65536. */
-            o->u = turok_uv_cpu_texgen((d0 + 1.0f) * 0.25f, qs * 65536.0f, steps, biasS);
-            o->v = turok_uv_cpu_texgen((d1 + 1.0f) * 0.25f, qt * 65536.0f, stept, biasT);
-        } else {
-            o->u = (d0 + 1.0f) * 0.25f * ts * 65536.0f + biasS;
-            o->v = (d1 + 1.0f) * 0.25f * tt * 65536.0f + biasT;
-        }
+        o->u = (d0 + 1.0f) * 0.25f * ts * 65536.0f + biasS;
+        o->v = (d1 + 1.0f) * 0.25f * tt * 65536.0f + biasT;
         return;
     }
     o->u = turok_uv_cpu((float) v->s, qs, ts, steps, biasS);
@@ -272,7 +262,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
     int i = (int)m - 1;
     if (!s_inited) tgfx_init();
     if (!s_prog) return;
-    if (mesh_skipped(i)) return;
     watch_proj = 0;
     if (mat) tgfx_bind_material(mat);   /* render state + texture + prim/env (dedups on key) */
     /* The per-draw depth decision is applied per draw, not per bind (see tgfx_set_depth_state in
@@ -283,18 +272,6 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
     /* Bind the program if nothing has yet; bind_material already bound it via set_frame_uniforms
      * unless it de-duped. */
     if (!s_native_prog_bound) { glUseProgram(s_prog); s_native_prog_bound = 1; }
-    if (idbuf_on()) {
-        /* the ID pass must be a painter's algorithm: no blending (it would mix the codes) and
-         * depth WRITES on, so the frontmost surface is what the capture reads. */
-        glDisable(GL_BLEND);
-        glEnable(GL_DEPTH_TEST);
-        glDepthMask(GL_TRUE);
-        if (s_u_idc >= 0)
-            glUniform4f(s_u_idc, (float)(i & 0xff) / 255.0f, (float)((i >> 8) & 0xff) / 255.0f,
-                        160.0f / 255.0f, 1.0f);
-    } else if (s_u_idc >= 0) {
-        glUniform4f(s_u_idc, 0.0f, 0.0f, 0.0f, 0.0f);
-    }
     if (s_u_mvp >= 0 && mp) glUniformMatrix4fv(s_u_mvp, 1, GL_FALSE, mp);
     /* Re-upload even when bind() de-duped: the light/fog state is per FRAME, not per key. */
     upload_material_uniforms(mat);
@@ -364,17 +341,15 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
         /* Own the clip rect: apply this draw's EFFECTIVE viewport and scissor (todo 16 — the
          * record's own rects classified by the replay, not the build-time globals, which the
          * game loop leaves at the main camera's full-target rect). The zero-viewport fallback
-         * already ran in the replay helper, so evp always has a positive extent in the FIXED arm;
-         * the control arm (tgfx_native_vpscg_control) reproduces the PRE-FIX executor instead: a
-         * degenerate global SKIPPED glViewport and a degenerate scissor DISABLED the scissor test. */
+         * already ran in the replay helper, so evp always has a positive extent. */
         if (evp[2] > 0 && evp[3] > 0) glViewport(evp[0], evp[1], evp[2], evp[3]);
         /* A w<=0||h<=0 scissor means CLIP-ALL (todo 16 §4.2: N64 truth — a squeezed-out scissor
          * draws nothing, for 3D AND screen-space records alike). The test runs BEFORE glScissor:
          * a negative extent is UB there. GL clips a box that overflows the target on its own,
          * so origins/extents need no extra clamp (the baseline clamps nothing). */
         if (esc[2] <= 0 || esc[3] <= 0) {
-            if (tgfx_native_vpscg_control) glDisable(GL_SCISSOR_TEST);
-            else { glEnable(GL_SCISSOR_TEST); glScissor(0, 0, 0, 0); }
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, 0, 0);
         } else {
             glEnable(GL_SCISSOR_TEST);
             glScissor(esc[0], esc[1], esc[2], esc[3]);

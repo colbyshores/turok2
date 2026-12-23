@@ -44,60 +44,15 @@ extern void Render_InvalidateModeCache(void);
 #define T2_TX_CLAMP  2
 extern u32 gFrameCount;
 extern u32 gFrameCountGameplay;
-static int s_dbg_dump508;
-static u32 s_dbg_cur_flags; static s32 s_dbg_cur_tex;
-
-/* Parse-once renderer debug configuration. Every T2_* environment toggle is read a single
- * time in t2_dbg_init() (called from T2R_FrameBegin, before any draw/material-bind path) and
- * cached here, so no per-draw / per-texture / per-material-bind path calls getenv(). Presence
- * checks are stored as 0/1; numeric toggles keep their original parse (atof / strtoul base). */
+/* The renderer's read-only instruments, read from the environment once in t2_env_init() (called from
+ * T2R_FrameBegin). None of them changes the picture, and no switch here may: tools/check_no_switches.sh. */
 typedef struct {
-    int noshadow, nohud, noskin, nodecal;
-    int baseline_ia16, dump508;
-    int debug_frame, debug_mat, debug_mesh, debug_skin_all, debug_floor;
-    int nolitvert, nomeshcache, notexgen, nofog, nocull, skin_notexgen, nodyn;
-    int dec_census;    /* T2_DEC_CENSUS: one decoder/geometry-cache census line per frame (todo-18) */
-    int skin_mesh;     /* T2_SKIN_MESH=N: retained FLOAT skinned mesh arm (todo-19). Value parse
-                        * (strtol, default 0 = off, "0"/garbage = off); T2_NOSKIN takes precedence
-                        * (the skinned path returns before this is consulted). */
-    int geo_force_reload;  /* T2_GEO_FORCE_RELOAD=N: force a geo-cache flush every N frames (leak probe, todo-18) */
-    int f3pt, point;
-    /* ---- todo-20 HAL Phase 4 CPU-lighting / TEXGEN A/B arms -----------------------------
-     * All four are VALUE-parsed (t2_env_value_parse, strtol) and default 0 = OFF, so every
-     * documented golden is byte-identical while they are unset. Registered in
-     * docs/migration-switches.md with owner / removal phase. */
-    int littrunc;      /* T2_LITTRUNC: baseline per-light integer TRUNCATION in t2_skin_vertex
-                        * mode 0 instead of the single round-half-up (todo-20 S1 / D1). */
-    int qlit;          /* T2_QLIT: upload u_qlit=1 so the vertex shader truncates the shade to a
-                        * byte per light instead of accumulating in float (todo-20 S2 / D2). */
-    int qfog;          /* T2_QFOG: upload u_qfog=1 so the shader truncates the fog factor to a
-                        * byte before interpolation (todo-20 S2; fog parity was settled earlier,
-                        * this only arms the pre-existing dead branch). */
-    int texgentrunc;   /* T2_TEXGENTRUNC: truncate the texgen uv to the S10.5 integer grid,
-                        * trunc(dotx*multU)/(32*texW) -- toward zero, NOT floor (a negative-vector case in the lit selftest pins the difference) -- on BOTH the GPU shader and the CPU-baked
-                        * clipv_uv path (todo-20 S3 / D3). */
-    int force_aa;      /* TUROK_NATIVE_FORCE_AA=1: test hook, force gRenderAntiAlias=1 per frame */
-    int rmcensus;      /* T2_RMCENSUS: log every render-mode emit (id, word, AA) and dump at exit */
-    int ccmensus;      /* T2_CCMENSUS (todo-21): combine-id emit census + texture-kind attribution,
-                        * dumped at exit. VALUE-parsed (t2_env_value_parse), NOT mere presence, so
-                        * T2_CCMENSUS=0 really means off -- unlike T2_RMCENSUS / T2_DEC_CENSUS. */
-    float qscale;
-    int skip_exact_set;  unsigned int skip_exact;
-    int skip_mat_set;    unsigned int skip_mat;
-    int skip_tex_set;    int skip_tex;
-} T2DbgCfg;
-static T2DbgCfg s_cfg;
-
-static float t2_dbg_qscale(void)
-{
-    return s_cfg.qscale;
-}
-static int t2_dbg_skip_mat(unsigned int flags)
-{
-    if (s_cfg.skip_exact_set) return flags == s_cfg.skip_exact;
-    if (!s_cfg.skip_mat_set) return 0;
-    return (flags & s_cfg.skip_mat) == s_cfg.skip_mat;
-}
+    int dec_census;        /* T2_DEC_CENSUS: one decoder/geometry-cache line per frame (todo-18) */
+    int geo_force_reload;  /* T2_GEO_FORCE_RELOAD=N: flush the geometry cache every N frames (leak probe, todo-18) */
+    int rmcensus;          /* T2_RMCENSUS: every render mode emitted (id, word, AA), dumped at exit */
+    int ccmensus;          /* T2_CCMENSUS=1: every combine id emitted + texture kind, dumped at exit (todo-21) */
+} T2EnvCfg;
+static T2EnvCfg s_cfg;
 
 typedef struct {
     /* HAL-owned state (geometry mode, frame cycle, depth source, last render-mode word, fog)
@@ -127,7 +82,6 @@ typedef struct {
 } T2RState;
 
 static T2RState R;
-static int s_dbg_dbginit;
 
 /* T2_RMCENSUS: one row per distinct (render id, word, gRenderAntiAlias) triple emitted through
  * the two T2R setters (the only render-mode chokepoints that carry the true id). The frame-init
@@ -276,112 +230,21 @@ static int t2_ia16_clamped_height(int w, int h)
     return (h_eff > 0 && h_eff < h) ? h_eff : h;
 }
 
-/* Env decision for the clamp above (default ON = baseline parity). Split out of t2_dbg_init so the
- * selftest can drive every spelling without touching the process environment. NULL = unset.
- *   unset                 -> 1 (clamp ON, default)
- *   T2_BASELINE_IA16=1    -> 1 (legacy spelling, meaning preserved)
- *   T2_BASELINE_IA16=0    -> 0 (explicit opt-out)
- *   T2_FULL_IA16=1        -> 0 (hardware-truth arm: full CI4+IA16 upload, FIDELITY.md 11/12)
- *   T2_FULL_IA16=0        -> 1 (no-op spelling of unset) */
-static int t2_ia16_clamp_decide(const char *baseline_env, const char *full_env)
+static void t2_env_init(void)
 {
-    if (baseline_env != NULL && strcmp(baseline_env, "0") == 0) return 0;
-    if (full_env != NULL && strcmp(full_env, "0") != 0) return 0;
-    return 1;
-}
-
-/* T2_SKIN_MESH value parse (todo-19 cond 6): strtol VALUE parse, not mere presence -- "0" and
- * garbage both disable (default off), any other nonzero value enables. T2_NOSKIN takes precedence
- * at the call site. Pure so T2R_SkinMeshSelftest can cover unset/0/1/garbage. */
-static int t2_skin_mesh_parse(const char *e)
-{
-    return e ? (int) strtol(e, NULL, 10) : 0;
-}
-
-/* Shared VALUE parse for the todo-20 HAL Phase 4 arms (T2_LITTRUNC / T2_QLIT / T2_QFOG /
- * T2_TEXGENTRUNC): strtol VALUE parse, NOT mere presence -- unset, "0" and garbage all DISABLE and
- * any other nonzero value arms. Same convention as T2_SKIN_MESH above (todo-19 cond 6), so a
- * recipe that writes `T2_QLIT=0` really means "off". Pure so the selftest can drive every spelling
- * without touching the process environment. */
-static int t2_env_value_parse(const char *e)
-{
-    return e ? (int) strtol(e, NULL, 10) : 0;
-}
-
-static void t2_dbg_init(void)
-{
+    static int done;
     const char *e;
-    if (s_dbg_dbginit) return;
-    s_dbg_dbginit = 1;
-    s_cfg.noshadow = getenv("T2_NOSHADOW") != NULL;
-    s_cfg.nohud = getenv("T2_NOHUD") != NULL;
-    s_cfg.noskin = getenv("T2_NOSKIN") != NULL;
-    s_cfg.nodecal = getenv("T2_NODECAL") != NULL;
-    /* todo-13 P1a: the CI4+IA16 baseline LoadBlock clamp is the DEFAULT (the parity target is the
-     * baseline Fast3D interpreter — see t2_ia16_clamp_decide / T2R_TextureLoadResource). Opt out
-     * with T2_FULL_IA16=1 (hardware-truth arm: real N64 hardware loads the CI4+IA16 TLUT with no
-     * truncation) or the explicit-negative spelling T2_BASELINE_IA16=0. T2_BASELINE_IA16=1 keeps
-     * its old meaning (clamp ON, same as the default), so every existing recipe is unchanged. */
-    s_cfg.baseline_ia16 = t2_ia16_clamp_decide(getenv("T2_BASELINE_IA16"), getenv("T2_FULL_IA16"));
-    s_cfg.dump508 = getenv("T2_DUMP508") != NULL;
-    s_cfg.debug_frame = getenv("T2_DEBUG_FRAME") != NULL;
-    s_cfg.debug_mat = getenv("T2_DEBUG_MAT") != NULL;
-    s_cfg.debug_mesh = getenv("T2_DEBUG_MESH") != NULL;
-    s_cfg.debug_skin_all = getenv("T2_DEBUG_SKIN_ALL") != NULL;
-    s_cfg.debug_floor = getenv("T2_DEBUG_FLOOR") != NULL;
-    s_cfg.nolitvert = getenv("T2_NOLITVERT") != NULL;
-    s_cfg.nomeshcache = getenv("T2_NOMESHCACHE") != NULL;
-    s_cfg.notexgen = getenv("T2_NOTEXGEN") != NULL;
-    s_cfg.nofog = getenv("T2_NOFOG") != NULL;
-    s_cfg.nocull = getenv("T2_NOCULL") != NULL;
-    s_cfg.skin_notexgen = getenv("T2_SKIN_NOTEXGEN") != NULL;
-    s_cfg.nodyn = getenv("T2_NODYN") != NULL;
-    s_cfg.f3pt = getenv("T2_F3PT") != NULL;
-    s_cfg.point = getenv("T2_POINT") != NULL;
-    /* todo-20 HAL Phase 4 CPU-lighting / TEXGEN A/B arms (docs/migration-switches.md). All four
-     * are value-parsed and default OFF, so the goldens are byte-identical while they are unset. */
-    s_cfg.littrunc    = t2_env_value_parse(getenv("T2_LITTRUNC"));
-    s_cfg.qlit        = t2_env_value_parse(getenv("T2_QLIT"));
-    s_cfg.qfog        = t2_env_value_parse(getenv("T2_QFOG"));
-    s_cfg.texgentrunc = t2_env_value_parse(getenv("T2_TEXGENTRUNC"));
-    e = getenv("T2_QSCALE");
-    s_cfg.qscale = e ? (float) atof(e) : 1.0f;
-    e = getenv("T2_SKIP_EXACT");
-    if (e) { s_cfg.skip_exact_set = 1; s_cfg.skip_exact = (unsigned int) strtoul(e, NULL, 16); }
-    e = getenv("T2_SKIP_MAT");
-    if (e) { s_cfg.skip_mat_set = 1; s_cfg.skip_mat = (unsigned int) strtoul(e, NULL, 16); }
-    e = getenv("T2_SKIP_TEX");
-    if (e) { s_cfg.skip_tex_set = 1; s_cfg.skip_tex = (int) strtoul(e, NULL, 10); }
-    /* Test/harness-only render-mode arms, inert by default. The forced-AA hook matches the value
-     * "1" (not mere presence) and is RE-APPLIED every frame in T2R_FrameBegin: the scheduler's
-     * Video_UpdateResolution (t2sched.c:147 -> Video.c:185-197) re-applies gRenderAntiAlias from
-     * gVideoModeFlags while gAppliedResolution != gResolution (the first retraces after boot), so
-     * a boot-time force would be overwritten; a per-frame force is idempotent and survives it. */
-    e = getenv("TUROK_NATIVE_FORCE_AA");
-    s_cfg.force_aa = (e != NULL && strcmp(e, "1") == 0) ? 1 : 0;
-    s_cfg.rmcensus = getenv("T2_RMCENSUS") != NULL;
-    /* VALUE-parsed on purpose (see the T2_CCMENSUS block): a census that a harness script passes
-     * through must be switchable off with =0, unlike the older presence-parsed censuses. */
-    s_cfg.ccmensus = t2_env_value_parse(getenv("T2_CCMENSUS"));
+    if (done) return;
+    done = 1;
     s_cfg.dec_census = getenv("T2_DEC_CENSUS") != NULL;
-    s_cfg.skin_mesh = t2_skin_mesh_parse(getenv("T2_SKIN_MESH"));
     e = getenv("T2_GEO_FORCE_RELOAD");
     s_cfg.geo_force_reload = e ? (int) strtol(e, NULL, 10) : 0;
+    s_cfg.rmcensus = getenv("T2_RMCENSUS") != NULL;
+    e = getenv("T2_CCMENSUS");
+    s_cfg.ccmensus = e ? (int) strtol(e, NULL, 10) : 0;
     if (s_cfg.rmcensus) atexit(t2_rm_census_dump);
     if (s_cfg.ccmensus) atexit(t2_cc_census_dump);
 }
-
-/* Cross-file accessors for the GL material-bind path (gl/05_material.inc), which must not call
- * getenv() per bind. Backed by the parse-once config above; t2_dbg_init() is idempotent, so this
- * is safe even if a bind were to run before the first T2R_FrameBegin. */
-int t2_native_env_f3pt(void) { t2_dbg_init(); return s_cfg.f3pt; }
-int t2_native_env_point(void) { t2_dbg_init(); return s_cfg.point; }
-/* todo-20: the GL side of the CPU-lighting / TEXGEN arms. Same parse-once pattern, so the material
- * bind and the CPU clip path never call getenv(). Each MUST be stubbed in port/tests/t2_vp_harness.c,
- * which links t2_native WITHOUT the game bridge TU these definitions live in. */
-int t2_native_env_qlit(void) { t2_dbg_init(); return s_cfg.qlit; }
-int t2_native_env_qfog(void) { t2_dbg_init(); return s_cfg.qfog; }
-int t2_native_env_texgentrunc(void) { t2_dbg_init(); return s_cfg.texgentrunc; }
 
 static int t2_hud_tex_lookup(int kind, const void *img, const void *mask, int w, int h, TGfxTex *out_tex, TGfxTex *out_mask);
 static int t2_tex_is_hud_cached(TGfxTex t);
@@ -390,7 +253,7 @@ static void t2_tex_drop_ref(int keep_if_hash, unsigned long long keep_hash);
 static void t2_geo_retire_sweep(void);
 static int  t2_geo_reload_detected(int *why);
 static void t2_geo_flush(const char *why);
-static void t2_dbg_census_frame(void);
+static void t2_census_frame(void);
 
 static unsigned long long t2_hash_bytes(const void *p, unsigned int n)
 {
@@ -409,7 +272,7 @@ extern void t2_gl_release_current(void);
 
 void T2R_FrameBegin(void)
 {
-    t2_dbg_init();
+    t2_env_init();
     /* Level-reload geometry-cache flush (D-8): free the previous frame's retired owner tokens,
      * then flush s_geo_slots when the level identity (gScene.m_nLevel / gScene.m_pLevelHeader) or
      * the gameplay-frame counter (reset to 0 by every CScene__LoadLevel, incl. same-index reloads)
@@ -429,15 +292,7 @@ void T2R_FrameBegin(void)
      * meshes are content-hash deduped and recreated identically on the next draw). */
     if (s_cfg.geo_force_reload > 0 && gFrameCount > 0 &&
         (gFrameCount % (u32) s_cfg.geo_force_reload) == 0) t2_geo_flush("force");
-    t2_dbg_census_frame();
-    if (s_cfg.force_aa && gRenderAntiAlias != 1) {
-        /* TUROK_NATIVE_FORCE_AA=1 (test/harness only, inert by default): force the AA render-mode
-         * arm every frame. Per-frame (not boot-time) because Video_UpdateResolution re-applies
-         * gRenderAntiAlias from gVideoModeFlags on the early retraces (Video.c:193-196); the
-         * cache invalid makes the next emit re-derive its word under AA=1. */
-        gRenderAntiAlias = 1;
-        Render_InvalidateModeCache();
-    }
+    t2_census_frame();
     t2_gl_make_current_here();
     /* The previous frame's last material texture: R.tex owns one reference and the memset below
      * drops it — route it through the retire guard (deferred release after the replay; skipped
@@ -872,9 +727,8 @@ void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int
     unsigned long long hash;
     (void) mode;
     t2_decode_texture((void **) node, frame, palette, &rgba, &w, &h);
-    if (rgba != NULL && s_cfg.baseline_ia16) {
-        /* Baseline Fast3D gDPLoadBlock 2047 clamp for CI4+IA16 (todo-13 P1a default-ON, P1b
-         * generalized): EVERY fmt-3 bank with w*h > 2048 loses its bottom rows down to
+    if (rgba != NULL) {
+        /* Baseline Fast3D gDPLoadBlock 2047 clamp for CI4+IA16 (todo-13): EVERY fmt-3 bank with w*h > 2048 loses its bottom rows down to
          * h_eff = min(h, 2048/w) — 64x64->32 (the floor), 128x32->16, 32x128->64 (census indices
          * 28/1665 and 1806). The old quirk fired only at exactly 64x64. h_eff feeds R.tex_h and the
          * content hash below, so the UV scale divisor (R.tex_scale_t), the upload and the dedup
@@ -884,20 +738,6 @@ void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int
         if (fi != NULL && fi[0] == 3) {
             int h_eff = t2_ia16_clamped_height(w, h);
             if (h_eff > 0 && h_eff < h) h = h_eff;
-        }
-    }
-    if (s_dbg_dump508 && rgba != NULL && s_cfg.dump508) {
-        static int done;
-        if (!done) {
-            FILE *f = fopen("/tmp/t2out/rt_tex508.ppm", "wb");
-            done = 1;
-            if (f) {
-                int i;  /* declared here: the ARM (devkitARM gcc) build keeps -std=gnu89 */
-                fprintf(f, "P6\n%d %d\n255\n", w, h);
-                for (i = 0; i < w * h; i++) fwrite(rgba + i * 4, 1, 3, f);
-                fclose(f);
-                fprintf(stderr, "DUMP508 %dx%d fmtinfo=%u,%u,%u,%u,%u,%u\n", w, h, ((unsigned char*)CISet__GetBlock(node,0))[0], ((unsigned char*)CISet__GetBlock(node,0))[1], ((unsigned char*)CISet__GetBlock(node,0))[2], ((unsigned char*)CISet__GetBlock(node,0))[3], ((unsigned char*)CISet__GetBlock(node,0))[4], ((unsigned char*)CISet__GetBlock(node,0))[5]);
-            }
         }
     }
     if (rgba != NULL) {
@@ -931,8 +771,8 @@ void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int
     R.tex_mirror_s = (wrapS & T2_TX_MIRROR) ? 1 : 0;
     R.tex_mirror_t = (wrapT & T2_TX_MIRROR) ? 1 : 0;
     R.tex_on = 1;
-    R.tex_q_s = (float) (u16) (scaleS & 0xFFFF) / 65536.0f * t2_dbg_qscale();
-    R.tex_q_t = (float) (u16) (scaleT & 0xFFFF) / 65536.0f * t2_dbg_qscale();
+    R.tex_q_s = (float) (u16) (scaleS & 0xFFFF) / 65536.0f;
+    R.tex_q_t = (float) (u16) (scaleT & 0xFFFF) / 65536.0f;
     R.tex_scale_s = R.tex_q_s / 32.0f / (float) (w > 0 ? w : 1);
     R.tex_scale_t = R.tex_q_t / 32.0f / (float) (h > 0 ? h : 1);
     R.tex_scale_s_arg = (u16) (scaleS & 0xFFFF);
@@ -1028,26 +868,19 @@ int T2R_SetupMaterial(void *material, int pass)
     Material *mat = (Material *) material;
     TextureInfo info;
     R.deferred = 0;   /* a real material setup ends any deferred-alpha staging window */
-    s_dbg_cur_flags = mat->flags; s_dbg_cur_tex = mat->texture;
     void *node;
     s32 tailEnum;
     s32 a = 0, b = 0;
-    s32 pass_in = pass, speed = -1;
     u32 maskS, maskT, extra, extra2, mode;
     memset(&info, 0, sizeof info);
-    if (t2_dbg_skip_mat(mat->flags)) return 0;
-    if (s_cfg.skip_tex_set && mat->texture == (s32) s_cfg.skip_tex) return 0;
     if ((mat->flags & 0x100) && mat->prim[3] == 0) {
         return 0;
     }
     tailEnum = -1;
     if (mat->texture != 0 && !(gEngineApp_m_Settings.cheatFlags & 0x400)) {
         node = Texture_Request(&mat->texture);
-        s_dbg_cur_tex = mat->texture;
-        s_dbg_dump508 = (mat->flags == 0x54c && mat->texture == 27430044);
         if (node == 0) return 0;
         Texture_GetInfo(node, &info);
-        speed = info.frame->speed;
         t2_cc_texkind((int) info.frame->kind);   /* T2_CCMENSUS: label the combine writes below */
         if (pass < 0) pass = (s32) gFrameCountGameplay / info.frame->speed;
         if (info.count != 0) a = pass % info.count; else a = 0;
@@ -1188,42 +1021,6 @@ int T2R_SetupMaterial(void *material, int pass)
          * table as Render_SetRenderMode in Render.c.  Use its id-based word builder. */
         Render_SetRenderModeId(tailEnum);
     }
-    { extern u32 gFrameCount; if (s_cfg.debug_frame && gFrameCount >= 13198) {
-        static struct { u32 flags; s32 tex; u8 fmt, w, h; } seen[256]; static int ns;
-        int k, dup = 0;
-        u8 f = (mat->texture && info.frame) ? info.frame->format : 255;
-        u8 ws = (mat->texture && info.frame) ? (u8)(1 << info.frame->shiftS > 255 ? 255 : (1 << info.frame->shiftS)) : 0;
-        u8 hs = (mat->texture && info.frame) ? (u8)(1 << info.frame->shiftT > 255 ? 255 : (1 << info.frame->shiftT)) : 0;
-        for (k = 0; k < ns; k++) if (seen[k].flags == mat->flags && seen[k].tex == mat->texture && seen[k].fmt == f && seen[k].w == ws && seen[k].h == hs) { dup = 1; break; }
-        if (!dup && ns < 256) { seen[ns].flags = mat->flags; seen[ns].tex = mat->texture; seen[ns].fmt = f; seen[ns].w = ws; seen[ns].h = hs; ns++;
-            fprintf(stderr, "MATF flags=%x tex=%d fmt=%u w=%u h=%u prim=%d,%d,%d,%d env=%d,%d,%d,%d scale=%u,%u comb=%d rend=%d\n",
-                mat->flags, mat->texture, f, ws, hs, mat->prim[0], mat->prim[1], mat->prim[2], mat->prim[3], mat->env[0], mat->env[1], mat->env[2], mat->env[3], mat->scaleS, mat->scaleT, R.combine_id, R.render_id);
-        }
-    }}
-    if (s_cfg.debug_mat) {
-        static struct { u32 flags; s32 tex; u16 sS, sT; u8 fmt, wsh, hsh, cnt, pal; } s_seen[1024];
-        static int s_nseen;
-        int k; u32 flags = mat->flags; s32 tex = mat->texture; u16 sS = mat->scaleS, sT = mat->scaleT;
-        u8 fmt = (mat->texture && info.frame) ? info.frame->format : 255;
-        u8 wsh = (mat->texture && info.frame) ? info.frame->shiftS : 0;
-        u8 hsh = (mat->texture && info.frame) ? info.frame->shiftT : 0;
-        u8 cnt = (u8)(info.count > 255 ? 255 : info.count);
-        u8 pal = (u8)(info.palettes > 255 ? 255 : info.palettes);
-        int dup = 0;
-        for (k = 0; k < s_nseen; k++) {
-            if (s_seen[k].flags == flags && s_seen[k].tex == tex && s_seen[k].sS == sS && s_seen[k].sT == sT &&
-                s_seen[k].fmt == fmt && s_seen[k].wsh == wsh && s_seen[k].hsh == hsh && s_seen[k].cnt == cnt && s_seen[k].pal == pal) { dup = 1; break; }
-        }
-        if (!dup && s_nseen < 1024) {
-            s_seen[s_nseen].flags = flags; s_seen[s_nseen].tex = tex; s_seen[s_nseen].sS = sS; s_seen[s_nseen].sT = sT;
-            s_seen[s_nseen].fmt = fmt; s_seen[s_nseen].wsh = wsh; s_seen[s_nseen].hsh = hsh; s_seen[s_nseen].cnt = cnt; s_seen[s_nseen].pal = pal;
-            s_nseen++;
-            fprintf(stderr, "MAT flags=%x tex=%d fmt=%u w=%d h=%d cnt=%d pal=%d pass=%d(pin=%d spd=%d gfc=%u gfcp=%u) a=%d b=%d mask=%u,%u wrap=%u,%u prim=%d,%d,%d,%d env=%d,%d,%d,%d scale=%u,%u comb=%d rend=%d q=%.4f,%.4f wtex=%d,%d off=%d\n",
-                flags, tex, fmt, info.frame ? (1 << wsh) : 0, info.frame ? (1 << hsh) : 0, info.count, info.palettes, pass, pass_in, speed, (unsigned)gFrameCount, (unsigned)gFrameCountGameplay, a, b, maskS, maskT, extra, extra2,
-                mat->prim[0], mat->prim[1], mat->prim[2], mat->prim[3], mat->env[0], mat->env[1], mat->env[2], mat->env[3],
-                mat->scaleS, mat->scaleT, R.combine_id, R.render_id, R.tex_q_s, R.tex_q_t, R.tex_w, R.tex_h, R.tex_on);
-        }
-    }
     mode = 0x260404;
     if (mat->flags & 0x1000) mode |= gFogGeometryMode;
     T2R_SetGeometryMode(mode, 0);
@@ -1343,16 +1140,11 @@ unsigned int T2Model_PackedVertexCount(const unsigned char *packed)
 
 typedef struct {
     int16_t x, y, z;
-    int64_t s, t;        /* UNCLAMPED de-quantised UV (int64: T2_QSCALE<1 debug => r can exceed INT32_MAX) */
+    int64_t s, t;        /* UNCLAMPED de-quantised UV (int64: r can exceed INT32_MAX for a tiny q) */
     uint8_t cn[4];
     uint8_t bone;        /* bone latched at vertex-load time (segment-1 matrix index) */
     int32_t src;         /* load-event output index this vertex derives from (lineage) */
 } T2DecVtx;
-
-/* Slot kinds (todo-19 D-P3-6): the static scan and the skinned scan must never match each other's
- * slots. memset-zeroed slots are T2_GEO_STATIC, so the untouched static path keeps working. */
-#define T2_GEO_STATIC 0
-#define T2_GEO_SKIN   1
 
 typedef struct {
     const T2ModelPart *part;
@@ -1364,17 +1156,6 @@ typedef struct {
     int nv;
     int ni;
     unsigned long last_use;   /* gFrameCount at last hit/alloc -- LRU key for the bounded backstop */
-    /* ---- skinned (T2_GEO_SKIN) fields, todo-19; zero for static slots ---- */
-    int8_t kind;              /* T2_GEO_STATIC / T2_GEO_SKIN */
-    const void *bone_base;    /* persistent key: bone-array base pointer (identity, NOT contents) */
-    unsigned long long vtx_hash;  /* persistent key: base_vtx bytes */
-    unsigned long long qfold;     /* persistent key: effective (qs,qt) bits folded */
-    struct { unsigned long frame; unsigned long long ctx; } claim;
-                              /* last (frame, light/mode ctx) the retained buffer was refreshed
-                               * for; see t2_skin_claim_decide */
-    T2DecVtx *tv;  int tvn;   /* decoded template (positions/bone/lineage/raw uv) */
-    uint16_t *tidx; int tin;  /* decoded template index list */
-    TGfxVtxDyn *upd;          /* per-frame update buffer (tvn entries) */
 } T2GeoSlot;
 
 static T2GeoSlot *s_geo_slots;
@@ -1417,18 +1198,13 @@ static int s_geo_tok_valid = 0;
  * token still queued is never dereferenced. Matches t2_geo_retire_sweep (:1323-1329), decisions todo-18. */
 static void **s_geo_retire; static int s_geo_nretire, s_geo_retire_cap;
 
-/* debug census counters (T2_DEC_CENSUS) -- one line per frame from t2_dbg_census_frame(). */
+/* debug census counters (T2_DEC_CENSUS) -- one line per frame from t2_census_frame(). */
 static unsigned long s_census_decode, s_census_cache_hit, s_census_cache_rebuild;
 static unsigned long s_census_tri_skipped, s_census_unknown_ops, s_census_shade_calls;
 static unsigned long s_census_nv_sum, s_census_ni_sum;
 static int s_census_max_bone;
 static unsigned long s_census_flushes;
-/* skinned mesh-path counters (todo-19): slot hit/miss/rebuild, claim keep, same-frame ctx
- * conflict (dyn fallback), TEXGEN carve-out dyn draws, update bytes, and the bone-count
- * histogram (Phase-3b bone-palette sizing input: <=4/<=8/<=14/<=20/<=60/>60 per decode). */
-static unsigned long s_census_skin_hit, s_census_skin_miss, s_census_skin_rebuild;
-static unsigned long s_census_skin_keep, s_census_skin_ctx_conflict, s_census_skin_texgen_dyn;
-static unsigned long s_census_skin_upd_bytes;
+/* bone-count histogram of the skinned decodes: <=4/<=8/<=14/<=20/<=60/>60 */
 static unsigned long s_census_skin_bone_hist[6];
 static void t2_skin_bone_hist(int max_bone)
 {
@@ -1444,37 +1220,24 @@ static void t2_skin_bone_hist(int max_bone)
 /* One census line per frame that drew geometry (T2_DEC_CENSUS). Reports the PREVIOUS frame's
  * decode/cache/shade totals (accumulated during its draws), the current slot-table size and the
  * HAL owner-ledger live count (the D-8 leak signal), then resets the per-frame accumulators. */
-static void t2_dbg_census_frame(void)
+static void t2_census_frame(void)
 {
     int live = 0;
     if (!s_cfg.dec_census) return;
-    /* rev4 condition 2: skin-only frames carry skin counters with zero static decode activity --
-     * the gate covers EVERY per-frame accumulator, not just the static decode trio. When the gate
-     * returns early all counters (incl. upd_bytes/bone_hist, which only grow alongside decode or
-     * the skin counters) are zero, so the print-then-reset below never skips a reset that matters:
-     * no carryover across frames. */
-    if (s_census_decode == 0 && s_census_cache_hit == 0 && s_census_cache_rebuild == 0 &&
-        s_census_skin_hit == 0 && s_census_skin_miss == 0 && s_census_skin_rebuild == 0 &&
-        s_census_skin_keep == 0 && s_census_skin_ctx_conflict == 0 && s_census_skin_texgen_dyn == 0) return;
+    if (s_census_decode == 0 && s_census_cache_hit == 0 && s_census_cache_rebuild == 0) return;
     tgfx_owner_stats(&live, NULL);
     fprintf(stderr,
         "[decensus] frame=%u decode=%u hit=%u rebuild=%u nv=%u ni=%u tri_skip=%u unknown=%u "
         "shade=%u maxbone=%d geo_slots=%d owner_live=%d flushes=%u"
-        " skin(hit=%u miss=%u rebuild=%u keep=%u ctxconf=%u texgendyn=%u updb=%u)"
         " bone(le4=%u le8=%u le14=%u le20=%u le60=%u gt60=%u)\n",
         gFrameCount, s_census_decode, s_census_cache_hit, s_census_cache_rebuild,
         s_census_nv_sum, s_census_ni_sum, s_census_tri_skipped, s_census_unknown_ops,
         s_census_shade_calls, s_census_max_bone, s_geo_count, live, s_census_flushes,
-        s_census_skin_hit, s_census_skin_miss, s_census_skin_rebuild, s_census_skin_keep,
-        s_census_skin_ctx_conflict, s_census_skin_texgen_dyn, s_census_skin_upd_bytes,
         s_census_skin_bone_hist[0], s_census_skin_bone_hist[1], s_census_skin_bone_hist[2],
         s_census_skin_bone_hist[3], s_census_skin_bone_hist[4], s_census_skin_bone_hist[5]);
     s_census_decode = s_census_cache_hit = s_census_cache_rebuild = 0;
     s_census_nv_sum = s_census_ni_sum = s_census_tri_skipped = s_census_unknown_ops = 0;
     s_census_shade_calls = 0; s_census_max_bone = 0;
-    s_census_skin_hit = s_census_skin_miss = s_census_skin_rebuild = 0;
-    s_census_skin_keep = s_census_skin_ctx_conflict = s_census_skin_texgen_dyn = 0;
-    s_census_skin_upd_bytes = 0;
     memset(s_census_skin_bone_hist, 0, sizeof s_census_skin_bone_hist);
 }
 
@@ -1503,11 +1266,6 @@ static void t2_geo_release_slot(int i)
         s_geo_slots[i].owner = NULL;
     }
     s_geo_slots[i].mesh = TGFX_NULL;
-    /* skinned template/update payloads go with the slot (todo-19 cond 7) -- harmless for static
-     * slots, whose payload pointers are NULL. */
-    free(s_geo_slots[i].tv);    s_geo_slots[i].tv = NULL;
-    free(s_geo_slots[i].tidx);  s_geo_slots[i].tidx = NULL;
-    free(s_geo_slots[i].upd);   s_geo_slots[i].upd = NULL;
 }
 
 /* Release every live slot's mesh and queue its token; keep the array allocated for reuse. */
@@ -1607,16 +1365,15 @@ static int t2_geo_slot_alloc(void)
 }
 
 /* Effective per-material UV quantiser (tex_q) for a draw, matching t2_build_material's override
- * logic exactly: base from R, replaced by the scaleS/scaleT args when either is non-zero (each
- * scaled by the T2_QSCALE debug multiplier). Kept in sync with t2_build_material so the CPU-side
+ * logic exactly: base from R, replaced by the scaleS/scaleT args when either is non-zero. Kept in sync with t2_build_material so the CPU-side
  * MODIFYVTX de-quantisation uses the same q the vertex shader will apply. */
 static void t2_effective_q(int scaleS, int scaleT, float *qs, float *qt)
 {
     /* During the deferred-alpha pass the baseline emits no gSPTexture, so an item's scaleS/scaleT
      * must NOT override the shared mask quantiser (q=2048/65536) bound in T2R_BeginDeferredAlpha. */
     if ((scaleS | scaleT) != 0 && !R.deferred) {
-        *qs = (float) (u16) (scaleS & 0xFFFF) / 65536.0f * t2_dbg_qscale();
-        *qt = (float) (u16) (scaleT & 0xFFFF) / 65536.0f * t2_dbg_qscale();
+        *qs = (float) (u16) (scaleS & 0xFFFF) / 65536.0f;
+        *qt = (float) (u16) (scaleT & 0xFFFF) / 65536.0f;
     } else {
         *qs = R.tex_q_s;
         *qt = R.tex_q_t;
@@ -1832,7 +1589,7 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, int 
     float qs, qt;
     unsigned char *packed = (unsigned char *) part + sizeof(T2ModelPart);
     const unsigned char *frame_base = (const unsigned char *) part + part->frame_rel;
-    const Vtx_t *base_vtx = (const Vtx_t *) (((textures && !s_cfg.nolitvert) ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
+    const Vtx_t *base_vtx = (const Vtx_t *) ((textures ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
     int si = -1;
     int i, k;
     TGfxVtxN64 *verts = NULL;
@@ -1857,9 +1614,7 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, int 
                         ((unsigned long long) qtb * 0xC2B2AE3D27D4EB4FULL);
     }
 
-    if (!s_cfg.nomeshcache)
     for (i = 0; i < s_geo_count; i++) {
-        if (s_geo_slots[i].kind != T2_GEO_STATIC) continue;  /* skinned slots never match a static key (todo-19) */
         if (s_geo_slots[i].part == part && s_geo_slots[i].vtx_base == (const void *) base_vtx &&
             s_geo_slots[i].packed_hash == packed_hash) {
             if (s_geo_slots[i].geom_hash == content_hash && s_geo_slots[i].mesh != TGFX_NULL) {
@@ -1890,20 +1645,6 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, int 
     if (verts == NULL) { t2_dec_free(&out); return TGFX_NULL; }
     for (k = 0; k < nv; k++) t2_dec_to_n64(&out.v[k], &verts[k]);
 
-    if (s_cfg.debug_mesh && s_dbg_cur_flags == 0x54c && s_dbg_cur_tex == 27430044) {
-        static int logged; static const void *seen[64]; static int ns;
-        int dup = 0;
-        for (k = 0; k < ns; k++) if (seen[k] == part) { dup = 1; break; }
-        if (!dup && ns < 64 && !logged) {
-            seen[ns++] = part;
-            fprintf(stderr, "MESH part=%p nv=%d ni=%d ntris=%d\n", (void*)part, nv, ni, ni/3);
-            for (k = 0; k < nv && k < 40; k++)
-                fprintf(stderr, "  mv%d xyz=%d,%d,%d st=%d,%d cn=%u,%u,%u,%u\n", k, verts[k].x, verts[k].y, verts[k].z, verts[k].s, verts[k].t, verts[k].cn.rgba[0], verts[k].cn.rgba[1], verts[k].cn.rgba[2], verts[k].cn.rgba[3]);
-            for (k = 0; k < ni && k < 60; k += 3)
-                fprintf(stderr, "  mt%d %u,%u,%u\n", k/3, out.idx[k], out.idx[k+1], out.idx[k+2]);
-            if (ns >= 4) logged = 1;
-        }
-    }
     /* A cached slot whose content hash changed (a different effective texture-q after the MODIFYVTX
      * UV fix, or morphed vertices) must NOT be refreshed in place: tgfx_mesh_update_verts rewrites the
      * shared/deduped mesh's VBO and CPU copy but leaves its stored content hash at the old value, so
@@ -1923,7 +1664,6 @@ static TGfxMesh t2_part_mesh(const T2ModelPart *part, const void *textures, int 
     if (si < 0) {
         si = t2_geo_slot_alloc();
         if (si < 0) { free(verts); t2_dec_free(&out); return TGFX_NULL; }
-        s_geo_slots[si].kind = T2_GEO_STATIC;
         s_geo_slots[si].part = part;
         s_geo_slots[si].vtx_base = (const void *) base_vtx;
         s_geo_slots[si].packed_hash = packed_hash;
@@ -1981,9 +1721,6 @@ static void t2_build_material(TGfxMaterial *m, int scaleS, int scaleT)
     if (R.alpha_compare != 0) flags |= TGFX_MF_ALPHA_MASK;
     if (R.tex_filter == 0) flags |= TGFX_MF_TEX_POINT;
     if ((R.tex_lod & 0x10000) == 0) flags |= TGFX_MF_NO_MIP;
-    if (s_cfg.notexgen) flags &= ~TGFX_MF_TEXGEN;
-    if (s_cfg.nofog) flags &= ~TGFX_MF_FOG;
-    if (s_cfg.nocull) flags &= ~TGFX_MF_CULL_BACK;
     m->key.flags = flags;
     m->tex1 = TGFX_NULL;
     memcpy(m->prim, R.prim, 4);
@@ -1994,12 +1731,8 @@ static void t2_build_material(TGfxMaterial *m, int scaleS, int scaleT)
     m->tex_q_s = R.tex_q_s;
     m->tex_q_t = R.tex_q_t;
     if ((scaleS | scaleT) != 0 && !R.deferred) {
-        float qs = (float) (u16) (scaleS & 0xFFFF) / 65536.0f * t2_dbg_qscale();
-        float qt = (float) (u16) (scaleT & 0xFFFF) / 65536.0f * t2_dbg_qscale();
-        if (s_cfg.debug_mat && (qs != R.tex_q_s || qt != R.tex_q_t)) {
-            static int s_logged;
-            if (s_logged < 40) { s_logged++; fprintf(stderr, "MATOVR q=(%.4f,%.4f)->(%.4f,%.4f) scaleArg=%d,%d wtex=%d,%d comb=%d\n", R.tex_q_s, R.tex_q_t, qs, qt, scaleS, scaleT, R.tex_w, R.tex_h, R.combine_id); }
-        }
+        float qs = (float) (u16) (scaleS & 0xFFFF) / 65536.0f;
+        float qt = (float) (u16) (scaleT & 0xFFFF) / 65536.0f;
         m->tex_q_s = qs; m->tex_q_t = qt;
         m->tex_scale_s = qs / 32.0f / (float) (R.tex_w > 0 ? R.tex_w : 1);
         m->tex_scale_t = qt / 32.0f / (float) (R.tex_h > 0 ? R.tex_h : 1);
@@ -2025,46 +1758,17 @@ static void t2_build_material(TGfxMaterial *m, int scaleS, int scaleT);
 static void t2_build_drawstate(TGfxDrawState *st);
 static void t2_stage_dyn(const T2RVtx *v, int nv, int prim, const TGfxMaterial *mat, const TGfxDrawState *st);
 
-/* mode-0 shade accumulation, split out of t2_skin_vertex so the selftest can pin vectors
- * (TUROK_SELFTEST=lit). Two arms, one output byte per channel:
- *
- *  trunc == 0  DEFAULT, byte-identical to the pre-todo-20 port. Seed a float with the ambient byte,
- *              add the diffuse term, and round HALF-UP once at the end: `(int)(sh + 0.5f)`.
- *  trunc == 1  T2_LITTRUNC (todo-20 S1, baseline APPROXIMATION -- NOT exact parity). The LUS Fast3D interpreter accumulates
- *              the shade in an `int` seeded with the ambient byte and adds `intensity * col` per
- *              light, so the C conversion truncates the FLOAT SUM `(int)(r + d*col)` toward zero ONCE PER LIGHT, then clamps HIGH
- *              only (interpreter.cpp:1538-1597:  ★ APPROXIMATION, not bit-exact: the port does `v += (int)(d * col)` (truncate the PRODUCT, then add) whereas the interpreter truncates the whole float sum `(int)(r + d*col)`; they differ when the fractional parts interact, so the arm only approximates the baseline accumulator and stays default OFF (measured marginally WORSE, docs/decisions.md todo-20 S1).
- *              `int r = current_lights[n-1].col; ... if (intensity > 0) r += intensity * col;`
- *              `d->color.r = r > 255 ? 255 : r;`). There is NO low clamp: with the game's ambient
- *              floored at 5 by CScene__ComputeLights -- src/us/code/CScene/CScene.c:2951-2965, the
- *              three `if (!(m2_x >= 5.0f)) m2_x = 5.0f;` floors for the ambient vector `e` at
- *              :2954 (x), :2959 (y), :2964 (z); the diffuse `c` floors are the matching trio at
- *              :2939/:2944/:2949, and :2967-2979 are the (u32) STORES of the clamped values, not the
- *              clamp itself) and the `d > 0` gate, the added term is never negative, so the port's
- *              old [0,255] clamp and the baseline's >255-only clamp agree.
- *
- * T2 only ever runs ONE directional light (Lights1 -- T2R_NumLights / T2R_Light have no game
- * callers), so "per light" is one truncation here; the shape keeps it right if that changes.
- * Pure: `d` is the caller's dot term, `lb` the 9 light bytes mode 0 already reads
- * (lb[0..2] ambient, lb[8..10] diffuse colour, lb[16..18] direction) -- no new light input, so
- * neither the per-draw ctx_hash nor the persistent content_hash changes (docs/decisions.md todo-20). */
-static void t2_skin_shade_mode0(const unsigned char *lb, float d, int trunc, unsigned char out[3])
+/* mode-0 shade: the interpreter's arithmetic. The ambient byte seeds an integer, the light's term is
+ * added in float and cut back to an integer, then clamped high (docs/decisions.md D-31-1). Split out of
+ * t2_skin_vertex so the selftest can pin vectors (TUROK_SELFTEST=lit). `d` is the caller's dot term;
+ * lb[0..2] ambient, lb[8..10] diffuse colour. T2 has one light. */
+static void t2_skin_shade_mode0(const unsigned char *lb, float d, unsigned char out[3])
 {
     int k;
     for (k = 0; k < 3; k++) {
-        int v;
-        if (trunc) {
-            v = (int) lb[k];                                  /* int accumulator, seeded with ambient */
-            if (d > 0.0f) v += (int) (d * (float) lb[8 + k]);  /* int += float => TRUNC, per light */
-            if (v > 255) v = 255;                             /* baseline clamps high only */
-        } else {
-            float sh = (float) lb[k];
-            if (d > 0.0f) sh += d * (float) lb[8 + k];
-            v = (int) (sh + 0.5f);                            /* single round-half-up (pre-todo-20) */
-            if (v < 0) v = 0;
-            if (v > 255) v = 255;
-        }
-        out[k] = (unsigned char) v;
+        int v = (int) lb[k];
+        if (d > 0.0f) v = (int) ((float) v + d * (float) lb[8 + k]);
+        out[k] = (unsigned char) (v > 255 ? 255 : v);
     }
 }
 /* Per-load skinned vertex transform+shade, extracted VERBATIM from the former 0x20 handler
@@ -2097,9 +1801,7 @@ static void t2_skin_vertex(const T2DecVtx *dv, const float bm[16], const unsigne
         if (clen > 0.0001f) { c0 /= clen; c1 /= clen; c2 /= clen; }
         /* Same dot the pre-todo-20 code computed inline (same operands, same order, same /127). */
         d = (n0 * c0 + n1 * c1 + n2 * c2) / 127.0f;
-        /* s_cfg.littrunc is read directly (same TU, parse-once in t2_dbg_init, which every frame
-         * path runs before any skinned staging). Default 0 keeps the old round-half-up byte for byte. */
-        t2_skin_shade_mode0(lb, d, s_cfg.littrunc, o->rgba);
+        t2_skin_shade_mode0(lb, d, o->rgba);
         o->rgba[3] = dv->cn[3];
     } else if (mode == 1) {
         float nx = (float) (signed char) dv->cn[0];
@@ -2127,255 +1829,12 @@ static void t2_skin_vertex(const T2DecVtx *dv, const float bm[16], const unsigne
     }
 }
 
-static void t2_stage_skinned_part(const T2ModelPart *part, const void *textures,
-                                  const void *bone_base, const void *lights,
-                                  int scaleS, int scaleT);   /* fwd: the mesh path's dyn fallback */
-
-/* Build the retained float vertex list from the decoded template (todo-19 D-P3-3): one pass,
- * tmp[i] = transform+shade of a LOAD event (lineage src==i, verbatim t2_skin_vertex), then
- * upd[i] = tmp[src(i)] position/rgba + the output vertex's OWN float uv (MODIFYVTX-ed). This is
- * bit-identical to the dyn path's expansion (tris[k] = scratch[src] + own uv) because the same
- * t2_skin_vertex runs once per LOAD event with the same bone matrix and light bytes. Shared with
- * T2R_SkinMeshSelftest for the bit-identity check (deepseek rev3 condition 4). Returns -1 on OOM
- * (upd left untouched). */
-static int t2_skin_build_upd(const T2DecVtx *tv, int tvn, const void *bone_base,
-                             const unsigned char *lb, int mode, TGfxVtxDyn *upd, int count_shade)
-{
-    T2RVtx *tmp = (T2RVtx *) malloc((size_t) tvn * sizeof *tmp);
-    int i;
-    if (tmp == NULL) return -1;
-    for (i = 0; i < tvn; i++) {
-        if (tv[i].src == i) {
-            float bm[16];
-            turok_n64mtx_to_float((const unsigned char *) bone_base + (size_t) tv[i].bone * 64, bm);
-            t2_skin_vertex(&tv[i], bm, lb, mode, &tmp[i]);
-            if (count_shade && s_cfg.dec_census) s_census_shade_calls++;
-        }
-    }
-    for (i = 0; i < tvn; i++) {
-        int src = tv[i].src;
-        if (src < 0 || src >= tvn) src = i;   /* defensive: the decoder guarantees 0 <= src <= i */
-        upd[i].x = tmp[src].x; upd[i].y = tmp[src].y; upd[i].z = tmp[src].z;
-        upd[i].u = (float) tv[i].s; upd[i].v = (float) tv[i].t;
-        memcpy(upd[i].rgba, tmp[src].rgba, 4);
-    }
-    free(tmp);
-    return 0;
-}
-
-/* Per-draw light/mode context (todo-19 cond 1): the PERSISTENT slot key must NOT contain light
- * bytes (they change per frame; a light change refreshes the retained buffer in place, it must not
- * churn slots), but two draws of the same part in the SAME frame can differ in mode/lights -- the
- * claim ctx separates those. mode 0 (cpu_shade) reads lb[0..2], lb[8..10], lb[16..18]; modes 1/2
- * read no light bytes at all, and lb may be NULL (guard: only mode 0 with lights != NULL hashes
- * light bytes). */
-static unsigned long long t2_skin_ctx_hash(int mode, const unsigned char *lb, const void *lights)
-{
-    static const int lb_idx[9] = { 0, 1, 2, 8, 9, 10, 16, 17, 18 };
-    unsigned long long h = 1469598103934665603ULL;
-    int k;
-    h = (h ^ (unsigned long long) mode) * 1099511628211ULL;
-    if (mode == 0 && lights != NULL)
-        for (k = 0; k < 9; k++)
-            h = (h ^ (unsigned long long) lb[lb_idx[k]]) * 1099511628211ULL;
-    return h;
-}
-
-/* Claim decision (todo-19 cond 1): 0 = refresh for this ctx (new frame, or new slot),
- * 1 = keep (same frame, same ctx: the retained buffer already holds this ctx's shading),
- * 2 = conflict (same frame, DIFFERENT ctx: bounded dyn fallback -- re-updating mid-frame would
- * churn the buffer for the frame's other draw). Pure so the selftest can cover the table. */
-static int t2_skin_claim_decide(unsigned long claim_frame, unsigned long long claim_ctx,
-                                unsigned long frame, unsigned long long ctx)
-{
-    if (claim_frame != frame) return 0;
-    return (claim_ctx == ctx) ? 1 : 2;
-}
-
-/* Retained FLOAT skinned mesh staging (todo-19, T2_SKIN_MESH=1). Same decode core, same
- * t2_skin_vertex, same material/drawstate as the dyn path -- the difference is WHERE the expanded
- * vertices live: a retained float mesh (tgfx_mesh_create_f/update_verts_f) keyed by the part's
- * PERSISTENT identity (part/bone_base/vtx_base pointers + packed/vtx hashes + effective q),
- * refreshed once per frame per (frame, ctx) claim instead of re-decoded and re-expanded per draw.
- * Fallbacks to the dyn path (t2_stage_skinned_part) are total: nothing is half-staged. */
-static void t2_stage_skinned_part_mesh(const T2ModelPart *part, const void *textures,
-                                       const void *bone_base, const void *lights,
-                                       int scaleS, int scaleT)
-{
-    unsigned char *packed = (unsigned char *) part + sizeof(T2ModelPart);
-    const unsigned char *frame_base = (const unsigned char *) part + part->frame_rel;
-    const Vtx_t *base_vtx = (const Vtx_t *) (((textures && !s_cfg.nolitvert) ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
-    unsigned int geom = tgfx_native_geom_mode();
-    int lit = (geom & T2_G_LIGHTING) != 0;
-    int use_texgen = (geom & T2_G_TEXTURE_GEN) != 0;
-    int cpu_shade = lit && !use_texgen && lights != NULL;
-    const unsigned char *lb = (const unsigned char *) lights;
-    int mode = cpu_shade ? 0 : (lit ? 1 : 2);
-    float qs, qt;
-    unsigned long long packed_hash, vtx_hash, content_hash, ctx_hash, qfold;
-    T2GeoSlot *slot = NULL;
-    int i, need_create = 0;
-    const float *mn, *mx;
-
-    /* TEXGEN carve-out BEFORE any slot work (deepseek rev3 cond 2): the float format carries no
-     * normal, so a TEXGEN skinned part stays on the dyn path in Phase 3a (the CPU texgen body
-     * would need the s16 normal; documented behavior delta). With T2_SKIN_NOTEXGEN the material's
-     * TEXGEN flag is cleared anyway and the part may use the mesh path. */
-    if (use_texgen && !s_cfg.skin_notexgen) {
-        if (s_cfg.dec_census) s_census_skin_texgen_dyn++;
-        t2_stage_skinned_part(part, textures, bone_base, lights, scaleS, scaleT);
-        return;
-    }
-
-    t2_effective_q(scaleS, scaleT, &qs, &qt);
-    packed_hash = t2_hash_bytes(packed, part->packed_len);
-    vtx_hash = t2_hash_bytes(base_vtx, part->vtx_count * (unsigned int) sizeof(Vtx_t));
-    {   /* domain-prefixed FNV (todo-19 cond 7): the 'SKIN' prefix keeps a skinned key from ever
-         * colliding with a static geom_hash. Pointer identity is intentional -- the level-reload
-         * flush and the LRU bound retire stale pointers; the hash is only the lookup index, the
-         * field-by-field compare below is the authority. nv/ni ride along via vtx_count. */
-        unsigned long long h = 1469598103934665603ULL;
-        unsigned int qsb, qtb;
-        memcpy(&qsb, &qs, sizeof qsb);
-        memcpy(&qtb, &qt, sizeof qtb);
-        qfold = ((unsigned long long) qsb << 32) | (unsigned long long) qtb;
-#define T2SK_MIX(v) do { h = (h ^ (unsigned long long) (v)) * 1099511628211ULL; } while (0)
-        T2SK_MIX(0x534B494EULL);                       /* 'SKIN' domain */
-        T2SK_MIX((unsigned long long) (uintptr_t) part);
-        T2SK_MIX((unsigned long long) (uintptr_t) bone_base);
-        T2SK_MIX((unsigned long long) (uintptr_t) base_vtx);
-        T2SK_MIX(packed_hash);
-        T2SK_MIX(vtx_hash);
-        T2SK_MIX(part->vtx_count);
-        T2SK_MIX(qfold);
-#undef T2SK_MIX
-        content_hash = h;
-    }
-    ctx_hash = t2_skin_ctx_hash(mode, lb, lights);
-
-    for (i = 0; i < s_geo_count; i++) {
-        T2GeoSlot *sl = &s_geo_slots[i];
-        if (sl->kind != T2_GEO_SKIN || sl->mesh == TGFX_NULL) continue;
-        if (sl->part == part && sl->bone_base == (const void *) bone_base &&
-            sl->vtx_base == (const void *) base_vtx && sl->packed_hash == packed_hash &&
-            sl->vtx_hash == vtx_hash && sl->qfold == qfold) { slot = sl; break; }
-    }
-
-    if (slot != NULL) {
-        int dec = t2_skin_claim_decide(slot->claim.frame, slot->claim.ctx,
-                                       (unsigned long) gFrameCount, ctx_hash);
-        if (dec == 1) {                           /* already refreshed for this ctx this frame */
-            slot->last_use = (unsigned long) gFrameCount;   /* LRU touch */
-            if (s_cfg.dec_census) { s_census_skin_hit++; s_census_skin_keep++; }
-            goto stage_mesh;
-        }
-        if (dec == 2) {                           /* same-frame ctx conflict: bounded dyn fallback */
-            if (s_cfg.dec_census) { s_census_skin_hit++; s_census_skin_ctx_conflict++; }
-            t2_stage_skinned_part(part, textures, bone_base, lights, scaleS, scaleT);
-            return;
-        }
-        slot->last_use = (unsigned long) gFrameCount;       /* LRU touch (new frame) */
-        if (s_cfg.dec_census) s_census_skin_hit++;
-    } else {
-        /* Slot miss: decode the template ONCE (deepseek rev3 cond 2: decode only on slot miss). */
-        T2DecOut out;
-        int si;
-        if (t2_packed_decode(packed, part->packed_len, base_vtx, part->vtx_count, qs, qt, &out) != 0)
-            return;                               /* OOM/overrun: nothing staged (condition C) */
-        if (s_cfg.dec_census) {
-            s_census_decode++;
-            s_census_tri_skipped += (unsigned long) out.tri_skipped;
-            s_census_unknown_ops += (unsigned long) out.unknown_ops;
-            s_census_nv_sum += (unsigned long) out.nv;
-            s_census_ni_sum += (unsigned long) out.ni;
-            if (out.max_bone > s_census_max_bone) s_census_max_bone = out.max_bone;
-            t2_skin_bone_hist(out.max_bone);
-        }
-        /* ni<=0 gate BEFORE slot allocation (deepseek rev3 cond 2): no slot/claim/payload for an
-         * empty stream. */
-        if (out.ni <= 0) { t2_dec_free(&out); return; }
-        si = t2_geo_slot_alloc();
-        if (si < 0) { t2_dec_free(&out); return; }
-        slot = &s_geo_slots[si];
-        slot->kind = T2_GEO_SKIN;
-        slot->part = part;
-        slot->bone_base = (const void *) bone_base;
-        slot->vtx_base = (const void *) base_vtx;
-        slot->packed_hash = packed_hash;
-        slot->vtx_hash = vtx_hash;
-        slot->qfold = qfold;
-        slot->tv = out.v;  slot->tvn = out.nv;    /* the decode output BECOMES the template */
-        slot->tidx = out.idx; slot->tin = out.ni;
-        slot->nv = out.nv; slot->ni = out.ni;
-        slot->upd = (TGfxVtxDyn *) malloc((size_t) out.nv * sizeof(TGfxVtxDyn));
-        if (slot->upd == NULL) {                  /* nothing staged; slot returns to the pool */
-            t2_geo_release_slot(si);
-            memset(slot, 0, sizeof *slot);
-            return;
-        }
-        if (s_cfg.dec_census) s_census_skin_miss++;
-        need_create = 1;                          /* fresh slot: first draw must never stage NULL */
-    }
-
-    /* Refresh the update buffer from the template with THIS ctx's bone/lights. */
-    if (t2_skin_build_upd(slot->tv, slot->tvn, bone_base, lb, mode, slot->upd, 1) != 0) {
-        if (need_create) { t2_geo_release_slot((int) (slot - s_geo_slots)); memset(slot, 0, sizeof *slot); }
-        return;                                   /* OOM: nothing staged */
-    }
-    if (s_cfg.dec_census) s_census_skin_upd_bytes += (unsigned long) slot->tvn * (unsigned long) sizeof(TGfxVtxDyn);
-
-    if (need_create) {
-        TGfxMesh m;
-        tgfx_owner_begin(slot->owner);
-        m = tgfx_mesh_create_f(slot->upd, slot->tvn, slot->tidx, slot->tin, content_hash);
-        tgfx_owner_end();
-        /* Post-create validation (deepseek rev3 cond 3): format and vertex count must match the
-         * template. On failure roll back through the OWNER LEDGER (tgfx_owner_release, deferred) --
-         * never a bare tgfx_mesh_release, which could free a deduped handle a co-tenant holds or a
-         * handle a staged draw still references. */
-        if (m == TGFX_NULL || tgfx_mesh_format(m) != 1 ||
-            tgfx_mesh_bounds(m, &mn, &mx) != slot->tvn) {
-            if (m != TGFX_NULL) tgfx_owner_release(slot->owner);
-            t2_geo_release_slot((int) (slot - s_geo_slots));
-            memset(slot, 0, sizeof *slot);
-            return;
-        }
-        /* rev4 condition 3: a dedup hit INSIDE create_f returns the EXISTING mesh's bytes. After
-         * a flush/reload the released handle can still be alive (the owner-ledger release drains
-         * at end-of-frame), and its buffer holds the PREVIOUS frame's pose/light shading -- the
-         * persistent content_hash deliberately excludes light/mode/bone bytes, so it cannot tell
-         * the two apart. Upload the fresh upd unconditionally after a successful create: for a
-         * true new create this re-uploads identical bytes (cheap no-op); for the dedup hit it is
-         * the fix (falsifier: T2_GEO_FORCE_RELOAD landing on the capture frame). */
-        tgfx_mesh_update_verts_f(m, slot->upd, slot->tvn);
-        slot->mesh = m;
-        slot->geom_hash = content_hash;
-        if (s_cfg.dec_census) s_census_skin_rebuild++;
-    } else {
-        tgfx_mesh_update_verts_f(slot->mesh, slot->upd, slot->tvn);
-        if (s_cfg.dec_census) s_census_skin_rebuild++;
-    }
-    slot->claim.frame = (unsigned long) gFrameCount;
-    slot->claim.ctx = ctx_hash;
-
-stage_mesh:
-    {
-        TGfxMaterial mat;
-        TGfxDrawState st;
-        t2_build_material(&mat, scaleS, scaleT);
-        if (cpu_shade) mat.key.flags &= ~TGFX_MF_LIGHTING;
-        if (s_cfg.skin_notexgen) mat.key.flags &= ~TGFX_MF_TEXGEN;
-        t2_build_drawstate(&st);
-        tgfx_native_stage_state(slot->mesh, &mat, &st);
-    }
-}
-
 static void t2_stage_skinned_part(const T2ModelPart *part, const void *textures, const void *bone_base,
                                  const void *lights, int scaleS, int scaleT)
 {
     unsigned char *packed = (unsigned char *) part + sizeof(T2ModelPart);
     const unsigned char *frame_base = (const unsigned char *) part + part->frame_rel;
-    const Vtx_t *base_vtx = (const Vtx_t *) (((textures && !s_cfg.nolitvert) ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
+    const Vtx_t *base_vtx = (const Vtx_t *) ((textures ? (const unsigned char *) textures : frame_base) + part->vtx_rel);
     unsigned int geom = tgfx_native_geom_mode();
     int lit = (geom & T2_G_LIGHTING) != 0;
     int use_texgen = (geom & T2_G_TEXTURE_GEN) != 0;
@@ -2433,9 +1892,7 @@ static void t2_stage_skinned_part(const T2ModelPart *part, const void *textures,
         TGfxDrawState st;
         t2_build_material(&mat, scaleS, scaleT);
         if (cpu_shade) mat.key.flags &= ~TGFX_MF_LIGHTING;
-        if (s_cfg.skin_notexgen) mat.key.flags &= ~TGFX_MF_TEXGEN;
         t2_build_drawstate(&st);
-        if (s_cfg.debug_skin_all) fprintf(stderr, "SK lit=%d geom=%x comb=%d texon=%d tex=%u flags=%x ntri=%d z=%.0f\n", lit, geom, R.combine_id, R.tex_on, (unsigned)R.tex, mat.key.flags, out.ni/3, (double)tris[0].z);
         t2_stage_dyn(tris, out.ni, 0, &mat, &st);
     }
     free(tris);
@@ -2454,33 +1911,14 @@ void T2R_StagePart(void *part_desc, const void *matrix, int segment, const void 
     if (lights != NULL) T2R_Lights1(lights);
     if (segment == 0) {
         T2R_LoadMatrix(matrix);
-        if (s_cfg.debug_floor && s_dbg_cur_flags == 0x54c && s_dbg_cur_tex == 27430044) {
-            static const void *seen_p[128], *seen_m[128]; static int ns;
-            int k, dup = 0;
-            for (k = 0; k < ns; k++) if (seen_p[k] == part && seen_m[k] == matrix) { dup = 1; break; }
-            if (!dup && ns < 128) {
-                const unsigned char *base = (const unsigned char *) ((textures && !s_cfg.nolitvert) ? textures : ((const unsigned char *) part + part->frame_rel));
-                const Vtx_t *bv = (const Vtx_t *) (base + part->vtx_rel);
-                seen_p[ns] = part; seen_m[ns] = matrix; ns++;
-                fprintf(stderr, "FLOOR part=%p mtx=%p vrel=%d frel=%d vc=%u plen=%u scale=%d,%d q=%.4f,%.4f ts=%.6f,%.6f wt=%d,%d texrel=%ld m0=%d,%d,%d,%d\n",
-                    (void*)part, matrix, part->vtx_rel, part->frame_rel, part->vtx_count, part->packed_len, scaleS, scaleT, R.tex_q_s, R.tex_q_t, R.tex_scale_s, R.tex_scale_t, R.tex_w, R.tex_h, (long)((const unsigned char*)part - (const unsigned char*)base),
-                    matrix ? (int)((const signed char*)matrix)[0] : 0, matrix ? (int)((const signed char*)matrix)[1] : 0, matrix ? (int)((const signed char*)matrix)[2] : 0, matrix ? (int)((const signed char*)matrix)[3] : 0);
-                for (k = 0; k < 4 && k < (int) part->vtx_count; k++)
-                    fprintf(stderr, "  v%d ob=%d,%d,%d tc=%d,%d cn=%u,%u,%u,%u\n", k, bv[k].ob[0], bv[k].ob[1], bv[k].ob[2], bv[k].tc[0], bv[k].tc[1], bv[k].cn[0], bv[k].cn[1], bv[k].cn[2], bv[k].cn[3]);
-            }
-        }
         mesh = t2_part_mesh(part, textures, scaleS, scaleT);
         if (mesh == TGFX_NULL) return;
         t2_build_material(&mat, scaleS, scaleT);
         t2_build_drawstate(&st);
         tgfx_native_stage_state(mesh, &mat, &st);
     } else if (matrix != NULL) {
-        if (s_cfg.noskin) return;                 /* T2_NOSKIN precedence over T2_SKIN_MESH */
         T2R_LoadMatrix(&gIdentityMtx);
-        if (s_cfg.skin_mesh)
-            t2_stage_skinned_part_mesh(part, textures, matrix, lights, scaleS, scaleT);
-        else
-            t2_stage_skinned_part(part, textures, matrix, lights, scaleS, scaleT);
+        t2_stage_skinned_part(part, textures, matrix, lights, scaleS, scaleT);
     }
 }
 
@@ -2651,7 +2089,6 @@ void T2R_EndDeferredAlpha(void)
 void T2R_DrawShadowQuad(void *matrix, int pass, int alpha)
 {
     TGfxTex t = TGFX_NULL, m = TGFX_NULL;
-    if (s_cfg.noshadow) { if (matrix) T2R_LoadMatrix(matrix); return; }
     T2R_SetCycleType(1);
     Render_SetCombineMode(34);
     /* Baseline sShadowQuadDL2/sShadowQuadDL bake the fog-on words of canonical
@@ -2702,7 +2139,6 @@ static void t2_stage_dyn(const T2RVtx *v, int nv, int prim, const TGfxMaterial *
 void T2R_DrawTris(const T2RVtx *v, int nv, int prim)
 {
     TGfxMaterial mat;
-    if (s_cfg.nodyn) return;
     TGfxDrawState st;
     t2_build_material(&mat, 0, 0);
     t2_build_drawstate(&st);
@@ -3030,7 +2466,6 @@ void T2R_HudDrawTile(int kind, const void *img, const void *mask, int tw, int th
     float xs[2], ys[2];
     int combine;
     int i;
-    if (s_cfg.nohud) return;
     if (img == NULL || tw <= 0 || th <= 0) return;
     if (!t2_hud_tex_lookup(kind, img, mask, tw, th, &tex, &masktex)) return;
     combine = R.combine_id >= 0 ? R.combine_id : 0x1B;
@@ -3083,7 +2518,6 @@ void T2R_HudFillRect(int x0, int y0, int x1, int y1, int r, int g, int b, int a)
 void T2R_DecalBegin(void)
 {
     TGfxTex t = TGFX_NULL, m = TGFX_NULL;
-    if (s_cfg.nodecal) return;
     T2R_SetCycleType(1);
     Render_SetCombineMode(34);
     Render_SetRenderMode(0x17);
@@ -3105,7 +2539,6 @@ void T2R_DecalBegin(void)
 void T2R_DrawDecalQuad(void)
 {
     Vtx_t *q = (Vtx_t *) gUnitQuadVtx;
-    if (s_cfg.nodecal) return;
     T2RVtx tv[6];
     static const int idx[6] = {0, 1, 2, 2, 3, 0};
     int k;
@@ -3646,16 +3079,7 @@ int T2R_TextureSelftest(void)
              "clamped floor upload = %d B want 4096 B (the 2047-pixel LoadBlock)",
              t2_ia16_clamped_height(64, 64) * 64 * 2);
 
-    /* (2) env decision table (P1a): default ON, both opt-out spellings, legacy =1 preserved */
-    TX_CHECK(t2_ia16_clamp_decide(NULL, NULL) == 1, "unset -> clamp ON");
-    TX_CHECK(t2_ia16_clamp_decide("1", NULL) == 1, "T2_BASELINE_IA16=1 -> ON (legacy meaning preserved)");
-    TX_CHECK(t2_ia16_clamp_decide("0", NULL) == 0, "T2_BASELINE_IA16=0 -> OFF");
-    TX_CHECK(t2_ia16_clamp_decide(NULL, "1") == 0, "T2_FULL_IA16=1 -> OFF");
-    TX_CHECK(t2_ia16_clamp_decide(NULL, "0") == 1, "T2_FULL_IA16=0 -> ON");
-    TX_CHECK(t2_ia16_clamp_decide("1", "1") == 0, "FULL wins over BASELINE=1");
-    TX_CHECK(t2_ia16_clamp_decide("0", "1") == 0, "both opt out -> OFF");
-
-    /* (3) HUD kind-1 mask contract: a mask is REQUIRED; NULL mask fails the decode instead of
+    /* (2) HUD kind-1 mask contract: a mask is REQUIRED; NULL mask fails the decode instead of
      * handing uninitialized bytes to masktex (todo-13). kind 0 (I4) and kind 2 (I8) legitimately
      * have no mask and must keep succeeding with mask == NULL. */
     {
@@ -3727,7 +3151,7 @@ int T2R_TextureSelftest(void)
  * core invariants (ni == 3*ntri_emitted; nv > ni is legal), triangle-pair lookahead, invalid-slot
  * skip, unknown-opcode counted skip, bone latch at LOAD (vault 3ds-gpu-skinning §43.15),
  * MODIFYVTX copy-on-write + load-source lineage (workload = loads, NOT loads+mods), the int64 UV
- * width boundary (T2_QSCALE<1 debug => r > INT32_MAX survives unclamped), the static int16 clamp
+ * width boundary (a tiny q: r > INT32_MAX survives unclamped), the static int16 clamp
  * map (separate case per condition 7), and the flag==0 pad contract. Plant-and-fail per PD E-01 /
  * 3ds_native_gfx_spec §9.5. */
 /* Decode a stream held in a heap buffer of EXACTLY `len` bytes, so any read past the last valid
@@ -3807,7 +3231,7 @@ int T2R_DecoderSelftest(void)
         t2_dec_free(&out);
     }
 
-    /* (4) int64 UV width boundary (T2_QSCALE<1 debug): r > INT32_MAX survives unclamped */
+    /* (4) int64 UV width boundary (a tiny q): r > INT32_MAX survives unclamped */
     {
         float q = 0.5f / 65536.0f;
         long long r = t2_unquantize_uv(32767, q);
@@ -3923,15 +3347,12 @@ int T2R_DecoderSelftest(void)
 }
 
 /* ---- skinmesh selftest (TUROK_SELFTEST=skinmesh, todo-19) ---------------------------------
- * Needs the GL backend live (retained float mesh create/update/AABB) but stages NO draws and runs
- * before the first frame. Covers: create_f atomic falsifiers (invalid args -> NULL with the owner
- * ledger untouched), fmt-tagged dedup and the planted cross-format collision (same hash, s16 vs
- * float -> two live handles), wrong-format update no-ops, the update nv-equality contract, AABB
- * refresh on pose update with two-instance isolation, the shared UV expression (turok_uv_cpu)
- * against independent floorf vectors, the claim decision table, the ctx-hash light/mode rules,
- * the T2_SKIN_MESH parse (unset/0/1/garbage), and the retained-upd vs dyn-expansion BIT identity
- * over a synthetic skinned stream in all three shade modes (lineage + MODIFYVTX uv included).
- * Plant-and-fail per PD E-01 / 3ds_native_gfx_spec 9.5. */
+ * The HAL's retained FLOAT mesh (tgfx_mesh_create_f / tgfx_mesh_update_verts_f). The game does not use
+ * it since todo-31 (skinned parts are staged as dynamic triangles, docs/decisions.md D-31-3); the HAL
+ * functions stay for the performance pass, and this keeps them honest. Needs the GL backend live but
+ * stages no draws. Covers: invalid arguments rejected with the owner ledger untouched, format-tagged
+ * dedup and a planted cross-format collision, wrong-format updates as no-ops, the update nv contract,
+ * AABB refresh with two-instance isolation, and the shared UV expression (turok_uv_cpu). */
 int T2R_SkinMeshSelftest(void)
 {
     int checks = 0, fail = 0;
@@ -4050,9 +3471,9 @@ int T2R_SkinMeshSelftest(void)
         SC_CHECK(r == 0.7f * 4.0f, "uv one-axis q=0 (scale): %.6f", (double) r);
         r = turok_uv_cpu(0.7f, 3.0f, 4.0f, 4.0f / 3.0f, 0.0f);
         SC_CHECK(r == __builtin_floorf(2.1f) * (4.0f / 3.0f), "uv one-axis q=3 (floor): %.6f", (double) r);
-        /* T2_QSCALE>1 large r: q=4, tc=1000 -> r=4000 exact in float32, steps = ts/q */
+        /* a large r: q=4, tc=1000 -> r=4000 exact in float32, steps = ts/q */
         r = turok_uv_cpu(1000.0f, 4.0f, 1.0f, 0.25f, 0.0f);
-        SC_CHECK(r == 4000.0f * 0.25f, "uv large-r q=4 (T2_QSCALE>1): %.6f", (double) r);
+        SC_CHECK(r == 4000.0f * 0.25f, "uv large-r q=4: %.6f", (double) r);
         r = turok_uv_cpu(1000.5f, 4.0f, 1.0f, 0.25f, 0.0f);
         SC_CHECK(r == __builtin_floorf(4002.0f) * 0.25f, "uv large-r fractional: %.6f", (double) r);
         /* bias off vs on at the same quantised input */
@@ -4062,91 +3483,6 @@ int T2R_SkinMeshSelftest(void)
         SC_CHECK(r == 0.5f + 0.03125f, "uv bias on: %.6f", (double) r);
         r = turok_uv_cpu(1.0f, 4.0f, 1.0f, 0.25f, 0.03125f);
         SC_CHECK(r == 4.0f * 0.25f + 0.03125f, "uv q=4 exact: %.6f", (double) r);
-    }
-
-    /* (9) claim decision table */
-    SC_CHECK(t2_skin_claim_decide(5, 0xAAAA, 5, 0xAAAA) == 1, "same frame same ctx -> keep");
-    SC_CHECK(t2_skin_claim_decide(5, 0xAAAA, 5, 0xBBBB) == 2, "same frame diff ctx -> conflict");
-    SC_CHECK(t2_skin_claim_decide(5, 0xAAAA, 6, 0xAAAA) == 0, "new frame -> refresh");
-    SC_CHECK(t2_skin_claim_decide(0, 0, 0, 0xCCCC) == 2, "zeroed claim same frame -> conflict (never stages a stale buffer)");
-    SC_CHECK(t2_skin_claim_decide(0, 0, 1, 0xCCCC) == 0, "zeroed claim new frame -> refresh");
-
-    /* (10) ctx-hash rules: mode 0 hashes the 9 light bytes; modes 1/2 hash none; NULL guard */
-    {
-        unsigned char lbA[64], lbB[64];
-        int k;
-        for (k = 0; k < 64; k++) { lbA[k] = (unsigned char) (k + 1); lbB[k] = (unsigned char) (k + 1); }
-        lbB[0] ^= 0x80; lbB[9] ^= 0x80; lbB[18] ^= 0x80;
-        SC_CHECK(t2_skin_ctx_hash(0, lbA, lbA) != t2_skin_ctx_hash(0, lbB, lbB), "mode0 light change must change ctx");
-        SC_CHECK(t2_skin_ctx_hash(1, lbA, lbA) == t2_skin_ctx_hash(1, lbB, lbB), "mode1 must ignore light bytes");
-        SC_CHECK(t2_skin_ctx_hash(2, lbA, lbA) == t2_skin_ctx_hash(2, lbB, lbB), "mode2 must ignore light bytes");
-        SC_CHECK(t2_skin_ctx_hash(0, NULL, NULL) == t2_skin_ctx_hash(0, NULL, NULL), "mode0 NULL-lights guard is stable");
-        SC_CHECK(t2_skin_ctx_hash(0, lbA, lbA) != t2_skin_ctx_hash(1, lbA, lbA), "mode itself is in the ctx");
-    }
-
-    /* (11) T2_SKIN_MESH parse */
-    SC_CHECK(t2_skin_mesh_parse(NULL) == 0, "unset -> 0");
-    SC_CHECK(t2_skin_mesh_parse("0") == 0, "0 -> 0");
-    SC_CHECK(t2_skin_mesh_parse("1") == 1, "1 -> 1");
-    SC_CHECK(t2_skin_mesh_parse("garbage") == 0, "garbage -> 0");
-    SC_CHECK(t2_skin_mesh_parse("7") != 0, "7 -> nonzero");
-
-    /* (12) retained-upd vs dyn-expansion BIT identity (modes 0/1/2), incl. MODIFYVTX lineage */
-    {
-        /* load 3 (slots 0-2), tri(0,1,2), modify slot 1 (S=16,T=32), pair-tri(0,1,2)+(0,1,2),
-         * terminator. nv = 3 loads + 1 COW copy = 4; ni = 9. */
-        unsigned char stream[] = { 0x20, 0x03, 0x80, 0x22, 0x61, 0x00, 0x10, 0x00, 0x20,
-                                   0x80, 0x22, 0x80, 0x22, 0x00 };
-        Vtx_t vtx[4];
-        unsigned char lb[64];
-        T2DecOut out;
-        int mode, i, k;
-        for (i = 0; i < 4; i++) {
-            memset(&vtx[i], 0, sizeof vtx[i]);
-            vtx[i].ob[0] = (s16) (i * 7); vtx[i].ob[1] = (s16) (i * -5); vtx[i].ob[2] = (s16) (i * 3 + 1);
-            vtx[i].tc[0] = (s16) (i * 100); vtx[i].tc[1] = (s16) (i * 200 + 7);
-            vtx[i].cn[0] = (u8) (i + 1); vtx[i].cn[1] = (u8) (i + 2);
-            vtx[i].cn[2] = (u8) (i + 3); vtx[i].cn[3] = 255;
-        }
-        for (k = 0; k < 64; k++) lb[k] = (unsigned char) (k * 3 + 1);
-        SC_CHECK(t2_packed_decode(stream, sizeof stream, vtx, 3, 1.0f, 1.0f, &out) == 0, "synthetic decode");
-        /* nv = 3 loads + 1 MODIFYVTX COW copy; ni = 9: the decode core emits every TRI opcode
-         * (the pair lookahead is a SCANNER length rule only), the modify re-points slot 1 to the
-         * COW copy, so the last two tris reference (0,3,2). */
-        SC_CHECK(out.nv == 4 && out.ni == 9, "synthetic nv=%d ni=%d want 4/9", out.nv, out.ni);
-        for (mode = 0; mode < 3; mode++) {
-            TGfxVtxDyn *upd = (TGfxVtxDyn *) malloc((size_t) out.nv * sizeof *upd);
-            T2RVtx *scratch = (T2RVtx *) malloc((size_t) out.nv * sizeof *scratch);
-            T2RVtx *tris = (T2RVtx *) malloc((size_t) out.ni * sizeof *tris);
-            int bad = 0;
-            SC_CHECK(upd && scratch && tris, "selftest scratch alloc");
-            if (!upd || !scratch || !tris) { free(upd); free(scratch); free(tris); continue; }
-            SC_CHECK(t2_skin_build_upd(out.v, out.nv, gIdentityMtx, lb, mode, upd, 0) == 0, "build_upd mode %d", mode);
-            {   /* the SAME bone conversion the retained path uses (no hardcoded-identity assumption) */
-                float bm[16];
-                turok_n64mtx_to_float(gIdentityMtx, bm);
-                for (i = 0; i < out.nv; i++)
-                    if (out.v[i].src == i)
-                        t2_skin_vertex(&out.v[i], bm, lb, mode, &scratch[i]);
-            }
-            for (k = 0; k < out.ni; k++) {
-                int oi = out.idx[k];
-                tris[k] = scratch[out.v[oi].src];
-                tris[k].u = (float) out.v[oi].s;
-                tris[k].v = (float) out.v[oi].t;
-            }
-            for (k = 0; k < out.ni; k++) {
-                int oi = out.idx[k];
-                if (upd[oi].x != tris[k].x || upd[oi].y != tris[k].y || upd[oi].z != tris[k].z ||
-                    upd[oi].u != tris[k].u || upd[oi].v != tris[k].v ||
-                    memcmp(upd[oi].rgba, tris[k].rgba, 4) != 0) bad++;
-            }
-            SC_CHECK(bad == 0, "mode %d: retained upd differs from dyn expansion in %d corners", mode, bad);
-            /* the MODIFYVTX copy (output 3) must carry the modified uv and the source's position */
-            SC_CHECK(out.v[3].src == 1 && upd[3].x == upd[1].x, "mode %d: COW copy keeps source position", mode);
-            free(upd); free(scratch); free(tris);
-        }
-        t2_dec_free(&out);
     }
 
     /* every mesh this test created was released -- the live-handle count must be back to the
@@ -4163,166 +3499,49 @@ int T2R_SkinMeshSelftest(void)
 }
 
 /* ================= TUROK_SELFTEST=lit (todo-20) ==========================================
- * CPU-lighting / TEXGEN vectors for the Phase-4 arms. Pure: no GL, no capture, no environment
- * mutation. Three groups:
- *   (A) t2_env_value_parse  -- the value-parse contract every T2_* arm shares (0/garbage/unset OFF);
- *   (B) t2_skin_shade_mode0 -- the S1 rounding: baseline per-light TRUNCATION vs the port's single
- *                              round-half-up, pinned on exactly-representable dot terms so the
- *                              expected bytes are hand-computable, plus the falsifier that the two
- *                              arms can never differ by more than 1 (the +/-1 LSB signature);
- *   (C) turok_uv_cpu_texgen -- the S3 S10.5 grid: trunc BEFORE the /32 and the tile-width divide,
- *                              trunc toward zero (not floor), mult == 0, and the half-texel bias.
- * The TUROK_NATIVE_LITZERO half of the same `lit` word is tgfx_lightzero_selftest() in
- * tgfx_common.c (it needs the HAL's static light state); both print under [litselftest]. */
+ * t2_skin_shade_mode0 on exactly representable dot terms, so the expected bytes are hand-computable.
+ * Pure: no GL, no capture. The zero-direction half of the same word is tgfx_lightzero_selftest() in
+ * tgfx_common.c; both print under [litselftest]. */
 int T2R_LightSelftest(void)
 {
     int checks = 0, fail = 0;
 #define LS_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
     fprintf(stderr, "[litselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
 
-    /* ---- (A) value parse: unset / "" / "0" / garbage all DISABLE; nonzero arms ---- */
-    LS_CHECK(t2_env_value_parse(NULL) == 0, "unset must be OFF");
-    LS_CHECK(t2_env_value_parse("") == 0, "empty must be OFF");
-    LS_CHECK(t2_env_value_parse("0") == 0, "\"0\" must be OFF (value parse, not presence)");
-    LS_CHECK(t2_env_value_parse("garbage") == 0, "garbage must be OFF");
-    LS_CHECK(t2_env_value_parse("1") != 0, "\"1\" must arm");
-    LS_CHECK(t2_env_value_parse("7") == 7, "\"7\" parsed as %d", t2_env_value_parse("7"));
-    LS_CHECK(t2_env_value_parse("-3") == -3, "\"-3\" parsed as %d (nonzero -> armed)",
-             t2_env_value_parse("-3"));
-    LS_CHECK(t2_env_value_parse("2x") == 2, "\"2x\" prefix-parses to 2 (strtol contract)");
-    /* Same contract as T2_SKIN_MESH, so one table covers both parsers. */
-    LS_CHECK(t2_env_value_parse("0") == t2_skin_mesh_parse("0") &&
-             t2_env_value_parse("zz") == t2_skin_mesh_parse("zz") &&
-             t2_env_value_parse("3") == t2_skin_mesh_parse("3"),
-             "T2_* arms and T2_SKIN_MESH must keep one value-parse rule");
-
-    /* ---- (B) mode-0 shade: trunc vs round-half-up --------------------------------------
-     * lb layout (the 9 bytes mode 0 reads): [0..2] ambient, [8..10] diffuse colour,
-     * [16..18] direction (unused by the shade helper -- the caller rotates it).
-     * Every `d` below is a binary fraction, so d*col is EXACT in float32 and the expected bytes are
-     * hand-computable: trunc(amb + t) vs (int)(amb + t + 0.5). */
+    /* lb: [0..2] ambient, [8..10] diffuse colour. `half_up` is what rounding instead of truncating
+     * would give: the rows where it differs from `want` are the ones that prove the truncation. */
     {
-        struct { float d; int amb, col, want_trunc, want_round; const char *why; } v[] = {
-            /*        d     amb col  trunc          round           why */
-            {  0.5f,   8,  205,   8 + 102,        8 + 103, "t=102.5 -> trunc 102, half-up 103" },
-            {  0.25f,  8,  205,   8 + 51,         8 + 51,  "t=51.25 -> both 51 (agree)" },
-            {  0.75f,  8,  205,   8 + 153,        8 + 154, "t=153.75 -> trunc 153, half-up 154" },
-            {  0.125f, 8,  205,   8 + 25,         8 + 26,  "t=25.625 -> trunc 25, half-up 26" },
-            {  1.0f,   8,  205,   8 + 205,        8 + 205, "t exact integer -> agree" },
-            {  0.0f,   8,  205,   8,              8,       "d==0: ambient only (gate is d > 0)" },
-            { -0.5f,   8,  205,   8,              8,       "d < 0: ambient only, no negative term" },
-            {  0.5f,   0,  205,   102,            103,     "zero ambient isolates the term" },
-            {  0.5f, 250,  205,   255,            255,     "352/353 both clamp to 255" },
-            {  1.0f, 250,  200,   255,            255,     "450 clamps high in both arms" },
-            {  0.5f,  10,  100,   60,             60,      "t=50 exact -> agree" },
-            {  0.25f,  0,   127,  31,             32,      "t=31.75 -> trunc 31, half-up 32" },
+        struct { float d; int amb, col, want, half_up; } v[] = {
+            {  0.5f,    8, 205, 110, 111 },   /* 8 + 102.5 */
+            {  0.25f,   8, 205,  59,  59 },   /* 8 + 51.25 */
+            {  0.75f,   8, 205, 161, 162 },   /* 8 + 153.75 */
+            {  0.125f,  8, 205,  33,  34 },   /* 8 + 25.625 */
+            {  1.0f,    8, 205, 213, 213 },
+            {  0.0f,    8, 205,   8,   8 },   /* ambient only: the gate is d > 0 */
+            { -0.5f,    8, 205,   8,   8 },   /* no negative term */
+            {  0.5f,    0, 205, 102, 103 },
+            {  0.5f,  250, 205, 255, 255 },   /* clamps high */
+            {  0.25f,   0, 127,  31,  32 },   /* 31.75 */
         };
-        unsigned char lb[20];
-        unsigned char got_t[3], got_r[3];
+        unsigned char lb[20], got[3];
         size_t i;
+        int told = 0;
         for (i = 0; i < sizeof v / sizeof v[0]; i++) {
             memset(lb, 0, sizeof lb);
             lb[0] = lb[1] = lb[2] = (unsigned char) v[i].amb;
             lb[8] = lb[9] = lb[10] = (unsigned char) v[i].col;
-            lb[16] = 0; lb[17] = 127; lb[18] = 0;
-            t2_skin_shade_mode0(lb, v[i].d, 1, got_t);
-            t2_skin_shade_mode0(lb, v[i].d, 0, got_r);
-            LS_CHECK(got_t[0] == v[i].want_trunc && got_t[1] == v[i].want_trunc &&
-                     got_t[2] == v[i].want_trunc,
-                     "shade d=%g amb=%d col=%d TRUNC gave %d/%d/%d want %d (%s)",
-                     (double) v[i].d, v[i].amb, v[i].col, got_t[0], got_t[1], got_t[2],
-                     v[i].want_trunc, v[i].why);
-            LS_CHECK(got_r[0] == v[i].want_round && got_r[1] == v[i].want_round &&
-                     got_r[2] == v[i].want_round,
-                     "shade d=%g amb=%d col=%d ROUND gave %d/%d/%d want %d (%s)",
-                     (double) v[i].d, v[i].amb, v[i].col, got_r[0], got_r[1], got_r[2],
-                     v[i].want_round, v[i].why);
+            t2_skin_shade_mode0(lb, v[i].d, got);
+            LS_CHECK(got[0] == v[i].want && got[1] == v[i].want && got[2] == v[i].want,
+                     "shade d=%g amb=%d col=%d gave %d/%d/%d want %d", (double) v[i].d, v[i].amb, v[i].col,
+                     got[0], got[1], got[2], v[i].want);
+            if (v[i].want != v[i].half_up) told++;
         }
-        /* Per-channel independence: three different colours, one dot term. */
-        lb[0] = 10; lb[1] = 20; lb[2] = 30;
-        /* terms: 0.5*100 = 50 exact, 0.5*150 = 75 exact, 0.5*205 = 102.5 -> only the third channel
-         * has a fraction, so only it can separate the two arms. */
-        lb[8] = 100; lb[9] = 150; lb[10] = 205;
-        t2_skin_shade_mode0(lb, 0.5f, 1, got_t);
-        LS_CHECK(got_t[0] == 60 && got_t[1] == 95 && got_t[2] == 132,
-                 "per-channel trunc gave %d/%d/%d want 60/95/132", got_t[0], got_t[1], got_t[2]);
-        t2_skin_shade_mode0(lb, 0.5f, 0, got_r);
-        LS_CHECK(got_r[0] == 60 && got_r[1] == 95 && got_r[2] == 133,
-                 "per-channel round gave %d/%d/%d want 60/95/133", got_r[0], got_r[1], got_r[2]);
-
-        /* The signature falsifier: over a full sweep of the dot term the two arms differ on many
-         * samples but NEVER by more than 1 -- which is exactly the +/-1 LSB class the golden shows
-         * (28.2 % of all channel samples at |delta| == 1). If an arm ever moved a byte by 2 the
-         * formula, not the rounding, is wrong.
-         *
-         * DENOMINATOR (rev6 condition 3): k runs 0..255 EXCLUSIVE of 256, so the sweep is exactly
-         * 256 dot terms x 3 channels = 768 channel samples, which is what the line below prints.
-         * (It used to run k <= 256 -- 257 x 3 = 771 samples -- while still printing /768, so the
-         * reported fraction was a lie by one term.) d == 1.0 is not lost: it is pinned explicitly in
-         * the vector table above ("t exact integer -> agree"). The two shade calls are hoisted out
-         * of the channel loop -- the output does not depend on `c`, so 512 calls replace 1542. */
-        {
-            int diffs = 0, worst = 0, samples = 0, k;
-            for (k = 0; k < 256; k++) {
-                float d = (float) k / 256.0f;
-                int c;
-                t2_skin_shade_mode0(lb, d, 1, got_t);
-                t2_skin_shade_mode0(lb, d, 0, got_r);
-                for (c = 0; c < 3; c++) {
-                    int a = got_t[c], b = got_r[c], ad = a > b ? a - b : b - a;
-                    samples++;
-                    if (ad) diffs++;
-                    if (ad > worst) worst = ad;
-                }
-            }
-            LS_CHECK(samples == 768, "sweep covered %d channel samples, expected 256x3 = 768",
-                     samples);
-            LS_CHECK(worst <= 1, "trunc vs round differ by %d somewhere (must be <= 1)", worst);
-            LS_CHECK(diffs > 0, "trunc and round never differed over the sweep -- the arms are not "
-                     "actually distinct (diffs=%d)", diffs);
-            fprintf(stderr, "[litselftest] shade sweep: %d/%d channel samples differ, max |delta| = %d\n",
-                    diffs, samples, worst);
-        }
-    }
-
-    /* ---- (C) texgen S10.5 grid ---------------------------------------------------------
-     * steps == 1/(32*texW) is a power of two for every power-of-two tile the ROM uses, so the
-     * expected values below are exact. mult == 2048 is the reflect-map value the vault note
-     * measured (1<<(6+widthShift) with widthShift 5 -> 2048, texW 32). */
-    {
-        const float st32 = 1.0f / 1024.0f;      /* 1/(32*32) */
-        float got;
-        /* exact case: dotx*mult is an integer -> trunc is a no-op, both paths agree */
-        got = turok_uv_cpu_texgen(0.25f, 2048.0f, st32, 0.0f);
-        LS_CHECK(got == 0.5f, "texgen exact gave %.9f want 0.5", (double) got);
-        /* trunc matters: 0.3f * 2048 == 614.4000244140625 (x2048 is exact) -> trunc 614 ->
-         * 614/1024 = 0.599609375, while the untruncated float path gives 0.600000023841858 */
-        got = turok_uv_cpu_texgen(0.3f, 2048.0f, st32, 0.0f);
-        LS_CHECK(got == 614.0f / 1024.0f, "texgen trunc gave %.9f want %.9f", (double) got,
-                 (double) (614.0f / 1024.0f));
-        /* trunc goes toward ZERO, not to -inf (a floor here would give -615) */
-        got = turok_uv_cpu_texgen(-0.3f, 2048.0f, st32, 0.0f);
-        LS_CHECK(got == -614.0f / 1024.0f, "texgen trunc-toward-zero gave %.9f want %.9f",
-                 (double) got, (double) (-614.0f / 1024.0f));
-        /* mult == 0 (no texture scale word): the uv is the bias alone, same as the float path */
-        got = turok_uv_cpu_texgen(0.3f, 0.0f, st32, 0.015625f);
-        LS_CHECK(got == 0.015625f, "texgen mult=0 gave %.9f want the bias", (double) got);
-        /* the half-texel centre offset lands AFTER the trunc + normalise */
-        got = turok_uv_cpu_texgen(0.25f, 2048.0f, st32, 0.5f / 32.0f);
-        LS_CHECK(got == 0.5f + 0.5f / 32.0f, "texgen bias gave %.9f want %.9f",
-                 (double) got, (double) (0.5f + 0.5f / 32.0f));
-        /* the grid is the RAW multU, not the folded tex_scale: trunc on the folded grid would give
-         * floor(0.3 * 2048/1024) = floor(0.6) = 0 -- a whole texel off, not a fraction. */
-        got = turok_uv_cpu_texgen(0.3f, 2048.0f, st32, 0.0f);
-        LS_CHECK(got > 0.5f, "texgen trunc must stay on the S10.5 grid (got %.9f)", (double) got);
-        /* and it must agree with the (int32_t) cast the baseline actually uses */
-        {
-            float dotx = 0.3f, mult = 2048.0f;
-            int32_t u = (int32_t) (dotx * mult);
-            LS_CHECK((float) u == __builtin_truncf(dotx * mult),
-                     "truncf must match the baseline (int32_t) cast (%d vs %g)",
-                     u, (double) __builtin_truncf(dotx * mult));
-        }
+        LS_CHECK(told == 5, "%d rows tell truncation from rounding, want 5", told);
+        /* the channels are independent */
+        lb[0] = 10; lb[1] = 20; lb[2] = 30; lb[8] = 100; lb[9] = 150; lb[10] = 205;
+        t2_skin_shade_mode0(lb, 0.5f, got);
+        LS_CHECK(got[0] == 60 && got[1] == 95 && got[2] == 132, "per channel gave %d/%d/%d want 60/95/132",
+                 got[0], got[1], got[2]);
     }
 
 #undef LS_CHECK

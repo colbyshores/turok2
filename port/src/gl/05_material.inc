@@ -2,7 +2,7 @@
  * Render state per render mode, vertex attributes, material and UV uniforms, tgfx_bind_material and
  * tgfx_draw_mesh.
  * Not a header; the include order in the host file is load-bearing. */
-#include "t2native.h"   /* t2_native_env_f3pt()/t2_native_env_point(): parse-once T2_F3PT/T2_POINT */
+
 /* Maps a material key's render mode (1:1 with geometry.h's render-mode ids, see turok_gfx.h)
  * to GL blend, depth and alpha test. Grouped by N64 semantics:
  *   OPA*  -> no blend, depth test+write
@@ -169,17 +169,6 @@ static void upload_uv_uniforms(const TGfxMaterial *m, float ts, float tt) {
     if (qt != 0.0f) st = tt / qt; else qt = 0.0f;
     if (s_u_texQ   >= 0) glUniform2f(s_u_texQ,   qs, qt);
     if (s_u_uvStep >= 0) glUniform2f(s_u_uvStep, ss, st);
-    /* todo-20 S3: the texgen S10.5 trunc grid. The baseline truncates `U = (int32)(dotx * multU)`
-     * BEFORE the /32 and the tile-width divide, so the trunc needs the RAW texture_scaling_factor,
-     * which the folded u_texScale (multU/65536/32/texW) cannot express. multU is exactly
-     * tex_q * 65536 -- the raw scale word, reflect-map `1<<(6+widthShift)` override included, since
-     * that override reaches the material through T2R_SetTextureScale. With q == 0 the trunc gives 0
-     * and the uv collapses to the half-texel bias, which is what the untruncated path also gives, so
-     * the q == 0 case needs no special case. u_uvStep is 1/(32*texW) whenever q != 0 (and the
-     * material's tex_scale when q == 0, which is then multiplied by 0). Default OFF (T2_TEXGENTRUNC
-     * unset -> u_qtexgen == 0 -> the untouched u_texScale branch). */
-    if (s_u_texgenMult >= 0) glUniform2f(s_u_texgenMult, qs * 65536.0f, qt * 65536.0f);
-    if (s_u_qtexgen  >= 0) glUniform1i(s_u_qtexgen, t2_native_env_texgentrunc() ? 1 : 0);
 }
 
 /* Half-texel centre offset (the shader's u_uvBias): the RDP adds 0.5 to u and v of every
@@ -213,25 +202,11 @@ static void set_frame_uniforms(const TGfxMaterial *m, float texscale_s, float te
     if (s_u_texScale >= 0) glUniform2f(s_u_texScale, texscale_s, texscale_t);
     upload_uv_uniforms(m, texscale_s, texscale_t);
     upload_uv_bias(m);
-    /* todo-20 S2: the shade-byte / fog-byte quantisation arms. Both shader branches already existed
-     * and were hardwired 0; the value-parsed T2_QLIT / T2_QFOG arms (default OFF -> upload 0, so the
-     * default path is byte-identical) arm them. u_qlit==1 seeds the accumulator with
-     * floor(u_ambient*255+0.5) and truncates once per light, which is the baseline byte
-     * (interpreter.cpp:1538-1597 + the /255 upload at :2155-2157). */
-    if (s_u_qlit >= 0) glUniform1i(s_u_qlit, t2_native_env_qlit() ? 1 : 0);
-    if (s_u_qfog >= 0) glUniform1i(s_u_qfog, t2_native_env_qfog() ? 1 : 0);
     if (s_u_useTex >= 0) glUniform1i(s_u_useTex, use_tex);
-    if (s_u_f3pt >= 0) glUniform1i(s_u_f3pt, (use_tex && t2_native_env_f3pt()) ? 1 : 0);
-    if (s_u_texSize >= 0) {
-        float tw = (float)((m && m->tex != TGFX_NULL && (int)m->tex - 1 >= 0 && (int)m->tex - 1 < s_ntex) ? s_textures[(int)m->tex - 1].w : 64);
-        float th = (float)((m && m->tex != TGFX_NULL && (int)m->tex - 1 >= 0 && (int)m->tex - 1 < s_ntex) ? s_textures[(int)m->tex - 1].h : 64);
-        glUniform2f(s_u_texSize, tw, th);
-    }
     if (m) {
         if (s_u_prim >= 0) glUniform4f(s_u_prim, m->prim[0] / 255.0f, m->prim[1] / 255.0f, m->prim[2] / 255.0f, m->prim[3] / 255.0f);
         if (s_u_env  >= 0) glUniform4f(s_u_env,  m->env[0] / 255.0f,  m->env[1] / 255.0f,  m->env[2] / 255.0f,  m->env[3] / 255.0f);
     }
-    if (s_u_fogvis >= 0) glUniform1i(s_u_fogvis, 0);
     /* Fog applies where the section's material says 'no shade-alpha fog fold' (TGFX_MF_FOG) and the
      * display list has G_FOG set right now. With the G_FOG bit clear the RDP writes fog_color.a,
      * which Turok leaves at 0, i.e. no fog. Ignoring the bit mixed 0.10-0.28 of the fog colour into
@@ -280,15 +255,13 @@ void tgfx_bind_material(const TGfxMaterial *m) {
     if (ti >= 0 && ti < s_ntex && s_textures[ti].used) { tex = s_textures[ti].tex; use_tex = 1; }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
-    if (s_u_texSize >= 0) glUniform2f(s_u_texSize, (float)(ti >= 0 && ti < s_ntex ? s_textures[ti].w : 64), (float)(ti >= 0 && ti < s_ntex ? s_textures[ti].h : 64));
-    if (s_u_f3pt >= 0 && t2_native_env_f3pt()) glUniform1i(s_u_f3pt, 1);
     if (tex) {
         apply_wrap(m);
         /* Per-draw sampler filter: G_TF_POINT is NEAREST on both filters (the N64 texrect is NOLOD, so
          * there is no mip to pick); the default is the bilinear + mip chain every native draw uses. The
          * flag is part of the material key, so a switching frame cannot inherit the previous draw's
          * choice. */
-        if ((m->key.flags & TGFX_MF_TEX_POINT) || t2_native_env_point() || t2_native_env_f3pt()) {
+        if (m->key.flags & TGFX_MF_TEX_POINT) {
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         } else {

@@ -58,8 +58,8 @@ void tgfx_native_init(void)
      * geometry it saves/restores and stages probe records it rewinds. */
     if (turokEnvHasWord(TENV_SELFTEST, "vp"))
         tgfx_vp_selftest();
-    /* Todo 20 S6: the TUROK_NATIVE_LITZERO zero-length coefficient guard. Pure light-state math,
-     * same rule; the CPU-shade / texgen-grid half of the same `lit` word lives in the game bridge TU
+    /* Todo 20 S6: the zero-length light direction guard. Pure light-state math,
+     * same rule; the CPU-shade half of the same `lit` word lives in the game bridge TU
      * (T2R_LightSelftest, dispatched from T2NativeApp_Init) because it drives statics there. */
     if (turokEnvHasWord(TENV_SELFTEST, "lit"))
         tgfx_lightzero_selftest();
@@ -231,7 +231,7 @@ static void tgfx_clipcensus_report(unsigned frame_no, unsigned ndraws)
     int b, f;
     if (!tgfx_clipcensus_on() || !ndraws) return;   /* same gate as [drawstats]: drawn frames only */
     /* one line per vertex format (todo-19 D-P3-9): fmt=0 static s16, fmt=1 retained float. The
-     * fmt=1 line is all zeros until the skinned mesh path (T2_SKIN_MESH=1) draws anything. */
+     * fmt=1 line is all zeros: the game stages no float mesh (D-31-3). */
     for (f = 0; f < 2; f++)
         fprintf(stderr, "[clipcensus] f=%u fmt=%d tri(straddle=%llu shell=%llu behind=%llu)"
                         " drawBEHIND(shell=%llu behind=%llu) stageNEAR(shell=%llu behind=%llu)\n",
@@ -1429,22 +1429,6 @@ static uint8_t s_nat_light[TUROK_NATIVE_MAX_LIGHTS][TUROK_N64_LIGHT_SZ];
 static uint8_t s_nat_lookat[2][TUROK_N64_LIGHT_SZ];
 static int    s_nat_lookat_enabled = 0;
 
-/* TUROK_NATIVE_LITZERO (todo-20 S6) — parsed once and cached. turokEnv() is already a cached table
- * read, but this sits on the per-draw coefficient path, so the word match is not repeated per draw.
- * ★ PARSE RULE, unlike the four `T2_*` todo-20 arms: this one goes through
- * `turokEnvHasWord(TENV_NATIVE_LITZERO, "1")`, which splits the value on commas and arms when ANY comma-separated word equals "1" -- so "1" or "1,2" arm it, while unset, "0",
- * "2", "7" and garbage all leave it OFF (there is no `turokEnvValue` and no strtol here --
- * `turokEnvHasWord` matches a whole comma-separated word, not a substring and not the whole value). The `T2_*` arms use
- * `t2_env_value_parse` (strtol, any nonzero arms). Both are OFF by default; they are not the same
- * rule and the docs must not describe them as one. On 3DS turokEnvHasWord() is a stub returning 0,
- * so the guard is inert there by construction. */
-static int s_nat_litzero = -1;
-static int turok_native_litzero(void)
-{
-    if (s_nat_litzero < 0) s_nat_litzero = turokEnvHasWord(TENV_NATIVE_LITZERO, "1") ? 1 : 0;
-    return s_nat_litzero;
-}
-
 static void turok_normalize3(float v[3])
 {
     /* The interpreter's `gfx_normalize_vector` (gfx_pc.cpp:1598) — `sqrtf`, NO zero guard.
@@ -1456,23 +1440,10 @@ static void turok_normalize3(float v[3])
      * draw. The builtin is the same IEEE single-precision sqrt the interpreter's `sqrtf` performs,
      * with no header and no implicit declaration. */
     float s = __builtin_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    /* ★ TUROK_NATIVE_LITZERO (todo-20 S6, default OFF, C3D-readiness NOT a parity fix). A
-     * zero-length direction makes `s` exactly 0 and the three divides publish NaN coefficients — the
-     * baseline `NormalizeVector` (interpreter.cpp:1368-1373) is the SAME three divides with no zero
-     * guard, so the DEFAULT arm here is not a divergence at all: port and baseline both publish NaN.
-     * ARMING the guard is the deliberate divergence — it writes an exact zero where the baseline
-     * leaves NaN, which is a C3D-readiness change, NOT an agreement with the interpreter, and must
-     * never be described as closing a parity gap. On GL the NaN is harmless
-     * because every consumer gates on `d > 0.0`, which is false for NaN. Boot/menu frames do hit it
-     * (zero light dir -> 0/0; the state trace shows `lc0 = -nan` there). On PICA a NaN in a
-     * fixed-function lighting coefficient is not something to inherit, so the guard exists to be
-     * ARMED before the C3D backend lands. Armed, a zero direction publishes a ZERO coefficient,
-     * which contributes nothing on GL exactly like the NaN does today — so arming it must be
-     * pixel-neutral on GL, and the selftest pins that. Default OFF keeps the golden byte-identical.
-     * Scope: this covers the PUBLISHED coefficient and look-at path (both go through
-     * turok_native_calculate_normal_dir below). The mode-0 CPU shade in t2_skin_vertex already
-     * guards zero itself (`clen > 0.0001f`) and is deliberately untouched. */
-    if (s == 0.0f && turok_native_litzero()) { v[0] = v[1] = v[2] = 0.0f; return; }
+    /* A zero-length direction gives a zero coefficient. The interpreter (NormalizeVector) divides by
+     * zero there and publishes NaN; boot and menu frames do hit it. GL never showed the difference,
+     * because every consumer tests d > 0, but the PICA's lighting must not be fed a NaN (D-31-2). */
+    if (s == 0.0f) { v[0] = v[1] = v[2] = 0.0f; return; }
     v[0] /= s; v[1] /= s; v[2] /= s;
 }
 
@@ -1633,14 +1604,10 @@ void turok_native_publish_lights(void)
     s_nat_pub_valid = 1;
 }
 
-/* ---- todo-20 S6 self-test (TUROK_SELFTEST=lit): the TUROK_NATIVE_LITZERO zero-length guard ----
+/* ---- todo-20 S6 self-test (TUROK_SELFTEST=lit): the zero-length direction guard ----
  * Drives the PUBLISHED coefficient path (turok_native_calculate_normal_dir -> turok_normalize3) with
- * a zero-length light direction under an identity modelview, and pins what the coefficient comes out
- * as for the arm that is currently armed. The switch is read once from the environment table, so the
- * two arms are covered by running the binary twice:
- *     TUROK_SELFTEST=lit                          -> baseline NaN expected
- *     TUROK_SELFTEST=lit TUROK_NATIVE_LITZERO=1   -> zero coefficient expected
- * A non-zero direction is checked in BOTH arms so the guard cannot fire on valid input.
+ * a valid and with a zero-length direction, for the lights and for the look-at axes. The unguarded
+ * division is computed next to it, so the test shows that the zero input really is the NaN case.
  *
  * ★ RESTORE CONTRACT (todo-20 rev6 condition 4). The test hands the module's light state back EXACTLY
  * as it found it: the walk feeds, the modelview, the coefficient caches publish() recomputes, AND the
@@ -1664,7 +1631,7 @@ int tgfx_lightzero_selftest(void)
     int   save_n = s_nat_num_lights, save_depth = s_nmtx_depth;
     int   save_dirty = s_nat_mtx_dirty, save_pub = s_nat_pub_valid;
     int   save_pub_n = s_nat_pub_n, save_pub_la_en = s_nat_pub_lookat_enabled;
-    int   save_en = s_nat_lookat_enabled, armed;
+    int   save_en = s_nat_lookat_enabled;
     uint8_t rec[TUROK_N64_LIGHT_SZ];
 #define LZ_CHECK(cond, ...) do { checks++; if (!(cond)) { fail++; \
     fprintf(stderr, "[litselftest] FAIL: " __VA_ARGS__); fprintf(stderr, "\n"); } } while (0)
@@ -1677,7 +1644,6 @@ int tgfx_lightzero_selftest(void)
     memcpy(save_pub_coeff, s_nat_pub_coeff, sizeof save_pub_coeff);
     memcpy(save_pub_col, s_nat_pub_col, sizeof save_pub_col);
     memcpy(save_pub_la, s_nat_pub_lookat, sizeof save_pub_la);
-    armed = turok_native_litzero();
 
     /* identity modelview: transpose(I) * (dir/127) == dir/127, so the coefficient is dir/|dir|. */
     memset(s_nmtx_stack[save_depth], 0, sizeof save_mv);
@@ -1686,7 +1652,7 @@ int tgfx_lightzero_selftest(void)
     s_nat_lookat_enabled = 0;
     s_nat_num_lights = 2;                       /* 1 directional + ambient */
 
-    /* (1) a VALID direction normalizes the same in both arms (guard must not fire) */
+    /* (1) a VALID direction is normalized (the guard must not fire) */
     memset(rec, 0, sizeof rec);
     rec[8] = 0; rec[9] = 127; rec[10] = 0;      /* +Y */
     memcpy(s_nat_light[0], rec, sizeof rec);
@@ -1696,33 +1662,23 @@ int tgfx_lightzero_selftest(void)
     LZ_CHECK(s_nat_pub_coeff[0][0] == 0.0f &&
              s_nat_pub_coeff[0][1] == 1.0f &&
              s_nat_pub_coeff[0][2] == 0.0f,
-             "valid +Y direction gave (%g,%g,%g) want (0,1,0) [litzero=%d]",
+             "valid +Y direction gave (%g,%g,%g) want (0,1,0)",
              (double) s_nat_pub_coeff[0][0], (double) s_nat_pub_coeff[0][1],
-             (double) s_nat_pub_coeff[0][2], armed);
+             (double) s_nat_pub_coeff[0][2]);
 
-    /* (2) a ZERO direction: baseline publishes NaN (0/0, no guard in NormalizeVector); the armed
-     *    guard publishes an exact zero. NaN is detected as `x != x` -- no <math.h> in this TU. */
+    /* (2) a ZERO direction publishes an exact zero. NaN is `x != x`: no <math.h> in this TU. */
     memset(rec, 0, sizeof rec);                 /* dir = (0,0,0) */
     memcpy(s_nat_light[0], rec, sizeof rec);
     s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
     turok_native_publish_lights();
     {
         float c0 = s_nat_pub_coeff[0][0], c1 = s_nat_pub_coeff[0][1], c2 = s_nat_pub_coeff[0][2];
-        int allnan = (c0 != c0) && (c1 != c1) && (c2 != c2);
-        int allzero = (c0 == 0.0f) && (c1 == 0.0f) && (c2 == 0.0f);
-        if (armed)
-            LZ_CHECK(allzero, "LITZERO armed but the zero direction gave (%g,%g,%g) -- want exact 0",
-                     (double) c0, (double) c1, (double) c2);
-        else
-            LZ_CHECK(allnan, "LITZERO off but the zero direction gave (%g,%g,%g) -- want the "
-                     "baseline 0/0 NaN (this is what the golden was captured with)",
-                     (double) c0, (double) c1, (double) c2);
-        /* Either way the term contributes NOTHING downstream: the shade gate is `d > 0.0`, which is
-         * false for both NaN and 0. That is why arming the guard is pixel-neutral on GL. */
-        LZ_CHECK(!(c0 > 0.0f) && !(c1 > 0.0f) && !(c2 > 0.0f),
-                 "zero-direction coefficient must never pass the `d > 0` shade gate");
+        volatile float zero = 0.0f;
+        float bare = zero / zero;               /* what the division alone would publish */
+        LZ_CHECK(bare != bare, "0/0 gave %g: the zero direction is not the NaN case any more", (double) bare);
+        LZ_CHECK(c0 == 0.0f && c1 == 0.0f && c2 == 0.0f, "the zero direction gave (%g,%g,%g), want exact 0",
+                 (double) c0, (double) c1, (double) c2);
     }
-
     /* (3) the look-at coefficient goes through the same helper (texgen axes) */
     memset(rec, 0, sizeof rec);
     rec[8] = 127; rec[9] = 0; rec[10] = 0;      /* look-at X = +X */
@@ -1730,8 +1686,7 @@ int tgfx_lightzero_selftest(void)
     memcpy(s_nat_lookat[1], rec, sizeof rec);
     s_nat_lookat_enabled = 1;
     /* light 0 is STILL the zero-length record from step (2) -- publish runs because `n` counts the
-     * directional slot, not because the record holds a usable direction, and the shade gate `d > 0`
-     * is what keeps the NaN coefficient out of the result. This step exercises the LOOK-AT axes. */
+     * directional slot. This step exercises the LOOK-AT axes. */
     s_nat_pub_valid = 0; s_nat_mtx_dirty = 1;
     turok_native_publish_lights();
     LZ_CHECK(s_nat_pub_lookat[0][0] == 1.0f && s_nat_pub_lookat[0][1] == 0.0f,
@@ -1744,8 +1699,7 @@ int tgfx_lightzero_selftest(void)
     turok_native_publish_lights();
     {
         float l0 = s_nat_pub_lookat[0][0];
-        if (armed) LZ_CHECK(l0 == 0.0f, "LITZERO armed but zero look-at gave %g", (double) l0);
-        else       LZ_CHECK(l0 != l0, "LITZERO off but zero look-at gave %g (want NaN)", (double) l0);
+        LZ_CHECK(l0 == 0.0f, "the zero look-at gave %g, want 0", (double) l0);
     }
 
     /* ★ Restore every static the test touched -- feeds, modelview, BOTH coefficient caches and the
@@ -1770,8 +1724,7 @@ int tgfx_lightzero_selftest(void)
     s_nat_mtx_dirty = save_dirty;
 
 #undef LZ_CHECK
-    fprintf(stderr, "[litselftest] %d checks, %d failure(s) -> %s (TUROK_NATIVE_LITZERO %s)\n",
-            checks, fail, fail ? "FAIL" : "PASS", armed ? "ARMED" : "off");
+    fprintf(stderr, "[litselftest] %d checks, %d failure(s) -> %s\n", checks, fail, fail ? "FAIL" : "PASS");
     fflush(stderr);
     return fail;
 }
@@ -2048,27 +2001,6 @@ static void native_effective_clip(const TGfxNativeDraw *rd, int target_w, int ta
     }
 }
 
-/* Todo 16 control arm (TUROK_NATIVE_VPSCGLOBAL=1, docs/migration-switches.md): replay passes the
- * FINAL build-time globals as the effective rect for EVERY draw, reproducing the pre-fix behaviour
- * byte-for-byte. The snapshot is taken on the FIRST replay of a frame (after the whole frame was
- * staged, so the globals hold the last build-time setter's rect — in the game loop the main
- * camera's full-target rect, CCamera.c:1849-1850) and re-armed every frame by tgfx_native_end_frame.
- * Deterministic and independent of executor leakage, so control frames are byte-identical. */
-static int s_vpscg = -1;             /* parse-once, like the other toggles: -1 UNPARSED, else 0/1 */
-static int s_vpscg_snap[8];          /* [0..3] viewport, [4..7] scissor */
-static int s_vpscg_have;
-/* Set by tgfx_native_replay for the duration of a control-arm draw: the executors reproduce the
- * PRE-FIX degenerate-global handling (viewport w/h<=0 -> skip glViewport; scissor w/h<=0 -> DISABLE
- * the scissor test) instead of the fixed arm's clip-all, so the control arm byte-reproduces the old
- * replay even when the final globals are degenerate. The FIXED arm never leaves a degenerate evp
- * (native_effective_clip falls back to the full target) and always sets this to 0. */
-int tgfx_native_vpscg_control = 0;
-/* The control arm is active ONLY when the env parsed to 1 AND this frame's snapshot exists. The -1
- * sentinel (env not parsed yet — a direct tgfx_native_replay before the first replay_all — or
- * PLATFORM_3DS, where the parse/snapshot block is compiled out) must NEVER take the snapshot
- * branch: s_vpscg_snap is zeroed then, and a zero snapshot would clip everything. Gating on >0
- * (not truthiness) is what keeps that path on native_effective_clip. */
-static int vpscg_control_active(void) { return s_vpscg > 0 && s_vpscg_have; }
 
 /* The light block a staged draw is drawn with, kept OUT of the record (perf item 2B). Consecutive
  * records repeat it almost always (light colours identical in ~100% of consecutive pairs, light +
@@ -2657,26 +2589,6 @@ int tgfx_vp_selftest(void)
         }
     }
 
-    /* ---- case 6 (deepseek cond. 1): the control-arm gate. The -1 sentinel (env unparsed: a
-     * direct tgfx_native_replay before the first replay_all, or PLATFORM_3DS where the parse
-     * block is compiled out) and a parsed 0 must NEVER take the snapshot branch — s_vpscg_snap
-     * is zeroed then and a zero snapshot would clip every draw. Only parsed-1 WITH a snapshot. ---- */
-    {
-        const int sv = s_vpscg, sh = s_vpscg_have;
-        const int gate[4][3] = { {-1, 0, 0}, {0, 1, 0}, {1, 0, 0}, {1, 1, 1} };
-        for (i = 0; i < 4; i++) {
-            s_vpscg = gate[i][0]; s_vpscg_have = gate[i][1];
-            cases++;
-            if (vpscg_control_active() != gate[i][2]) {
-                fprintf(stderr, "[vptest] case6 gate(s_vpscg=%d,have=%d)=%d, want %d — zero-snapshot "
-                                "path must be unreachable without a parsed-1 + snapshot\n",
-                        gate[i][0], gate[i][1], vpscg_control_active(), gate[i][2]);
-                fails++;
-            }
-        }
-        s_vpscg = sv; s_vpscg_have = sh;
-    }
-
     /* ---- restore: logical counts + pool pointers stay post-test (never a stale pointer) ---- */
     s_native_count = staged_before;
     s_dynn = dynn_before;
@@ -2893,8 +2805,6 @@ void tgfx_native_end_frame(void)
 #endif
     s_frame_no++;
     s_native_count = 0;
-    s_vpscg_have = 0;           /* todo 16 control arm: the next frame re-snapshots its own globals */
-    tgfx_native_vpscg_control = 0;   /* never leaks a control-arm draw state across a frame */
     s_replay_watermark = 0;     /* DL=0 finale: the next frame's tasks replay from draw 1 */
     s_dynn = 0;                 /* the dynamic vertex pool rewinds with the staging list */
     s_lightn = 1;               /* so does the light pool, down to entry 0 (the zero set it starts with) */
@@ -2908,28 +2818,6 @@ void tgfx_native_end_frame(void)
 #if !defined(PLATFORM_3DS)
     resid_memw_host();
 #endif
-}
-
-/* Per-draw parity isolation (TUROK_NATIVE_ONLYMESH="185,195"): stage native draws ONLY for the
- * listed mesh handles and let every other section fall through to its `gSPDisplayList`, so the
- * interpreter renders the whole frame except the probed meshes. Diffing that frame against the
- * pure-interpreter frame isolates ONE mesh's native-vs-GBI rendering with everything else held
- * identical (PD `44_kill_the_gbi_log.md` per-subject instrumenting; gdx-3ds `gdx3ds_verify.h`).
- * Empty/unset = every section is native-capable (the normal S2 behaviour). */
-int tgfx_native_mesh_selected(TGfxMesh m)
-{
-    static char s_list[1024]; static int s_on = -1;
-    char buf[1024], *p;
-    if (s_on < 0) {
-        const char *v = turokEnv(TENV_NATIVE_ONLYMESH);
-        s_on = 0;
-        if (v && *v) { snprintf(s_list, sizeof s_list, "%s", v); s_on = 1; }
-    }
-    if (!s_on) return 1;
-    snprintf(buf, sizeof buf, "%s", s_list);
-    for (p = strtok(buf, ","); p; p = strtok(NULL, ","))
-        if (atoi(p) == (int) m) return 1;
-    return 0;
 }
 
 /* ============================ section frustum cull ============================
@@ -3122,7 +3010,6 @@ int tgfx_native_pretest_culled(TGfxMesh m)
     const TGfxDrawState *st;
 
     if (m == TGFX_NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
     if (s_p1_verify < 0) {
         s_p1_verify = turokEnv(TENV_P1VERIFY) ? 1 : 0;
 #if !defined(PLATFORM_3DS)
@@ -3150,7 +3037,6 @@ static uint32_t turok_native_stage_impl(TGfxMesh m, const TGfxMaterial *mat, con
 {
     TGfxNativeDraw *d;
     if (m == TGFX_NULL || mat == NULL || st == NULL) return 0;
-    if (!tgfx_native_mesh_selected(m)) return 0;
     if (!native_draws_ensure((int) s_native_count + 1)) return 0;
     if (!turok_native_light_room()) return 0;
     d = &s_native_draws[s_native_count];
@@ -3334,18 +3220,6 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
     return tgfx_native_stage_dyn_state(v, 4, &mat, TGFX_PRIM_QUADS_NDC, st);
 }
 
-/* Diagnostic: TUROK_NATIVE_RANGE=a,b draws ONLY staged records [a,b) so a bad draw can be
- * bisected out of a frame with plain captures (no rebuild per probe). */
-static int s_rng0 = -1, s_rng1 = 1 << 30;
-static void rng_parse(void)
-{
-    static int done = 0;
-    const char *v;
-    if (done) return; done = 1;
-    v = turokEnv(TENV_NATIVE_RANGE);
-    if (v && *v) { int a = 0, b = 0; if (sscanf(v, "%d,%d", &a, &b) == 2) { s_rng0 = a; s_rng1 = b; } }
-}
-
 /* Finale (DL=0): replay every staged draw in stage order — the staged list IS the
  * native ordered command stream, so no display list and no marker walk are needed.
  * Each record carries the lights captured at its own stage time.
@@ -3354,17 +3228,6 @@ static void rng_parse(void)
 void tgfx_native_replay_all(void)
 {
     uint32_t i, n = s_native_count;
-#if !defined(PLATFORM_3DS)
-    if (s_vpscg < 0) s_vpscg = turokEnvHasWord(TENV_NATIVE_VPSCGLOBAL, "1") ? 1 : 0;
-    if (s_vpscg > 0 && !s_vpscg_have) {
-        /* The whole frame has been staged by now, so the build-time globals hold the LAST rect the
-         * game set — in the game loop the main camera's full-target rect (CCamera.c:1849-1850).
-         * That is exactly what the pre-fix replay read, so the control arm reproduces it. */
-        tgfx_get_viewport(&s_vpscg_snap[0]);
-        tgfx_get_scissor(&s_vpscg_snap[4]);
-        s_vpscg_have = 1;
-    }
-#endif
     for (i = s_replay_watermark + 1; i <= n; i++) {
         /* No publish_lights() here: each record carries the lights published at
          * its own stage time, and replay applies them (see the DL=0 block in
@@ -3394,8 +3257,6 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
 #endif
     /* A culled record is skipped unless it ends the batch (see the section cull's note). */
     if (s_native_draws[idx - 1].kind == TGFX_STAGE_CULLED && idx != s_native_count) return;
-    rng_parse();
-    if ((int)(idx - 1) < s_rng0 || (int)(idx - 1) >= s_rng1) return;
     /* ★ P0.2 RENDER STUB, NATIVE PATH. The three Fast3D-backend stub sites do not
      * cover this path (cycle F: stub on/off gave identical gfx — a null experiment).
      * Suppress ALL GPU-side work here — state apply, texture bind/upload, VBO fill,
@@ -3460,22 +3321,12 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
     /* Todo 16: the EFFECTIVE clip for this draw, computed only for records that actually draw —
      * after the two culled returns and the depth-clear return above, so a depth-clear record's
      * zeroed vp/sc are never applied (the clear uses dcr only) and a culled record applies state
-     * but no clip change. The control arm (TUROK_NATIVE_VPSCGLOBAL=1) overrides the classification
-     * with the frame's final build-time globals, byte-reproducing the pre-fix replay. The
-     * executors OWN the GL viewport/scissor save/restore; replay never writes s_vp/s_sc. */
+     * but no clip change.
+     * The executors OWN the GL viewport/scissor save/restore; replay never writes s_vp/s_sc. */
     int evp[4], esc[4];
     const TGfxNativeDraw *rd = &s_native_draws[idx - 1];
-    if (vpscg_control_active()) {
-        evp[0] = s_vpscg_snap[0]; evp[1] = s_vpscg_snap[1];
-        evp[2] = s_vpscg_snap[2]; evp[3] = s_vpscg_snap[3];
-        esc[0] = s_vpscg_snap[4]; esc[1] = s_vpscg_snap[5];
-        esc[2] = s_vpscg_snap[6]; esc[3] = s_vpscg_snap[7];
-        tgfx_native_vpscg_control = 1;   /* degenerate globals take the PRE-FIX executor handling */
-    } else {
-        native_effective_clip(rd, (int) gfx_current_dimensions.width,
-                              (int) gfx_current_dimensions.height, evp, esc);
-        tgfx_native_vpscg_control = 0;
-    }
+    native_effective_clip(rd, (int) gfx_current_dimensions.width,
+                          (int) gfx_current_dimensions.height, evp, esc);
     if (rd->dyn_off >= 0) {
         /* Resolve the pool address HERE, at consumption: the pool may have been
          * reallocated any number of times since this record was staged. */
@@ -3483,11 +3334,9 @@ void tgfx_native_replay(uint32_t idx, const float *mp_unused)
         HWI_ZONE_BEGIN(stage);
         tgfx_draw_dyn_mvp(dv, rd->ndyn, &rd->mat, mp, rd->prim, evp, esc);
         HWI_ZONE_END(stage);
-        tgfx_native_vpscg_control = 0;   /* the flag means "during THIS draw" — drop it right after */
         return;
     }
     HWI_ZONE_BEGIN(stage);
     tgfx_draw_mesh_mvp(rd->mesh, &rd->mat, mp, evp, esc);
     HWI_ZONE_END(stage);
-    tgfx_native_vpscg_control = 0;
 }

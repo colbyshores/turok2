@@ -26,9 +26,7 @@ extern void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4
  * default here, because it silently removes the single-player weapon-on-top reset whenever the fill
  * is genuinely mid-frame (all 35 gWeaponInfoTable scope boxes are (0,0,1,1) -> full-target); the
  * default keeps the whole-target clear for full-target rects and the drop arm waits for the
- * N64-oracle A/B. Control arms (docs/migration-switches.md): TUROK_NATIVE_NODCLEAR=1 suppresses
- * every clear (one log line per run); TUROK_NATIVE_DCRWHOLE=1 replays the pre-change whole-target
- * clear for EVERY rect. Scissor, depth mask and clear value are saved/restored because the GL
+ * N64-oracle A/B. Scissor, depth mask and clear value are saved/restored because the GL
  * context is shared with the native draws around this op. Colour, blend, alpha test and cull are
  * untouched. */
 void tgfx_clear_depth_apply(int x0, int y0, int x1, int y1) {
@@ -36,27 +34,13 @@ void tgfx_clear_depth_apply(int x0, int y0, int x1, int y1) {
     GLint sc_box[4];
     GLdouble clear_prev;
     int box[4];
-    static int s_nodclear_logged;
 
     if (!s_inited) tgfx_init();
     if (!tgfx_frame_owned()) return;      /* the fill rect is the clear */
 
-    /* Control arm: suppress the clear entirely — separates "the clear was never needed" from
-     * "removing it was safe". One suppression log per run, like the other suppression logs. */
-    if (turokEnvHasWord(TENV_NATIVE_NODCLEAR, "1")) {
-        if (!s_nodclear_logged) {
-            s_nodclear_logged = 1;
-            fprintf(stderr, "[dcr] TUROK_NATIVE_NODCLEAR=1: mid-frame depth clears suppressed\n");
-        }
-        return;
-    }
-
-    /* Full-target rect — or the DCRWHOLE control arm, which takes this branch for EVERY rect and
-     * so reproduces the pre-change frames byte for byte. The GL sequence is the pre-change
-     * executor's, unchanged. The full-target DROP that the LUS baseline performs here is the open
-     * owner decision above, not the default. */
-    if (turokEnvHasWord(TENV_NATIVE_DCRWHOLE, "1") ||
-        tgfx_depth_clear_full_target(x0, y0, x1, y1)) {
+    /* Full-target rect: the full-target DROP that the LUS baseline performs here is the open owner
+     * decision above, not the default. */
+    if (tgfx_depth_clear_full_target(x0, y0, x1, y1)) {
         sc_on = glIsEnabled(GL_SCISSOR_TEST);
         glGetIntegerv(GL_SCISSOR_BOX, sc_box);
         glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_mask_on);
