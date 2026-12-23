@@ -91,7 +91,7 @@ void Door_Setup(sptr arg0, CAI *ai) {
     ai->m_pfStep = Door_Step;
 }
 
-/* From a CC0 decomp of the same engine: src/func_80203F04_de_3.c, func_80204BD0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80203F04_de_3.c, func_80204BD0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

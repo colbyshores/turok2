@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/CAMERA/CODE_80245D20.CPP, func_80245D30_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/CAMERA/CODE_80245D20.CPP, func_80245D30_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/game_object.h"
 #include "globals/engine.h"

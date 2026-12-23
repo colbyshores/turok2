@@ -6,13 +6,13 @@
 #include "globals/scene.h"
 #include "globals/engine.h"
 #include "protos/iset.h"
-/* From a CC0 decomp of the same engine: src/RENDER/8028469C_22.CPP, func_80285DB0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER/8028469C_22.CPP, func_80285DB0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
 #include "structs/player.h"
 #include "structs/vector.h"
-/* From a CC0 decomp of the same engine: src/RENDER/8028469C_22.CPP, func_80285F58_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER/8028469C_22.CPP, func_80285F58_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
@@ -35,18 +35,18 @@
  * m_GraphicSetsKey, 0x48 = m_pGraphicSets, 0x7C = m_pGraphicSetTypes); with the view the
  * font's graphic set (COnScreen__LoadFontTexture) was never found and no text was drawn. */
 #include "structs/world.h"
-/* From a CC0 decomp of the same engine: src/MENU/ITEMS/8044ACCC_26.CPP, func_8044C108_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/8044ACCC_26.CPP, func_8044C108_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "structs/list.h"
 #include "protos/list.h"
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_27.CPP, func_8044C3D4_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_27.CPP, func_8044C3D4_de, with Turok 2's layouts. */
 #include "common.h"
 #include "globals/camera.h"
 #include "structs/collision.h"
 #include "structs/twin_sceneload.h"
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_13.CPP, func_8044C7B8_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_13.CPP, func_8044C7B8_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/game_object.h"
 /* The port: the runtime regions CGameRegion__Unpack built, at the host stride (as CScene__GetRegion). */
@@ -60,7 +60,7 @@
 #include "common.h"
 #include "structs/level_actor.h"
 /* WRONG CUT: REAL CScene__StreamAllSections size 0x24C (splat cut it into CScene__StreamAllSections + func_0042C0B4). */
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_13.CPP, func_8044CD8C_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_13.CPP, func_8044CD8C_de, with Turok 2's layouts. */
 #include "common.h"
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00287EE8.c, func_00287EE8, with Turok 2's layouts. */
 #include "common.h"
@@ -77,7 +77,7 @@
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00289054.c, func_00289054, with Turok 2's layouts. */
 #include "common.h"
 /* WRONG CUT: REAL CScene__FindWarpDests size 0x228 (splat cut it into CScene__FindWarpDests + func_0042C2DC + func_0042C338 + func_0042C38C). */
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_29.CPP, func_8044D220_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_29.CPP, func_8044D220_de, with Turok 2's layouts. */
 #include "common.h"
 /* FAKEMATCH (round 21 audit): 1 register pin (`register ... asm("$n")`) and 1 empty `__asm__` barrier;
  * without them: CScene__CheckAutoActivation 14 of 263 words. */
@@ -87,12 +87,12 @@
 
 #include "common.h"
 #include "protos/ai.h"
-/* After a CC0 decomp of the same engine, src/SCENE/CODE_80289790.CPP, Scene_UpdateSelectionTransition, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SCENE/CODE_80289790.CPP, Scene_UpdateSelectionTransition, with Turok 2's layouts. */
 
 #include "common.h"
 #include "m2c_macros.h"
 #include "structs/cache.h"
-/* The two inlined helpers after a CC0 decomp of the same engine, src/WORLD/8028E6FC.CPP, func_8028E860_de and func_8028E78C_de (Blast_GetStrength and Blast_IsLivingEnemyInRange here), with Turok 2's layouts. */
+/* The two inlined helpers after AbuN64/ragewars-decomp (Turok: Rage Wars), src/WORLD/8028E6FC.CPP, func_8028E860_de and func_8028E78C_de (Blast_GetStrength and Blast_IsLivingEnemyInRange here), with Turok 2's layouts. */
 
 #include "common.h"
 #include "protos/player.h"
@@ -104,20 +104,20 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/SCENE/80286050_8.CPP, func_8028B274_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SCENE/80286050_8.CPP, func_8028B274_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/SCENE/80286050_8.CPP, func_8028B2F8_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SCENE/80286050_8.CPP, func_8028B2F8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/SCENE/80286050_8.CPP, func_8028B350_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SCENE/80286050_8.CPP, func_8028B350_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "structs/region.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028B64C.CPP, func_8028B670_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028B64C.CPP, func_8028B670_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
@@ -137,7 +137,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/CODE_8028BD88.CPP, func_8028BDAC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/CODE_8028BD88.CPP, func_8028BDAC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "protos/iset.h"
@@ -149,11 +149,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028B64C_4.CPP, func_8028C26C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028B64C_4.CPP, func_8028C26C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028B64C_4.CPP, func_8028C424_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028B64C_4.CPP, func_8028C424_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -162,11 +162,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/CODE_8028C490.CPP, func_8028CAE0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/CODE_8028C490.CPP, func_8028CAE0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/CODE_8028C490.CPP, func_8028CCDC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/CODE_8028C490.CPP, func_8028CCDC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -174,7 +174,7 @@
  * (`if (temp_s2)` with two identical arms, which clang -O2 on the host compiled to a
  * trap, round 7 v4) and had a separate host body; the plain loop matches. */
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028B64C_6.CPP, func_8028CDF0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028B64C_6.CPP, func_8028CDF0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -190,13 +190,13 @@
 
 #include "common.h"
 /* WRONG CUT: REAL CScene__FindNearestWarpDest size 0x1A0 (splat cut it into CScene__FindNearestWarpDest + func_0042C620 + func_0042C6BC). */
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_29.CPP, func_8044D3E8_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_29.CPP, func_8044D3E8_de, with Turok 2's layouts. */
 #include "common.h"
 /* WRONG CUT: the function starts at 0x0042C758 (versions/cuts.us.txt calls its two first words,
  * the prologue addiu sp,-24 / sw s0, a stray; the body at 0x42C760 saves ra at 20(sp) and pops 24).
  * REAL CScene__SetupLighting size 0x44 at CScene__RequestWarp+0x58 */
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/MENU/ITEMS/8044ACCC_30.CPP, func_8044D5C4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/8044ACCC_30.CPP, func_8044D5C4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/vector.h"
@@ -209,7 +209,7 @@
 
 #include "protos/list.h"
 #include "protos/game.h"
-/* From a CC0 decomp of the same engine: src/func_8044D668_de.c, func_8044D804_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8044D668_de.c, func_8044D804_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -217,7 +217,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028B64C_8.CPP, func_8028D74C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028B64C_8.CPP, func_8028D74C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
@@ -229,7 +229,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/func_8023F43C_de_7.c, func_802405FC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8023F43C_de_7.c, func_802405FC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -316,7 +316,7 @@ CGameObjectInstance *CScene__FindNearestActor(CScene *world, CGameObjectInstance
 CGameObjectInstance *CScene__FindNearestIdleThrowable(CScene *world, CGameObjectInstance *target);
 void *CScene__FindNearestCover(void *arg0, void *arg1);
 CGameObjectInstance *CScene__FindNearestIdleThrowableB(CScene *world, CGameObjectInstance *target);
-/* From a CC0 decomp of the same engine: src/RENDER_4/CODE_8028C490.CPP, func_8028CC34_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/CODE_8028C490.CPP, func_8028CC34_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py.
  * The draft had only a prototype; body written from the Turok 2 asm. */
 

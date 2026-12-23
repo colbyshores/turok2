@@ -1,5 +1,5 @@
 /* cc1-flags: -quiet -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mgp32 -mno-fix4300 -mfp32 */
-/* After a CC0 decomp of the same engine, src/SDK/LIBGCC/802C6A00_25.CPP, __floatdisf (GCC 2.8.0 libgcc2.c), with Turok 2 (no layout changes). */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/LIBGCC/802C6A00_25.CPP, __floatdisf (GCC 2.8.0 libgcc2.c), with Turok 2 (no layout changes). */
 typedef unsigned int USItype;
 typedef long long DItype;
 typedef unsigned long long UDItype;

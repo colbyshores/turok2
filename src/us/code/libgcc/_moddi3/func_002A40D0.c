@@ -1,6 +1,6 @@
 /* cc1-flags: -quiet -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mhard-float -mgp32 -mno-fix4300 -mfp32 -msplit-addresses */
 /* GCC 2.8.1 libgcc2.c, L_moddi3 unit (GPLv2+ with the libgcc exception), with the MIPS parts of longlong.h:
- * the same text a CC0 decomp of the same engine keeps in src/libgcc/libgcc2.inc.c.
+ * the same text AbuN64/ragewars-decomp (Turok: Rage Wars) keeps in src/libgcc/libgcc2.inc.c.
  * The shared text is include/libgcc2.h. */
 
 #define L_moddi3

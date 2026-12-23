@@ -54,7 +54,7 @@ s32 adecReadBits(u16 *dst, u16 nbits, u16 count, s16 sign, AdecStream *st)
 
 /* Re-matched under -fforce-addr (round 26), the flags of the other adecHuffDecode files: the
  * phrase address is an integer sum (dictOffset first), no longer the (phrases + 1) - 1 form. */
-/* From a CC0 decomp of the same engine: src/func_802BE0D0_de_12.c, func_802BEF84_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802BE0D0_de_12.c, func_802BEF84_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/AUDIO_2/80255280.CPP, func_802552E0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/AUDIO_2/80255280.CPP, func_802552E0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/cache.h"
@@ -40,7 +40,7 @@ void CHashTable__Construct(s32 capacity)
     }
 }
 
-/* From a CC0 decomp of the same engine: src/func_80254D44_de_9.c, func_802553B4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80254D44_de_9.c, func_802553B4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

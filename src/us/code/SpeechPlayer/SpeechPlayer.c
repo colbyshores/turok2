@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/func_8025C524_de_8.c, func_8025CC90_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025C524_de_8.c, func_8025CC90_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -73,7 +73,7 @@ void SpeechPlayer_Update(PlayerRecAt24 *player) {
 }
 #endif /* !TARGET_PORT */
 
-/* After a CC0 decomp of the same engine, src/AUDIO_2/8025CCB0_2.CPP, func_8025CED0_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/AUDIO_2/8025CCB0_2.CPP, func_8025CED0_de, with Turok 2's layouts. */
 /* Start a random song of a group on a music player and return the request id (-1 if the group has none). */
 
 #include "common.h"

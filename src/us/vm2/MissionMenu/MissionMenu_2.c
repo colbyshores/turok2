@@ -378,7 +378,7 @@ void GfxPool_Clear_2(Unk0045E524 *arg0) {
     } while (var_v1 >= 0);
 }
 
-/* From a CC0 decomp of the same engine: src/func_80405454_de_2.c, func_80405CDC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80405454_de_2.c, func_80405CDC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -229,7 +229,7 @@ void CPooledLevelActor__Release(CPooledLevelActor *arg0) {
 
 #include "structs/light.h"
 
-/* From a CC0 decomp of the same engine: src/RENDER_4/8028FD2C_12.CPP, func_802905F4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_4/8028FD2C_12.CPP, func_802905F4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 

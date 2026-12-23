@@ -44,14 +44,14 @@
  * it, docs/VMASM.md), with the second module's names. */
 #include "common.h"
 #include "globals/frame.h"
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_9.CPP, func_8044A170_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_9.CPP, func_8044A170_de, with Turok 2's layouts. */
 /* Second VM module copy of CCamera__Construct (same source, linked 0xE0 lower). */
 #include "common.h"
 #include "structs/camera.h"
 #include "globals/render.h"
 #include "protos/list.h"
 #include "structs/twin_demo.h"
-/* After a CC0 decomp of the same engine, src/MENU/ITEMS/8044ACCC_9.CPP, func_8044A370_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/ITEMS/8044ACCC_9.CPP, func_8044A370_de, with Turok 2's layouts. */
 /* Second VM module copy of CCameraPool__NewGame (same source, linked 0xE0 lower). */
 #include "common.h"
 #include "structs/emitter.h"

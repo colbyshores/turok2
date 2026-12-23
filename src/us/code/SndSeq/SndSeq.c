@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/AUDIO_2/8025D470.CPP, func_8025D450_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/AUDIO_2/8025D470.CPP, func_8025D450_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

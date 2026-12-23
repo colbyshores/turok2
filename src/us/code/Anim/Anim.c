@@ -7,7 +7,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_6.c, func_8025EF34_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_6.c, func_8025EF34_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -16,11 +16,11 @@
 #include "common.h"
 #include "common.h"
 #include "protos/cache.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_8.c, func_8025FD74_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_8.c, func_8025FD74_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025FFB0_de.c, func_8025FFB0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025FFB0_de.c, func_8025FFB0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -28,50 +28,50 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* From a CC0 decomp of the same engine: src/SYSTEM/8025E5B0_8.CPP, func_8026033C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SYSTEM/8025E5B0_8.CPP, func_8026033C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_802604AC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_802604AC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_14.c, func_8024CB4C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_14.c, func_8024CB4C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "m2c_macros.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_802606C4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_802606C4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_80260724_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_80260724_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_802607B8_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_802607B8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_80260828_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_80260828_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_8025E590_de_9.c, func_802608CC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025E590_de_9.c, func_802608CC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de.c, func_802609AC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de.c, func_802609AC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 /* FAKEMATCH (round 21 audit): an if/else whose two arms are the same code, kept
  * for the ROM's register allocation or layout; with one arm: Bits_PokeFloat: 14 of 73 words. */
-/* From a CC0 decomp of the same engine: src/SYSTEM/802609CC.CPP, func_80260A5C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SYSTEM/802609CC.CPP, func_80260A5C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de.c, func_80260B80_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de.c, func_80260B80_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -82,11 +82,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de.c, func_80260DA8_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de.c, func_80260DA8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de.c, func_80260E4C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de.c, func_80260E4C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -94,15 +94,15 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de_2.c, func_802610F0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de_2.c, func_802610F0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de_3.c, func_80261180_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de_3.c, func_80261180_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de_3.c, func_80261238_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de_3.c, func_80261238_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -110,11 +110,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de_3.c, func_80261418_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de_3.c, func_80261418_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_802609AC_de_3.c, func_802615B4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802609AC_de_3.c, func_802615B4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

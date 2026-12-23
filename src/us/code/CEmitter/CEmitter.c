@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/SCHED/8023A284_4.CPP, func_8023A4E0_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SCHED/8023A284_4.CPP, func_8023A4E0_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/vector.h"
 #include "structs/camera.h"
@@ -435,7 +435,7 @@ void CEmitterPool__Draw(CEmitterPool *owner, CCamera *view) {
     }
 }
 
-/* From a CC0 decomp of the same engine: src/func_8023A294_de_6.c, func_8023B694_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8023A294_de_6.c, func_8023B694_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

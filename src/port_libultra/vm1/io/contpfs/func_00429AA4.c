@@ -1,5 +1,5 @@
 /* WRONG CUT: REAL __osPfsRWInode size 0x2E0 (splat cut it into __osPfsRWInode + func_00429CA4 + func_00429CD4 + func_00429D1C). */
-/* After a CC0 decomp of the same engine, src/SDK/PFS/80447BB0_19.CPP, func_804488A4_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/PFS/80447BB0_19.CPP, func_804488A4_de, with Turok 2's layouts. */
 /* __osPfsRWInode (libultra contpfs.c), with __osSumcalc inlined. */
 #include "rw/abu_types.h"
 

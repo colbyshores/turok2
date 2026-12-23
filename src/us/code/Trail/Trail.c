@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/func_802A25D0_de_3.c, func_802A25D0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802A25D0_de_3.c, func_802A25D0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py.
  * On structs/swoosh.h's Swoosh and SwooshNode (Rage Wars' ObjectLinks54 / ObjectLinksB4). */
 
@@ -1765,7 +1765,7 @@ void Swoosh_AddNodeFromMtx(s32 arg0, Swoosh *arg1, CParticle *arg2, s32 arg3) {
     }
 }
 
-/* From a CC0 decomp of the same engine: src/SYSTEM_3/802A6AC0_2.CPP, func_802A6450_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SYSTEM_3/802A6AC0_2.CPP, func_802A6450_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* The live swoosh of owner arg1 with id arg2, or 0. */

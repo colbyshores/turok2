@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/SYSTEM_3/80265370.CPP, func_802659E0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SYSTEM_3/80265370.CPP, func_802659E0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"

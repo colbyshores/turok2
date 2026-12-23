@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/RENDER_3/80279208_11.CPP, func_80279B40_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER_3/80279208_11.CPP, func_80279B40_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/particle.h"
 #include "structs/collision.h"
@@ -1808,7 +1808,7 @@ struct CROMParticleEffect *T2Port_ParticleEffects(void *data, s32 *count); /* po
  * place (`depth *= ...`), a `range` local, the size as one expression, a lerp
  * inline, and an early `return 1.0f`: none came closer (each misplaces the
  * clamp's result and the range in $f0/$f1). */
-/* After a CC0 decomp of the same engine, src/particle/8027A0F4_4.CPP, Particle_BuildMatrix, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/8027A0F4_4.CPP, Particle_BuildMatrix, with Turok 2's layouts. */
 
 /* Builds a particle's display matrix: its size scaled for camera depth and
  * field of view, its wobble, its orientation (model particles) or roll
@@ -2295,7 +2295,7 @@ void CParticle__DrawShadow(ShadowActor *actor, void *view) { /* view: unused (CP
     T2R_SetCycleType(0);
 }
 
-/* After a CC0 decomp of the same engine, src/particle/8027A0F4_6.CPP, Particle_DrawSprite, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/8027A0F4_6.CPP, Particle_DrawSprite, with Turok 2's layouts. */
 
 /* Draws one sprite particle for a view: fades particles hidden behind
  * geometry in or out, blends its colours towards the descriptor's targets,
@@ -2785,7 +2785,7 @@ void CParticleSystem__Free(u8 *mgr, EffectActor *actor) {
     }
 }
 
-/* After a CC0 decomp of the same engine, src/particle/8027A0F4_8.CPP, func_802800C0_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/8027A0F4_8.CPP, func_802800C0_de, with Turok 2's layouts. */
 
 /* Spawns the particles that template block 2 of the particle system lists for
  * a kind: for each template in the kind's range it filters by player mask,
@@ -4472,7 +4472,7 @@ f32 CParticle__GetDistanceScale(CParticle *o, f32 px, B19Q2 *q) {
     }
 }
 
-/* From a CC0 decomp of the same engine: src/particle/CODE_8028414C.CPP, func_80284178_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/CODE_8028414C.CPP, func_80284178_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 typedef struct Matrix {
@@ -4687,7 +4687,7 @@ PoolNode84478 *CParticleSystem__AllocNode(PoolOwner84478 *owner, s32 index) {
 }
 #endif
 
-/* From a CC0 decomp of the same engine: src/particle/8028308C_4.CPP, func_8028466C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8028308C_4.CPP, func_8028466C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 struct EntryRecAt4V1;

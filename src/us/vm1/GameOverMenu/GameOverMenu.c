@@ -32,7 +32,7 @@ s32 GameOverMenu_Poll(void) {
     return 0;
 }
 
-/* From a CC0 decomp of the same engine: src/func_8043E830_de_13.c, func_8043EE24_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043E830_de_13.c, func_8043EE24_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

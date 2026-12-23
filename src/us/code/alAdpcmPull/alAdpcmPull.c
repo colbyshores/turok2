@@ -26,7 +26,7 @@
 
 
 u32 AudioDMA_CacheBlock(void *addr, s32 len); /* game DMA cache: returns the physical address of a cached copy */
-/* From a CC0 decomp of the same engine: src/func_802BE0D0_de_9.c, func_802BE514_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802BE0D0_de_9.c, func_802BE514_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

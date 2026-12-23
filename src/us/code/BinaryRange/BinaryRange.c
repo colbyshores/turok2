@@ -3,23 +3,23 @@
 #include "globals/libultra.h"
 /* WRONG CUT: real function is 0x266B90 size 0xCC (all 51 words byte-identical to the ROM). splat cut it at 0x266C00, so its word-copy tail became func_00266C00 (now separately in src/us/code/func_00266C00.c, a false function: the beqz at +0x10 is this function branching to its own else-block). */
 #include "common.h"
-/* From a CC0 decomp of the same engine: src/func_80265350_de.c, func_80265444_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80265350_de.c, func_80265444_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_80265350_de.c, func_80265650_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80265350_de.c, func_80265650_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_80265350_de.c, func_802656DC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80265350_de.c, func_802656DC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_80265350_de.c, func_80265714_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80265350_de.c, func_80265714_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From a CC0 decomp of the same engine: src/func_80265350_de.c, func_80265878_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80265350_de.c, func_80265878_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -49,7 +49,7 @@ s32 Sound_CalcPan(CVector3 *pos, CCamera *cam) {
 }
 #endif
 
-/* From a CC0 decomp of the same engine: src/func_802591A0_de_13.c, func_80259C5C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_13.c, func_80259C5C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. Over
  * structs/sound.h (round 29, part r2: Rage Wars' ViewRecAtB0 is the SndVoice, its "angles" the
  * pitch envelope env, its "motion" vp.pitch/vp.distSq; ControllerCode802591C0 is SoundEffectInfo). */
@@ -830,7 +830,7 @@ SndVoice *SndVoicePool_AllocVoice(SndVoicePool *p, SoundEffectInfo *info, int ta
 /* FAKEMATCH (round 21 audit): an if/else whose two arms are the same code, kept
  * for the ROM's register allocation or layout; with one arm: SndVoicePool_StopAllExcept: 12 of 66 words.
  * */
-/* From a CC0 decomp of the same engine: src/func_8025A844_de_4.c, func_8025B5F0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025A844_de_4.c, func_8025B5F0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -1365,7 +1365,7 @@ f32 Sound_RandomVolume(u8 arg0, u8 arg1) {
     return first + Random_Float(second - first);
 }
 
-/* After a CC0 decomp of the same engine, src/AUDIO/8025A3EC_4.CPP, func_8025C368_de, with Turok 2's layouts
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/AUDIO/8025A3EC_4.CPP, func_8025C368_de, with Turok 2's layouts
  * (round 29, part r2: the sound is a SndVoiceParams, the camera a CCamera). */
 
 

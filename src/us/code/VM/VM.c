@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/SCHED/8023A284_11.CPP, func_8023B9C0_eu,
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SCHED/8023A284_11.CPP, func_8023B9C0_eu,
  * with Turok 2's layouts. */
 
 #include "common.h"
@@ -372,7 +372,7 @@ void osMapTLBRdb(void) {
 }
 #endif
 
-/* From a CC0 decomp of the same engine: src/func_8023A294_de_13.c, func_8023C78C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8023A294_de_13.c, func_8023C78C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

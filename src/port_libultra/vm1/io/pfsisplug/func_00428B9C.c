@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/func_80446F60_de_2.c, func_8044799C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80446F60_de_2.c, func_8044799C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

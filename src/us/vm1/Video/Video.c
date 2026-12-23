@@ -5,7 +5,7 @@
 #include "globals/render.h"
 #include "globals/libultra.h"
 
-/* After a CC0 decomp of the same engine, src/FRONTEND/8040B45C_21.CPP, func_8040BBB0_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/FRONTEND/8040B45C_21.CPP, func_8040BBB0_de, with Turok 2's layouts. */
 /* Video setup: picks the low or high resolution set (high when an expansion pak is present, decided once), then
  * the mode for the TV type, copies its flags to the display globals and starts the display. */
 

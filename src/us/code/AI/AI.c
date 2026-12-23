@@ -218,7 +218,7 @@ void AI_RideMovingPlatform(CGameObjectInstance *actor, CAI *dst) {
 
 
 void CAI__CallHurt(void *arg0, CAI *arg1, void *arg2);
-/* From a CC0 decomp of the same engine: src/func_80213ED4_de_10.c, func_802166F4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80213ED4_de_10.c, func_802166F4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -316,7 +316,7 @@ void AI_UpdateRegionFlags(CGameObjectInstance *actor, CAI *dst) {
     }
 }
 
-/* From a CC0 decomp of the same engine: src/WEAPONS/80213ED4.CPP, func_80213ED4_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/WEAPONS/80213ED4.CPP, func_80213ED4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* A mode's animation (CAIModeInfo.unk_10): a function that picks it, a table of actions, or an id. */
@@ -1729,7 +1729,7 @@ f32 AI_DistSqToPointAtHeight(CGameObjectInstance *o, CVector3 v) {
     return v.x * v.x + v.y * v.y + v.z * v.z;
 }
 
-/* From a CC0 decomp of the same engine: src/WEAPONS/80213ED4_22.CPP, func_80217290_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/WEAPONS/80213ED4_22.CPP, func_80217290_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Turok 2: actor position at 0x4 (Rage Wars 0x8). */
@@ -1814,7 +1814,7 @@ void AI_StartSound(CInstanceHeader *src, CAI *owner, s32 id) {
     owner->m_pAttachedLoopingSound = LoopSounds_Start(LoopSounds_Get(), id, &src->m_vPos, &src->m_vPos, s0);
 }
 
-/* From a CC0 decomp of the same engine: src/MENU/TEAM/80217388.CPP, func_80217388_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/TEAM/80217388.CPP, func_80217388_de.
  * The same code in Turok 2, on Turok 2's types (one body for the N64 and the port since round 29):
  * stops the AI's looping sound and every sound the object owns (a static object, type 0, owns its
  * sounds through its word at 0x80, see AI_StartSound). */

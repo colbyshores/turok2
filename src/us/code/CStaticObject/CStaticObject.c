@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/FX/8024F950.CPP, func_8024FD80_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/FX/8024F950.CPP, func_8024FD80_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/vector.h"
 #include "globals/scene.h"

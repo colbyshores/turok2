@@ -810,7 +810,7 @@ void Menu_Construct_2(Menu *p, void *a1, MenuDesc *t, s32 a3, struct CPlayer *a4
 }
 
 /* ---- Menu_MoveCursor_2 ---- */
-/* From a CC0 decomp of the same engine: src/func_8043F52C_de_4.c, func_804410AC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043F52C_de_4.c, func_804410AC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Moves the window's cursor by the selected item's link for dir (0x10 +
@@ -1268,7 +1268,7 @@ s32 Menu_GetControllerInput_2(Menu *arg0) {
 }
 
 /* ---------------- Menu_CharWidth_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_8043F52C_de_6.c, func_8044222C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043F52C_de_6.c, func_8044222C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern float Menu_CharWidth_2(int c, unsigned char next, float sx, float sy);
@@ -1316,7 +1316,7 @@ f32 Menu_CharWidth_2(s32 arg0, u8 arg1, f32 arg2, f32 arg3) {
 }
 
 /* ---------------- Menu_TextWidth_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_8043F52C_de_6.c, func_804422F0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043F52C_de_6.c, func_804422F0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern float func_004162FC_4163C0(int c, unsigned char next, float sx, float sy) __asm__("Menu_CharWidth_2");
@@ -1350,7 +1350,7 @@ s32 Menu_GetDescValue_2(Menu *arg0) {
 }
 
 /* ---------------- Menu_StepValue_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_8043F52C_de_6.c, func_804423BC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043F52C_de_6.c, func_804423BC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern int func_00285628_41648C(struct ControllerProfile *object) __asm__("Controller_MenuLeft");
@@ -1692,7 +1692,7 @@ void Menu_DrawFlash_2(Menu *a) {
 }
 
 /* ---------------- MenuItemDesc_ExtraSize_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80442BC8.CPP, func_80442CD8_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80442BC8.CPP, func_80442CD8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern s32 MenuItemDesc_ExtraSize_2(s16 *record);
@@ -1711,7 +1711,7 @@ void MenuItemDesc_InitExtra_2(s16 *arg0, MenuModel *arg1) {
 }
 
 /* ---------------- MenuItem_Construct_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80442BC8.CPP, func_80442D10_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80442BC8.CPP, func_80442D10_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Makes item id of a window from its desc entry (what Menu_Construct_2 does inline). */
@@ -1731,7 +1731,7 @@ void MenuItem_Construct_2(MenuItem *w, MenuItemDesc *d, char **arena, int id, in
 }
 
 /* ---------------- MenuItem_GetTextStyle_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_80442A58_de.c, func_80442DDC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80442A58_de.c, func_80442DDC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* The item's text style (MenuTextStyle). */
@@ -1753,7 +1753,7 @@ void *MenuItem_GetTextStyle_2(MenuItem *arg0) {
 }
 
 /* ---------------- MenuItem_GetBindingValue_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_80442EC0_de.c, func_80442EC0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80442EC0_de.c, func_80442EC0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* A type-5 item's value, as a float (MenuItem_GetValue). */
@@ -1773,7 +1773,7 @@ f32 MenuItem_GetBindingValue_2(MenuItem *arg0) {
 }
 
 /* ---------------- MenuItem_SetBindingValue_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/func_80442FB0_de.c, func_80442FB0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80442FB0_de.c, func_80442FB0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Sets a type-5 item's value (MenuItem_UpdateBinding_2's bindingSet). */
@@ -1836,7 +1836,7 @@ void Menu_Close_2(Menu *arg0) {
 }
 
 /* ---------------- MenuPool_OpenMenuParam_2 ---------------- */
-/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80442BC8_11.CPP, func_8044322C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80442BC8_11.CPP, func_8044322C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern void func_00414EA8_4172F8(void *, void **, MenuDesc *, s32, s32, s32, s32, MenuPool *) __asm__("Menu_Construct_2");

@@ -365,7 +365,7 @@ s32 EnterCheatMenu_MatchesCode_2(u8 *arg0) {
 
 #include "globals/cheat.h"
 
-/* From a CC0 decomp of the same engine: src/MENU_2/80408AC4_41.CPP, func_8043CDF8_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU_2/80408AC4_41.CPP, func_8043CDF8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 GameSettings;

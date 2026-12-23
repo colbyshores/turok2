@@ -8,7 +8,7 @@ void DList_Init(SwooshLinks *arg0) {
     arg0->count = 0;
 }
 
-/* From a CC0 decomp of the same engine: src/func_80279198_de_8.c, func_802794C0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80279198_de_8.c, func_802794C0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -214,7 +214,7 @@ void Cinema_SplineBuild(s32 count, CVector3 *points, f32 *weights, Spline *splin
     TempFree(d2);
 }
 
-/* After a CC0 decomp of the same engine, src/MENU_2/80400000_4.CPP, func_8040067C_de. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU_2/80400000_4.CPP, func_8040067C_de. */
 extern void Pack_Init(void *,s32);
 extern char *Pack_Add(Pack *,sptr,s32);
 extern s32 ProPackDecompress(void **, s32);

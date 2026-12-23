@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/sdk/libgultra_inferred/802B3B80_4.CPP,
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/sdk/libgultra_inferred/802B3B80_4.CPP,
  * func_802AF150_de, with Turok 2's layouts. libultra's __CSPHandleNextSeqEvent (cspplayer.c)
  * with __CSPPostNextSeqEvent inlined. */
 

@@ -1,4 +1,4 @@
-/* From a CC0 decomp of the same engine: src/AUDIO_2/802591C0.CPP, func_80258D10_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/AUDIO_2/802591C0.CPP, func_80258D10_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 /* NOTE: the Rage Wars match was a generic getter; Turok 2 has the libultra-style
  * CP0 Count read here (osGetCount). */

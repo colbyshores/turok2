@@ -1,4 +1,4 @@
-/* After a CC0 decomp of the same engine, src/sdk/libgultra_inferred/802B54A0_2.CPP, func_802B0554_de (libultra seqplayer.c __seqpVoiceHandler), with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/sdk/libgultra_inferred/802B54A0_2.CPP, func_802B0554_de (libultra seqplayer.c __seqpVoiceHandler), with Turok 2's layouts. */
 #include "common.h"
 #include "globals/strings.h"
 #include "structs/libaudio.h"

@@ -135,7 +135,7 @@ void MissionMenu_InitStatus(void) {
     sMissionFailed = 0;
 }
 
-/* From a CC0 decomp of the same engine: src/func_80442A58_de_3.c, func_80444314_eu.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80442A58_de_3.c, func_80444314_eu.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -531,7 +531,7 @@ void ImpactEvent_ApplyBlast(CGameObjectInstance *victim, CGameObjectInstance *so
     }
 }
 
-/* From a CC0 decomp of the same engine: src/func_80267198_de.c, func_80267198_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80267198_de.c, func_80267198_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -896,7 +896,7 @@ void ImpactEvent_FlashScreens(s32 arg0, s32 arg1, s32 arg2, Triple arg3, SevenBy
 void ImpactEvent_Null10(s32 arg0, s32 arg1, s32 arg2, CVector3 arg3) {
 }
 
-/* From a CC0 decomp of the same engine: src/SYSTEM_2/802661FC_2.CPP, func_80267D70_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SYSTEM_2/802661FC_2.CPP, func_80267D70_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 
@@ -1077,7 +1077,7 @@ void ImpactEvent_LevelSpecial(sptr arg0, sptr arg1, s32 arg2, CVector3 pos, Leve
     }
 }
 
-/* From a CC0 decomp of the same engine: src/RENDER_3/80268160.CPP, func_8026826C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER_3/80268160.CPP, func_8026826C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 struct Kind;

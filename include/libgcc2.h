@@ -2,7 +2,7 @@
 #define LIBGCC2_H
 
 /* The shared text of GCC 2.8.1 libgcc2.c (GPLv2+ with the libgcc exception) with the
- * MIPS parts of longlong.h, the same text a CC0 decomp of the same engine keeps
+ * MIPS parts of longlong.h, the same text AbuN64/ragewars-decomp (Turok: Rage Wars) keeps
  * in src/libgcc/libgcc2.inc.c. libgcc2.c is compiled once per unit with -DL_<name>; each
  * unit of src/us/code/libgcc/ defines its L_<name> and includes this. Each unit has its
  * own static copy of __clz_tab in its .rodata. */

@@ -429,7 +429,7 @@ identity:
     return tilt;
 }
 
-/* From a CC0 decomp of the same engine: src/particle/8024D018_4.CPP, func_8024DD24_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024D018_4.CPP, func_8024DD24_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* An enemy or turret definition's type flag (0 for other definitions). */
@@ -443,7 +443,7 @@ s32 func_00267D2C(CGameObjectInstance *obj) {
     return 0;
 }
 
-/* From a CC0 decomp of the same engine: src/particle/8024D018_4.CPP, func_8024DD58_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024D018_4.CPP, func_8024DD58_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* An enemy or turret definition's type flag (0 for other definitions). */
@@ -487,7 +487,7 @@ s32 GameObject_IsFollower(CGameObjectInstance *obj) {
     return 0;
 }
 
-/* From a CC0 decomp of the same engine: src/particle/8024D018_4.CPP, func_8024DDDC_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024D018_4.CPP, func_8024DDDC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* An enemy or turret definition's type flag (0 for other definitions). */
@@ -505,7 +505,7 @@ s32 func_00267DE4(CGameObjectInstance *obj) {
     return 0;
 }
 
-/* From a CC0 decomp of the same engine: src/particle/8024D018_4.CPP, func_8024DE10_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024D018_4.CPP, func_8024DE10_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* An enemy or turret definition's type flag (0 for other definitions). */
@@ -533,7 +533,7 @@ s32 func_00267E4C(CGameObjectInstance *actor) {
     return 0;
 }
 
-/* From a CC0 decomp of the same engine: src/particle/8024D018_4.CPP, func_8024DE6C_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024D018_4.CPP, func_8024DE6C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* An enemy or turret definition's type flag (0 for other definitions). */

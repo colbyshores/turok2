@@ -2,7 +2,7 @@
 #include "structs/collision.h"
 #include "globals/collision.h"
 
-/* From a CC0 decomp of the same engine: src/func_8023A294_de_24.c, func_8023EE60_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8023A294_de_24.c, func_8023EE60_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

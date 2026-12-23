@@ -1,5 +1,5 @@
 /* WRONG CUT: REAL __osPfsGetStatus size 0xD8 (splat cut it into __osPfsGetStatus + func_00428004). */
-/* After a CC0 decomp of the same engine, src/SDK/PFS/80446BD0_10.CPP, func_80446D80_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/PFS/80446BD0_10.CPP, func_80446D80_de, with Turok 2's layouts. */
 /* __osPfsGetStatus (libultra pfsgetstatus.c). */
 #include "rw/abu_types.h"
 #include "globals/libultra.h"

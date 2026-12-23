@@ -948,7 +948,7 @@ void Quad_ComputeNormal(CVector3 *arg0) {
     CVector3__Cross(((__typeof__(arg0))((s8 *)arg0 + 0x30)), &sp10, &sp20);
 }
 
-/* From a CC0 decomp of the same engine: src/ANIM/80241170.CPP, func_80241260_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/ANIM/80241170.CPP, func_80241260_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 struct Plane;

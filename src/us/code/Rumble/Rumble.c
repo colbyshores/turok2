@@ -1,7 +1,7 @@
 /* Boundary fixed in versions/cuts.us.txt: splat starts this function at 0x26E758 with two stray words
  * (`sw $v0,0x10($s0); j .L0023587C`); the real function is Rumble_GetLevelAt
  * (Controller_UpdateRumble calls it there). */
-/* After a CC0 decomp of the same engine, src/RENDER/8028469C_17.CPP, func_802856E0_de, with Turok 2's layouts. */
+/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER/8028469C_17.CPP, func_802856E0_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/vector.h"
 
@@ -69,7 +69,7 @@ f32 Rumble_GetLevelAt(EmitterList *list, CVector3 pos) {
     return MAX(MIN(total, 1.0f), 0.0f);
 }
 
-/* From a CC0 decomp of the same engine: src/func_802846C8_de_17.c, func_802858B0_de.
+/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802846C8_de_17.c, func_802858B0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
