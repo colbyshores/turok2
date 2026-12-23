@@ -44,9 +44,14 @@ typedef struct CStaticObject {
 } CStaticObject; /* size 0x90; host 0xA0 */
 #ifdef TARGET_PORT
 /* The files that read a static object through their own view (PlacedProp, SpawnSource, Drawable)
- * declare a host twin of it; these sizes keep both in step. */
+ * declare a host twin of it; these sizes keep both in step.
+ * ★ todo-25a: `<=`, not `==`. A twin carries the fields its reader touches and NOT CStaticObject's
+ * trailing pad (pad8B up to 0x90), so on a 32-bit target it is legitimately 4 bytes smaller than
+ * the object it views (measured: twin 0x8C, object 0x90 on arm-none-eabi; both 0xA0 on x86-64,
+ * which is why `==` looked right on the host). The invariant that matters is that a twin never
+ * reaches past the object — and the two offset checks below are what pin the fields in step. */
 #define T2_STATIC_OBJECT_CHECK(T, matrix, flags) \
-    _Static_assert(sizeof(T) == sizeof(CStaticObject), #T " size"); \
+    _Static_assert(sizeof(T) <= sizeof(CStaticObject), #T " size"); \
     _Static_assert(__builtin_offsetof(T, matrix) == __builtin_offsetof(CStaticObject, m_Matrix), #T " matrix"); \
     _Static_assert(__builtin_offsetof(T, flags) == __builtin_offsetof(CStaticObject, m_wFlags), #T " flags")
 #endif

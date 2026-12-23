@@ -4,7 +4,9 @@
 #endif
 #include "t2os.h"
 
+#include <errno.h>
 #include <pthread.h>
+#include <time.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,7 +49,16 @@ static void fatal(const char *what) {
     abort();
 }
 
+/* Thread stacks. The host deliberately runs 8 MiB per game thread (macOS default is 512 KB).
+ * On 3DS this must be BOUNDED: libctru's threadCreate memaligns stack+0x21c from the MAIN heap,
+ * and an 8 MiB request fails there (todo-25 plan §2.3 H1b: ENOMEM -> fatal). The 3DS target
+ * compiles this file with -DT2OS_STACK_SIZE=(512u<<10) (port/cmake/game3ds.cmake); the host keeps
+ * 8 MiB untouched. The lowMemory sStackAlloc path below must NEVER be installed on 3DS (H1a:
+ * __syscall_thread_create rejects a non-zero stackaddr with EINVAL) — the 3DS boot passes
+ * lowMemory=0 (port/src/t2_main3ds.c). */
+#ifndef T2OS_STACK_SIZE
 #define T2OS_STACK_SIZE (8u << 20)
+#endif
 static void *(*sStackAlloc)(size_t size);
 
 void t2os_set_stack_allocator(void *(*alloc)(size_t size)) {
@@ -174,6 +185,18 @@ static void set_n64_fpu(void) {
 static void *trampoline(void *p) {
     HThread *h = p;
     tSelf = h;
+#ifdef PLATFORM_3DS
+    /* TLS proof at first boot (todo-25 plan §2.6 P3): `__thread` must be PER THREAD or the baton
+     * silently corrupts (two threads sharing tSelf). Log the address of this thread's tSelf slot;
+     * boot.log must show DISTINCT addresses for the 5 boot threads. The boot-log channel is
+     * LightLock-serialised (port/src/t2_sys3ds.c) because this runs on a real second thread. */
+    {
+        extern void plat3dsBootLogForce(const char *);
+        char lb[96];
+        snprintf(lb, sizeof lb, "[tls] thread id=%u &tSelf=%p", (unsigned) h->id, (void *) &tSelf);
+        plat3dsBootLogForce(lb);
+    }
+#endif
     set_n64_fpu();
     pthread_mutex_lock(&sLock);
     wait_baton(h);
@@ -440,16 +463,46 @@ void t2os_vi_retrace(void) {
     }
 }
 
+static void dump_locked(void) {
+    static const char *names[] = { "free", "stopped", "ready", "running", "waiting", "dead" };
+    for (int i = 0; i < T2OS_MAX_THREADS; i++) {
+        HThread *h = &sThreads[i];
+        if (h->state == ST_FREE)
+            continue;
+        fprintf(stderr, "  thread id %3d pri %3d %-8s waitq %p (%s)\n", (int)h->id, (int)h->prio, names[h->state],
+                (void *)h->waitq, h->waitkind == WAIT_RECV ? "recv" : h->waitkind == WAIT_SEND ? "send" : "-");
+    }
+}
+
 int t2os_run_until_idle(void) {
     if (tSelf != NULL)
         fatal("t2os_run_until_idle called from a game thread");
     pthread_mutex_lock(&sLock);
     int before = sSwitches;
+#ifdef PLATFORM_3DS
+    int reported = 0;
+#endif
     HThread *b = pick();
     if (b != NULL) {
         give_baton(b);
-        while (sCurrent != NULL)
+        while (sCurrent != NULL) {
+#ifdef PLATFORM_3DS
+            /* No debugger on the console: a game thread that never hands the baton back would only
+             * show as a frozen screen. Report who holds it, once per hang, and keep waiting. */
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec += 3;
+            if (pthread_cond_timedwait(&sPlatformCv, &sLock, &ts) == ETIMEDOUT && sCurrent != NULL &&
+                !reported) {
+                reported = 1;
+                fprintf(stderr, "t2os: no thread idle for 3 s; baton: id %d, %d switches\n",
+                        (int) sCurrent->id, sSwitches);
+                dump_locked();
+            }
+#else
             pthread_cond_wait(&sPlatformCv, &sLock);
+#endif
+        }
     }
     int n = sSwitches - before;
     pthread_mutex_unlock(&sLock);
@@ -465,15 +518,8 @@ void __osRestoreInt(u32 mask) {
 }
 
 void t2os_dump(void) {
-    static const char *names[] = { "free", "stopped", "ready", "running", "waiting", "dead" };
     pthread_mutex_lock(&sLock);
-    for (int i = 0; i < T2OS_MAX_THREADS; i++) {
-        HThread *h = &sThreads[i];
-        if (h->state == ST_FREE)
-            continue;
-        fprintf(stderr, "  thread id %3d pri %3d %-8s waitq %p (%s)\n", (int)h->id, (int)h->prio, names[h->state],
-                (void *)h->waitq, h->waitkind == WAIT_RECV ? "recv" : h->waitkind == WAIT_SEND ? "send" : "-");
-    }
+    dump_locked();
     pthread_mutex_unlock(&sLock);
 }
 

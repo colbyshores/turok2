@@ -150,7 +150,33 @@ set(T2_AUTO_VAR_INIT "zero" CACHE STRING "-ftrivial-auto-var-init for the game c
 if(NOT T2_AUTO_VAR_INIT STREQUAL "none")
     target_compile_options(t2_game_flags INTERFACE -ftrivial-auto-var-init=${T2_AUTO_VAR_INIT})
 endif()
-if(T2_WARN_ALL)
+if(T2_BUILD_3DS)
+    # ── ARM (devkitARM gcc 15) ──────────────────────────────────────────────────────────────────
+    # Only the WARNING block changes for the cross build. Every non-warning flag above is preserved
+    # verbatim (-std=gnu89, -include port_shim.h, -fsigned-char, -fno-strict-aliasing -fwrapv,
+    # -ffp-contract=off, -fcommon, -ftrivial-auto-var-init=zero, the five -Wno-error= rows) — they
+    # are what makes the ARM object set the same program as the host one, and devkitARM gcc accepts
+    # all of them. What gcc 15 does NOT accept are the clang-only spellings below
+    # (-Wshorten-64-to-32, -Wvoid-pointer-to-int-cast, -Wincompatible-library-redeclaration): an
+    # unknown -W flag is a hard error, not a warning, so the block is replaced with the ARM set that
+    # port/cmake/c3d.cmake already uses for the renderer archive (single source of truth: those two
+    # variables, with a local fallback so game.cmake stays includable on its own).
+    # Consequence recorded, not hidden: the clang 64-bit-hazard audit (T2_WARN_64BIT) is a
+    # clang-only instrument and does not run on the ARM build; -w mirrors the renderer archive.
+    if(NOT DEFINED T2_3DS_WARN)
+        set(T2_3DS_WARN -w -Wno-builtin-declaration-mismatch)
+        set(T2_3DS_WARN_C -Wno-implicit-int -Wno-implicit-function-declaration -Wno-int-conversion
+                          -Wno-incompatible-pointer-types -Wno-return-mismatch
+                          -Wno-declaration-missing-parameter-type)
+    endif()
+    # ENUM SIZE — devkitARM's default enum size is 1 byte (packed); the game's structs, its -1 enum
+    # sentinels and the generated data all assume 4 (port/cmake/c3d.cmake:126-135 has the measured
+    # falsifier). C only: C++ does not get it in the reference build, and this target has no C++ TU.
+    target_compile_options(t2_game_flags INTERFACE
+        $<$<COMPILE_LANGUAGE:C>:-fno-short-enums>
+        ${T2_3DS_WARN}
+        $<$<COMPILE_LANGUAGE:C>:${T2_3DS_WARN_C}>)
+elseif(T2_WARN_ALL)
     # everything clang reports by default
 elseif(T2_WARN_64BIT)
     target_compile_options(t2_game_flags INTERFACE

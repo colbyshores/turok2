@@ -26,7 +26,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* <sys/mman.h> is only here for t2_lowmem_alloc's MAP_32BIT arena probe, which is itself gated on
+ * __linux__ below. devkitARM (the 3DS cross toolchain) ships no sys/mman.h, so the include has to
+ * carry the same gate as its only user. <pthread.h> does exist there (newlib + libsysbase). */
+#if defined(__linux__)
 #include <sys/mman.h>
+#endif
 #include <pthread.h>
 
 #define T2_RENAME_NO_LIBC
@@ -99,6 +104,13 @@ void *t2_lowmem_alloc(size_t size) {
 
 static uint8_t *sRom;
 static size_t sRomSize;
+/* Streaming fallback (todo-25b): when the resident malloc fails — the 3DS main heap (~16 MB on
+ * Mandarine, less on Old-3DS) cannot hold a 32 MiB ROM — the ROM stays a FILE and every PI DMA
+ * reads through it. The mutex serialises DMA readers: PI DMAs run on the loader, decompressor and
+ * mainproc threads, and one shared FILE* needs one lock (devkitARM's flockfile coverage is not
+ * relied on). On the host the malloc succeeds and this stays NULL — host behaviour unchanged. */
+static FILE *sRomFile;
+static pthread_mutex_t sRomFileLock = PTHREAD_MUTEX_INITIALIZER;
 
 const uint8_t *t2_rom(size_t *size) {
     if (size)
@@ -121,6 +133,16 @@ static void rom_read(u32 devAddr, void *dst, u32 size) {
         memcpy(dst, sRom + off, n);
         if (n < size)
             memset((uint8_t *)dst + n, 0, size - n);
+    } else if (sRomFile != NULL && off < sRomSize) {
+        size_t n = size, got = 0;
+        if (off + n > sRomSize)
+            n = sRomSize - off;
+        pthread_mutex_lock(&sRomFileLock);
+        if (fseek(sRomFile, (long) off, SEEK_SET) == 0)
+            got = fread(dst, 1, n, sRomFile);
+        pthread_mutex_unlock(&sRomFileLock);
+        if (got < size)
+            memset((uint8_t *)dst + got, 0, size - got);
     } else {
         memset(dst, 0, size);
     }
@@ -660,20 +682,30 @@ void T2Port_GetPifStats(T2PifStats *out) {
 
 int t2ultra_load_rom(const char *path) {
     FILE *f = fopen(path, "rb");
+    long n;
     if (f == NULL)
         return -1;
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) <= 0 || n > 0x4000000 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);      /* not a file, empty, or larger than any cartridge (a directory seeks to LONG_MAX) */
+        return -1;
+    }
+    sRomSize = (size_t)n;
     sRom = malloc((size_t)n);
-    if (sRom == NULL || fread(sRom, 1, (size_t)n, f) != (size_t)n) {
+    if (sRom == NULL) {
+        /* No room for the image (3DS): keep the file and stream every PI DMA from it (sRomFile above).
+         * t2_rom() stays NULL, so t2boot.c keeps audio off. NOT_TESTED: the engine reads its assets
+         * through T2Asset, and no PI DMA has been seen on the 3DS yet (piDma=0 in the census). */
+        sRomFile = f;
+        return 0;
+    }
+    if (fread(sRom, 1, (size_t)n, f) != (size_t)n) {
         fclose(f);
         free(sRom);
         sRom = NULL;
+        sRomSize = 0;
         return -1;
     }
     fclose(f);
-    sRomSize = (size_t)n;
     return 0;
 }
 

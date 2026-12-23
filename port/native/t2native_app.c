@@ -127,6 +127,18 @@ void T2NativeApp_FrameEnd(const char *shot_path)
     tgfx_native_end_frame();
 }
 
+void T2NativeApp_StageEnable(int on)
+{
+    tgfx_native_stage_enable(on);
+}
+
+void T2NativeApp_FrameSkip(void)
+{
+    if (!s_ready || tgfx_native_staged_count() == 0) return;
+    t2_gl_make_current_here();
+    tgfx_native_end_frame();
+}
+
 void T2NativeApp_ReleaseGL(void)
 {
     if (s_ready) t2_gl_release_current();

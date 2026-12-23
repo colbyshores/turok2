@@ -58,9 +58,14 @@ void T2Port_DebugSwitches(int skipPak, int startMode) {
 #include "structs/weapon.h"
 
 #include <math.h>
-/* dladdr (glibc and macOS share this layout of Dl_info): the AI callbacks by name in T2_ACTOR_LOG */
+/* dladdr (glibc and macOS share this layout of Dl_info): the AI callbacks by name in T2_ACTOR_LOG.
+ * devkitARM (the 3DS cross toolchain) has no dladdr symbol and no <dlfcn.h>, so the declaration is
+ * host-only; the call site below falls back to the offset form when it is absent. */
+#if defined(__linux__) || defined(__APPLE__)
+#define T2_HAVE_DLADDR 1
 typedef struct { const char *dli_fname; void *dli_fbase; const char *dli_sname; void *dli_saddr; } T2DlInfo;
 extern int dladdr(const void *, T2DlInfo *);
+#endif
 #include "structs/intelligence.h"
 #include "structs/boss.h"
 int T2Port_TotemLive(void); /* round 17 f5, below */
@@ -98,14 +103,21 @@ static void T2Port_LogOne(const char *kind, int i, CGameObjectInstance *o, CGame
         }
         {
             /* the AI callbacks by name (dladdr: the binary's dynamic symbols) */
+#ifdef T2_HAVE_DLADDR
             T2DlInfo di;
+#endif
             void *fns[3] = {(void *) o->m_AI.m_pfHurt, (void *) o->m_AI.m_pfStep,
                             o->m_AI.m_pModeCurrent != NULL ? (void *) o->m_AI.m_pModeCurrent->m_pfCallback : NULL};
             int k;
             for (k = 0; k < 3; k++) {
-                if (fns[k] != NULL && dladdr(fns[k], &di) && di.dli_sname != NULL) {
+                int named = 0;
+#ifdef T2_HAVE_DLADDR
+                named = (fns[k] != NULL && dladdr(fns[k], &di) && di.dli_sname != NULL);
+                if (named) {
                     printf(" %s", di.dli_sname);
-                } else {
+                }
+#endif
+                if (!named) {
                     /* no dynamic symbols: the offset from T2Port_LogOne (nm turok2) */
                     printf(" %+lld", fns[k] != NULL ? (long long) ((char *) fns[k] - (char *) T2Port_LogOne) : 0LL);
                 }

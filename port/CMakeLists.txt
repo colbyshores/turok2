@@ -13,6 +13,16 @@
 cmake_minimum_required(VERSION 3.24)  # libultraship needs 3.24
 project(turok2_port LANGUAGES C CXX)
 
+# The 3DS build without a build type compiled the game at -O0 (about 34 ms of logic per VI frame in
+# Mandarine). Same level as the host build; -DCMAKE_BUILD_TYPE= still selects another one.
+if(T2_BUILD_3DS)
+    if(NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+    endif()
+    set(CMAKE_C_FLAGS_RELEASE "-O2 -ffunction-sections -fdata-sections -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O2 -ffunction-sections -fdata-sections -DNDEBUG")
+endif()
+
 set(T2_PORT_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(T2_REPO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # tools/port/gendata.py reads each game file's compile flags from compile_commands.json;
@@ -44,6 +54,24 @@ if(T2_BUILD_3DS)
     # no host-only target for the ASAN block below to reference. Requires
     # -DCMAKE_TOOLCHAIN_FILE=<abs>/port/cmake/toolchains/devkitarm-3ds.cmake.
     include(cmake/c3d.cmake)
+    # todo-25a: the game half. game.cmake builds turok2_game for ARM (its flag block is the only
+    # thing that changes — see the T2_BUILD_3DS branch there), game3ds.cmake adds the runtime/audio/
+    # asset/data archives, link3ds.cmake links the first ELF/.3dsx. libultraship and the host app/
+    # stay out of this branch: the 3DS image has its own entry point (port/src/t2_main3ds.c).
+    # ★ todo-25a: ENUM SIZE, applied to EVERY C TU of the cross build, not just the game library.
+    # Measured on this toolchain (arm-none-eabi-gcc 15.2.0, /tmp/phase9_impl/layout/s.c):
+    #   gcc  (no flag)            enum S{A,B} -> 1 byte, struct{char;enum S} -> 2
+    #   gcc  -fno-short-enums     -> 4 / 8
+    #   clang(no flag)            -> 4 / 8        clang(default and with the flag) -> 4 / 8
+    # So devkitARM silently PACKS small enums while the libclang layout parse used by
+    # tools/port/gendata.py always reads them as 4 (port/cmake/c3d.cmake:136-140 has the same
+    # falsifier). Without this the data archive and the game C disagree on every struct that has an
+    # enum field, and ld only says "uses 32-bit enums yet the output is to use variable-size enums".
+    # C only: the C++ TUs (t2_citro3d shaders/host glue) do not get it in the reference build.
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:-fno-short-enums>)
+    include(cmake/game.cmake)
+    include(cmake/game3ds.cmake)
+    include(cmake/link3ds.cmake)
 else()
     if(T2_BUILD_GAME_LIB)
         include(cmake/game.cmake)

@@ -82,12 +82,24 @@ else:
 _ci = None
 _index = None
 _targets = None
+_target_args = []
+
+# ★ todo-25b: the host-layout pointer size. dsize/dalign/leaves used to hardcode 8 (the x86-64
+# host), so a cross layout (--host-target arm-none-eabi) emitted byte runs that assumed an 8-byte
+# pointer slot while the emitted C struct compiled with 4-byte pointers: every pointer table was
+# shifted (gCollisionSetupTable stride 36 instead of 0x28, the first payload word swallowed into
+# the pointer slot -> CCollisionSetup__Construct walked garbage dst values and wrote through 0x5).
+# Set from --ptr-size or probed from libclang with the host target; 8 keeps the host build exact.
+PTRSZ = 8
 
 
-def _init_worker(libclang, targets, host_target='x86_64-linux-gnu'):
-    global _ci, _index, _targets, _host_target
+def _init_worker(libclang, targets, host_target='x86_64-linux-gnu', target_args=None):
+    global _ci, _index, _targets, _host_target, _target_args
     import clang.cindex as ci
     _host_target = host_target
+    # ★ todo-25a: extra args for the HOST-LAYOUT parse only (see --target-arg). The mips parse keeps
+    # the args it has always had, so the N64 side of every comparison is unchanged.
+    _target_args = list(target_args or [])
     if libclang:
         ci.Config.set_library_file(libclang)
     _ci = ci
@@ -95,11 +107,23 @@ def _init_worker(libclang, targets, host_target='x86_64-linux-gnu'):
     _targets = targets
 
 
+# todo-25b: include/common.h types uptr/sptr as __UINTPTR_TYPE__/__INTPTR_TYPE__, plain int on
+# arm-none-eabi: the same type as u32/s32, which on the 64-bit host differ in size. Parsed as long
+# (same size and alignment on a 32-bit host) they stay distinguishable. Layout parse only.
+UPTR_AS_LONG = ['-U__UINTPTR_TYPE__', '-D__UINTPTR_TYPE__=unsigned long',
+                '-U__INTPTR_TYPE__', '-D__INTPTR_TYPE__=long']
+
+
 def _scalar_kind(t):
     K = _ci.TypeKind
     k = t.kind
     if k in (K.FLOAT, K.DOUBLE, K.LONGDOUBLE):
         return 'f'
+    # todo-25b: a 4-byte long on the host layout (32-bit host). uptr/sptr are parsed as long there
+    # (UPTR_AS_LONG), so 'U'/'I' mark "an integer or an address", which the size alone cannot tell
+    # from a u32 when both are 4 bytes. A 64-bit host never gets here: its long is 8 bytes.
+    if k in (K.LONG, K.ULONG) and t.get_size() == 4:
+        return 'U' if k == K.ULONG else 'I'
     if k in (K.CHAR_U, K.UCHAR, K.USHORT, K.UINT, K.ULONG, K.ULONGLONG, K.BOOL):
         return 'u'
     if k == K.ENUM:
@@ -165,6 +189,18 @@ def _desc(th, tm, depth, stack):
     return ['s', ms, hs, _scalar_kind(th)]
 
 
+# ★ todo-25a: the ARM (devkitARM) driver flags. compile_commands.json of the 3DS build carries
+# -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -marm -mword-relocations, and the target is
+# given explicitly below (-target <triple>), so a -m* set aimed at one triple is meaningless — and
+# for the mips-linux-gnu parse it is wrong — for the layout parse. They are dropped here and, where
+# the ARM layout needs them, re-supplied through --target-arg. -m32/-m64 are NOT in the list: they
+# are host switches and no cross build passes them.
+_T2_TARGET_MFLAGS = ('-march=', '-mtune=', '-mcpu=', '-mfpu=', '-mfloat-abi=', '-mtp=',
+                     '-marm', '-mthumb', '-mword-relocations', '-mapcs', '-msoft-float',
+                     '-mhard-float', '-mbig-endian', '-mlittle-endian', '-mthumb-interwork',
+                     '-mno-thumb-interwork', '-mslow-byte-read', '-mfix=')
+
+
 def _parse_args(cmd):
     args = shlex.split(cmd)[1:]
     out = []
@@ -177,6 +213,8 @@ def _parse_args(cmd):
             skip = 1
             continue
         if a.startswith('-W'):
+            continue
+        if a.startswith(_T2_TARGET_MFLAGS):
             continue
         out.append(a)
     return out
@@ -191,7 +229,8 @@ def _worker(job):
     try:
         tus = []
         for tgt in (_host_target, 'mips-linux-gnu'):
-            tus.append(_index.parse(path, args=args + ['-target', tgt]))
+            extra = _target_args if tgt == _host_target else []
+            tus.append(_index.parse(path, args=args + extra + ['-target', tgt]))
         decls = []
         for tu in tus:
             d = {}
@@ -240,6 +279,7 @@ SKIP_SECTIONS = {'.virtual_1', '.audio_ctl', '.audio_wavetable', '.sound_data',
 # Not for every object: 16 everywhere moved the data apart and broke the game (code that still
 # walks from one N64 object into the next: the level-50 trace changed, then the gfx watchdog).
 ALIGN16 = {"gControllers", "sBatchInstances", "sBatchResources",
+           "gUnitQuadVtx",   # todo-25: T2R_DrawDecalQuad reads the corners with punpcklwd at -O3
            "gLoadSavePersistentData",   # round 19 merge: GameNoteMenu_SelectYes copies the level flags with movaps
            "sSortNodes",   # round 21 j2: Render_FlushModelBatch clears a node with movaps (the data before it grew by 12 bytes)
            "sLitVertexOffsets"}   # round 29 r4: the merged CMtxF.c inlines Model_ApplyPackedOffsets into
@@ -376,13 +416,45 @@ N64_EXTENT = {'gMergedController': 0x224, 'gControllers': 4 * 0x224}
 HEADER_POINTEES = frozenset(('DemoHeader', 'struct DemoHeader'))
 
 
+def probe_ptr_size(host_target, target_args, libclang):
+    """★ todo-25b: sizeof(void *) for the host-layout parse. libclang is the proof (same parse the
+    layout uses); a triple inference is the fallback and prints a note when used."""
+    try:
+        import clang.cindex as ci
+        if libclang:
+            ci.Config.set_library_file(libclang)
+        idx = ci.Index.create()
+        tu = idx.parse('t2_ptrsz.c',
+                       args=['-target', host_target] + list(target_args),
+                       unsaved_files=[('t2_ptrsz.c', 'static char t2_ptrsz_probe[sizeof(void *)];')])
+        for node in tu.cursor.walk_preorder():
+            if node.kind == ci.CursorKind.VAR_DECL and node.spelling == 't2_ptrsz_probe':
+                t = node.type
+                n = getattr(t, 'element_count', None)
+                if n is None:
+                    n = t.get_array_size()
+                if n in (4, 8):
+                    return n
+    except Exception as e:
+        print('note: ptr-size probe failed (%s): inferring from the triple' % e)
+    t = host_target.lower()
+    if any(k in t for k in ('aarch64', 'x86_64', 'amd64', 'ppc64', 'riscv64', 'mips64', 'sparc64')):
+        n = 8
+    elif any(k in t for k in ('arm', 'i386', 'i486', 'i586', 'i686', 'mips', 'riscv32')):
+        n = 4
+    else:
+        n = 8
+    print('note: assuming sizeof(void *) = %d for --host-target %s' % (n, host_target))
+    return n
+
+
 def dsize(d):
     """(n64 size, host size) of a description."""
     t = d[0]
     if t == 's':
         return d[1], d[2]
     if t == 'p':
-        return 4, 8
+        return 4, PTRSZ
     if t == 'a':
         n, h = dsize(d[2])
         c = max(d[1], 0)
@@ -399,7 +471,7 @@ def dalign(d):
     if t == 's':
         return d[2]
     if t == 'p':
-        return 8
+        return PTRSZ
     if t == 'a':
         return dalign(d[2])
     if t == 'r':
@@ -413,7 +485,7 @@ def leaves(d, noff, hoff, out):
     if t == 's':
         out.append((noff, hoff, 's', d[1], d[2], d[3]))
     elif t == 'p':
-        out.append((noff, hoff, 'p', 4, 8, d[1]))
+        out.append((noff, hoff, 'p', 4, PTRSZ, d[1]))
     elif t == 'a':
         n, h = dsize(d[2])
         for i in range(max(d[1], 0)):
@@ -543,9 +615,36 @@ def main():
     ap.add_argument('--libclang', default=os.environ.get('LIBCLANG', DEFAULT_LIBCLANG))
     ap.add_argument('--host-target', default=DEFAULT_HOST_TARGET,
                     help='clang triple of the host layout (default: this machine: %s)' % DEFAULT_HOST_TARGET)
+    # ★ todo-25a (ARM data): a cross triple is NOT enough for libclang. devkitARM's GCC driver keeps
+    # its sysroot in its specs, so it never appears on the compile line, and `clang -target
+    # arm-none-eabi` then cannot find stdio.h. These args go to the HOST-LAYOUT parse only, e.g.
+    #   --target-arg=-march=armv6k --target-arg=-mfloat-abi=hard \
+    #   --target-arg=--sysroot=/opt/devkitpro/devkitARM/arm-none-eabi \
+    #   --target-arg=-isystem --target-arg=/opt/devkitpro/devkitARM/arm-none-eabi/include \
+    #   --target-arg=-isystem --target-arg=$(clang -print-resource-dir)/include
+    # gendata does NOT validate --host-target: a typo silently falls back to the host layout, so the
+    # sizeof(void*)/sizeof(long)/enum-size probe in docs/STATUS.md (todo-25a) is the proof, not the name.
+    ap.add_argument('--target-arg', action='append', default=[],
+                    help='extra libclang arg for the --host-target parse only (repeatable)')
+    ap.add_argument('--nm', default='nm',
+                    help='nm used to read the game/runtime archives (arm-none-eabi-nm for a cross build)')
+    ap.add_argument('--ptr-size', type=int, default=0, choices=(0, 4, 8),
+                    help='host-layout pointer size (0: probe --host-target with libclang)')
     ap.add_argument('-j', type=int, default=4)
     ap.add_argument('--cache', help='json cache of the declared types (skip libclang)')
     a = ap.parse_args()
+
+    global PTRSZ
+    # The probe runs in a process of its own: once libclang is loaded here, set_library_file raises
+    # in every forked worker's initializer, and Pool respawns the dead workers forever.
+    if a.ptr_size:
+        PTRSZ = a.ptr_size
+    else:
+        with multiprocessing.Pool(1) as pool:
+            PTRSZ = pool.apply(probe_ptr_size, (a.host_target, a.target_arg, a.libclang))
+    if PTRSZ == 4:
+        a.target_arg = a.target_arg + UPTR_AS_LONG
+    print('gendata: host-layout pointer size %d (host-target %s)' % (PTRSZ, a.host_target))
 
     if os.path.exists(a.elf):
         tables = elf_tables(a.elf)
@@ -561,7 +660,7 @@ def main():
         print('gendata: no %s: using %s and %s' % (a.elf, a.layout, a.rom))
         elf = Elf(layout_tables(a.layout, a.rom))
     lib = os.path.join(a.build, 'libturok2_game.a')
-    nm = subprocess.run(['nm', '-A', lib], capture_output=True, text=True, check=True).stdout
+    nm = subprocess.run([a.nm, '-A', lib], capture_output=True, text=True, check=True).stdout
 
     # objects, their defined/undefined symbols; module 2 objects are left out
     defined_by = collections.defaultdict(set)
@@ -597,12 +696,13 @@ def main():
     # data the host runtime and audio libraries read by their N64 names (t2audio_mgr.c replaces
     # the SDK audio manager and reads gAudioFrameSize, gAudioGlobals, ...): needed too, when the
     # ELF has them as data. Build those libraries before running the generator.
-    for extra in ('app/libt2runtime.a', 'app/libt2audio.a'):
+    for extra in ('app/libt2runtime.a', 'app/libt2audio.a',
+                  'libt2runtime.a', 'libt2audio.a'):   # todo-25a: the 3DS build has no app/ subdir
         path = os.path.join(a.build, extra)
         if not os.path.exists(path):
             print('note: %s not built: its data references are not generated' % extra)
             continue
-        out = subprocess.run(['nm', '-A', path], capture_output=True, text=True, check=True).stdout
+        out = subprocess.run([a.nm, '-A', path], capture_output=True, text=True, check=True).stdout
         for line in out.splitlines():
             p = line.split()
             if len(p) < 2 or p[-2] != 'U':
@@ -659,7 +759,8 @@ def main():
         decls = collections.defaultdict(list)
         types = {}
         decls['__types__'] = types
-        with multiprocessing.Pool(a.j, _init_worker, (a.libclang, want, a.host_target)) as pool:
+        with multiprocessing.Pool(a.j, _init_worker,
+                                  (a.libclang, want, a.host_target, a.target_arg)) as pool:
             for res in pool.imap(_worker, jobs, chunksize=4):
                 if '__error__' in res:
                     print('warning:', res.pop('__error__'), file=sys.stderr)
@@ -994,9 +1095,12 @@ class Generator:
                     iv = int.from_bytes(v, 'big')
                     if (0x80000400 <= iv < 0x80400000 or 0x00200500 <= iv < 0x002C3000
                             or 0x00400000 <= iv < 0x0043CC14) and self.elf.containing(phys(iv)) is not None:
-                        if hs == 8:
+                        if hs == PTRSZ and (ns != hs or extra in 'UI'):
                             # a pointer-wide integer (sptr/uptr in src/: "an integer or an
-                            # address") that holds an address: relocated like a void *
+                            # address") that holds an address: relocated like a void *.
+                            # On a 32-bit host a plain u32 is pointer-wide too, and a flag word
+                            # that only looks like an address must stay a number
+                            # (CCollisionSetup.m_dwFlags): hence the type test, _scalar_kind.
                             ptrs.append((hoff, iv, None))
                             continue
                         self.int_addr[s.name] += 1
@@ -1044,7 +1148,7 @@ class Generator:
                 self.unresolved_ex.setdefault(s.name, hex(v))
                 r = None
             items.append((hoff, 'P', r))
-            last = hoff + 8
+            last = hoff + PTRSZ
         if last < h:
             items.append((last, 'b', bytes(img[last:h])))
         s.items = items

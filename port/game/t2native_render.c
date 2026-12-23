@@ -892,8 +892,9 @@ void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int
             FILE *f = fopen("/tmp/t2out/rt_tex508.ppm", "wb");
             done = 1;
             if (f) {
+                int i;  /* declared here: the ARM (devkitARM gcc) build keeps -std=gnu89 */
                 fprintf(f, "P6\n%d %d\n255\n", w, h);
-                for (int i = 0; i < w * h; i++) fwrite(rgba + i * 4, 1, 3, f);
+                for (i = 0; i < w * h; i++) fwrite(rgba + i * 4, 1, 3, f);
                 fclose(f);
                 fprintf(stderr, "DUMP508 %dx%d fmtinfo=%u,%u,%u,%u,%u,%u\n", w, h, ((unsigned char*)CISet__GetBlock(node,0))[0], ((unsigned char*)CISet__GetBlock(node,0))[1], ((unsigned char*)CISet__GetBlock(node,0))[2], ((unsigned char*)CISet__GetBlock(node,0))[3], ((unsigned char*)CISet__GetBlock(node,0))[4], ((unsigned char*)CISet__GetBlock(node,0))[5]);
             }

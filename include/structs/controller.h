@@ -59,10 +59,16 @@ typedef struct ControllerProfile {
     /* 0x0D0 */ f32 rumbleLevel;
     /* 0x0D4 */ f32 rumbleTimer;
     /* 0x0D8 */ u8 rumblePfs[0x68]; /* the OSPfs osMotorInit fills */
-#ifdef TARGET_PORT
-    /* the host sizes of RumblePool (its baseLevel is rumbleBase) and RumbleEffect
+#if defined(TARGET_PORT) && !defined(T2_HOST_PTR64) && (__SIZEOF_POINTER__ == 8)
+#error "TARGET_PORT without T2_HOST_PTR64: port/include/port_shim.h must be force-included (port/cmake/game.cmake) — the rumble stand-in sizes below depend on it"
+#endif
+#ifdef T2_HOST_PTR64
+    /* the 64-bit host sizes of RumblePool (its baseLevel is rumbleBase) and RumbleEffect
      * (structs/rumble.h: pointers), checked by func_0026EB3C.c; the N64 sizes overran the
-     * profile once an effect started (firing, round 7 v2) */
+     * profile once an effect started (firing, round 7 v2).
+     * ★ todo-25a: the switch is the POINTER WIDTH, not TARGET_PORT. On a 32-bit port target
+     * (arm-none-eabi, 4-byte pointers) RumblePool is 0x2C and RumbleEffect 0x3C — the N64 sizes
+     * — so the branch below is the correct one there, and the Rumble.c asserts pass unchanged. */
     u8 rumblePool[0x40] __attribute__((aligned(8)));
     f32 rumbleBase;
     u8 rumbleNodes[3][0x58] __attribute__((aligned(8)));

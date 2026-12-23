@@ -757,6 +757,7 @@ uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState
  * for meshes not listed, so a single mesh's native draw can be A/B-ed against the interpreter's
  * rendering of the SAME mesh with the rest of the frame held identical. 1 = selected/unset. */
 int tgfx_native_mesh_selected(TGfxMesh m);
+void tgfx_native_stage_enable(int on);   /* 0: drop every draw staged from now on (default 1) */
 void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 /* todo 16 control arm (TUROK_NATIVE_VPSCGLOBAL): 1 while a control-arm draw is executing — the GL

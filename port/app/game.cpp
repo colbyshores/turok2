@@ -26,6 +26,7 @@
 
 extern "C" {
 #include "t2port.h"
+#include "t2inputscript.h"
 #include "t2audio.h"
 // port/game/t2debug.c
 int T2Port_EngineMode(void);
@@ -237,140 +238,29 @@ int ContInit(uint8_t* bits) {
     return rc;
 }
 
-// --input: scripted input on port 1 for headless runs (debug aid, docs/port/INPUT.md section 3).
-// Entries are separated by commas or whitespace; "@FILE" reads them from a file (# comments).
-//   BUTTON@F        press BUTTON for kInputHold host frames from frame F on
-//   BUTTON@F1..F2   hold BUTTON from frame F1 to F2 (inclusive)
-//   SX=V@F1..F2     stick X = V (-128..127, + = right) over the range (SY: + = up);
-//   SX=V@F          ... for kInputHold frames. Overlapping stick entries: the last one wins.
-// Buttons: A B Z START DU DD DL DR L R CU CD CL CR.
-struct ScriptedPress {
-    int frame;
-    int last; // inclusive
-    uint16_t button;
-    int axis; // 0 = button, 1 = stick X, 2 = stick Y
-    int value;
-};
-std::vector<ScriptedPress> sScript;
-int sFrame;
-constexpr int kInputHold = 4;
-
-bool ParseInputItem(const std::string& item) {
-    static const struct {
-        const char* name;
-        uint16_t bit;
-    } kButtons[] = { { "A", 0x8000 },  { "B", 0x4000 },  { "Z", 0x2000 },  { "START", 0x1000 }, { "DU", 0x0800 },
-                     { "DD", 0x0400 }, { "DL", 0x0200 }, { "DR", 0x0100 }, { "L", 0x0020 },     { "R", 0x0010 },
-                     { "CU", 0x0008 }, { "CD", 0x0004 }, { "CL", 0x0002 }, { "CR", 0x0001 } };
-    size_t at = item.find('@');
-    if (at == std::string::npos) {
-        return false;
-    }
-    std::string name = item.substr(0, at);
-    std::string range = item.substr(at + 1);
-    ScriptedPress p = {};
-    size_t dots = range.find("..");
-    char* endp = nullptr;
-    p.frame = (int)strtol(range.c_str(), &endp, 10);
-    if (endp == range.c_str()) {
-        return false;
-    }
-    if (dots != std::string::npos) {
-        const char* l = range.c_str() + dots + 2;
-        p.last = (int)strtol(l, &endp, 10);
-        if (endp == l || p.last < p.frame) {
-            return false;
-        }
-    } else {
-        p.last = p.frame + kInputHold - 1;
-    }
-    size_t eq = name.find('=');
-    if (eq != std::string::npos) {
-        std::string axis = name.substr(0, eq);
-        if (axis == "SX") {
-            p.axis = 1;
-        } else if (axis == "SY") {
-            p.axis = 2;
-        } else {
-            return false;
-        }
-        const char* v = name.c_str() + eq + 1;
-        p.value = (int)strtol(v, &endp, 10);
-        if (endp == v || p.value < -128 || p.value > 127) {
-            return false;
-        }
-        sScript.push_back(p);
+// T2_DRAW_FROM=F or A-B[;A-B...] (DEBUG-ONLY, round 12 C27): with --draw, draw (and shoot) from
+// frame F on, or in those frame ranges, only: pictures of a long scripted run without drawing
+// all of it (offscreen drawing is ~40 frames a second on the box; the game runs the same)
+bool DrawsFrame(int frame) {
+    static const char* const spec = getenv("T2_DRAW_FROM");
+    if (spec == nullptr) {
         return true;
     }
-    for (auto& b : kButtons) {
-        if (name == b.name) {
-            p.button = b.bit;
+    for (const char* d = spec; d != nullptr && *d != 0;) {
+        const int a = atoi(d);
+        const char* dash = strchr(d, '-');
+        const char* semi = strchr(d, ';');
+        const bool range = dash != nullptr && (semi == nullptr || dash < semi);
+        if (range ? (frame >= a && frame <= atoi(dash + 1)) : frame >= a) {
+            return true;
         }
+        d = semi != nullptr ? semi + 1 : nullptr;
     }
-    if (p.button == 0) {
-        return false;
-    }
-    sScript.push_back(p);
-    return true;
+    return false;
 }
 
-bool ParseInputScript(const std::string& spec) {
-    std::string text = spec;
-    if (!spec.empty() && spec[0] == '@') {
-        FILE* fp = fopen(spec.c_str() + 1, "r");
-        if (!fp) {
-            fprintf(stderr, "--input: cannot open %s\n", spec.c_str() + 1);
-            return false;
-        }
-        text.clear();
-        char line[512];
-        while (fgets(line, sizeof line, fp)) {
-            char* hash = strchr(line, '#');
-            if (hash) {
-                *hash = '\0';
-            }
-            text += line;
-            text += ' ';
-        }
-        fclose(fp);
-    }
-    std::string item;
-    for (size_t i = 0; i <= text.size(); i++) {
-        char c = i < text.size() ? text[i] : ',';
-        if (c == ',' || c == ' ' || c == '\t' || c == '\n' || c == '\r') {
-            if (!item.empty() && !ParseInputItem(item)) {
-                fprintf(stderr, "--input: bad entry '%s'\n", item.c_str());
-                return false;
-            }
-            item.clear();
-        } else {
-            item += c;
-        }
-    }
-    return true;
-}
-
-uint16_t ScriptedButtons() {
-    uint16_t b = 0;
-    for (auto& p : sScript) {
-        if (p.axis == 0 && sFrame >= p.frame && sFrame <= p.last) {
-            b |= p.button;
-        }
-    }
-    return b;
-}
-
-// The scripted stick: true (and x/y set) when an SX/SY entry covers this frame.
-bool ScriptedStick(int8_t* x, int8_t* y) {
-    bool any = false;
-    for (auto& p : sScript) {
-        if (p.axis != 0 && sFrame >= p.frame && sFrame <= p.last) {
-            *(p.axis == 1 ? x : y) = (int8_t)p.value;
-            any = true;
-        }
-    }
-    return any;
-}
+// --input: scripted input on port 1 for headless runs (port/include/t2inputscript.h).
+int sFrame;
 
 // T2_AIM_FIFO=DIR (debug, round 15 d3): the stick driver of T2_AIM_STICK (tools/port/aimdrive.py).
 // After each frame in which an aim assist reported a target (t2debug.c, T2Port_AimPose), one line
@@ -470,7 +360,7 @@ void AimFifoExchange(int frame, const char* dir) {
 // while the aimed actor is asleep or far (t2bosslog.c, T2Port_FireGate), unless the stick driver
 // sets Z itself this frame (a "z" token: the driver's fire wins, round 16 merge).
 uint16_t ScriptedButtonsGated() {
-    uint16_t sb = ScriptedButtons();
+    uint16_t sb = T2Input_Buttons(sFrame);
     static const bool fireGate = getenv("T2_FIRE_GATE") != nullptr;
     if (fireGate && (sb & 0x2000) && !(sAimStick.mask & 0x2000) && !T2Port_FireGate(sFrame + 1)) {
         sb &= (uint16_t)~0x2000u;
@@ -523,7 +413,7 @@ void ContRead(void* pads) {
                 T2Controls_Mouse(&b, &sx, &sy); // captured mouse: look, fire, jump
             }
             memcpy(out, &b, 2);
-            ScriptedStick(&sx, &sy);
+            T2Input_Stick(sFrame, &sx, &sy);
             if (sAimStick.valid) { // T2_AIM_FIFO
                 sx = sAimStick.x;
                 sy = sAimStick.y;
@@ -552,7 +442,7 @@ void ContReadHeadless(void* pads) {
     auto* out = static_cast<uint8_t*>(pads);
     uint16_t b = ScriptedButtonsGated();
     int8_t sx = 0, sy = 0;
-    ScriptedStick(&sx, &sy);
+    T2Input_Stick(sFrame, &sx, &sy);
     if (sAimStick.valid) { // T2_AIM_FIFO
         sx = sAimStick.x;
         sy = sAimStick.y;
@@ -720,7 +610,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
     cfg.audio = args.audio || (!args.rom.empty() && !T2Port_LegacyNoSound());
     cfg.pakMode = args.pakMode;
     cfg.pakDir = args.pakDir.empty() ? nullptr : args.pakDir.c_str();
-    if (!args.input.empty() && !ParseInputScript(args.input)) {
+    if (!args.input.empty() && T2Input_Parse(args.input.c_str()) != 0) {
         fprintf(stderr, "--input: expected BUTTON@FRAME[..LAST], SX=V@FRAME[..LAST], SY=V@..., or @FILE "
                         "(buttons: A B Z START DU DD DL DR L R CU CD CL CR)\n");
         return 1;
@@ -838,6 +728,13 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             T2Port_ScribbleStack((unsigned)strtoul(scribble, nullptr, 0));
         }
         if (nativeGfx) T2NativeApp_ReleaseGL();
+        if (nativeGfx) {
+            bool stage = false;
+            for (int n = 1; n <= T2_STAGE_LEAD && !stage; n++) {
+                stage = DrawsFrame(f + n);
+            }
+            T2NativeApp_StageEnable(stage);
+        }
         T2Port_Frame();
         bt1 = BenchClock::now();
         static const bool menuLog = getenv("T2_MENU_LOG") != nullptr;
@@ -1056,19 +953,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             drawDL = sJoinDL;
             sHeldDL = nullptr;
         }
-        // T2_DRAW_FROM=F or A-B[;A-B...] (DEBUG-ONLY, round 12 C27): with --draw, draw (and shoot) from
-        // frame F on, or in those frame ranges, only: pictures of a long scripted run without drawing
-        // all of it (offscreen drawing is ~40 frames a second on the box; the game runs the same)
-        static const char* drawFrom = getenv("T2_DRAW_FROM");
-        bool drawNow = drawFrom == nullptr;
-        for (const char* d = drawFrom; d != nullptr && *d != 0 && !drawNow;) {
-            const int a = atoi(d);
-            const char* dash = strchr(d, '-');
-            const char* semi = strchr(d, ';');
-            const bool range = dash != nullptr && (semi == nullptr || dash < semi);
-            drawNow = range ? (f + 1 >= a && f + 1 <= atoi(dash + 1)) : f + 1 >= a;
-            d = semi != nullptr ? semi + 1 : nullptr;
-        }
+        const bool drawNow = DrawsFrame(f + 1);
         if (nativeGfx) {
             // Two-task frame join for the native renderer, mirroring the interpreter branch below
             // (sHeldDL / T2Sched_TaskEndsFrame). With the automap open the engine submits TWO gfx
@@ -1100,6 +985,8 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
                 T2NativeApp_FrameEnd(shotPath.empty() ? nullptr : shotPath.c_str());
                 drawn++;
                 drewThis = true;
+            } else if (args.draw && hadTask && endsFrame) {
+                T2NativeApp_FrameSkip();
             }
         } else if (drawDL != nullptr && drawNow && (window || T2Offscreen_Interpreter())) {
             if (auto interp = DrawInterpreter(window);

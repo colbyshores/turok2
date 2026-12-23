@@ -263,7 +263,10 @@ typedef struct {
     /* 0x12 */ s8 lod;
 } PropDescriptor;
 typedef struct {
-#ifdef TARGET_PORT /* CStaticObject's host layout (structs/level_actor.h) */
+#ifdef T2_HOST_PTR64 /* CStaticObject's 64-bit host layout (structs/level_actor.h).
+                      * ★ todo-25a: keyed to the pointer width, not to TARGET_PORT — on a 32-bit
+                      * port target (arm-none-eabi) CStaticObject has the N64 layout, and the
+                      * branch below is the one that matches it (asserts below prove it). */
     /* 0x00 */ u8 pad0[0x18];
     /* 0x18 */ PropDescriptor *descriptor;
     /* 0x20 */ u8 pad20[0xC];
@@ -519,7 +522,8 @@ void CStaticObject__SpawnEvents(EventProp *prop, s32 all) {
 }
 
 /* The record this spawns from: an id at 0x24, extra spawn flags at 0x80 and its own flags at 0x88 (0x40: disabled). */
-#ifdef TARGET_PORT /* CStaticObject's host layout (structs/level_actor.h): id = m_pOwner */
+#ifdef T2_HOST_PTR64 /* CStaticObject's 64-bit host layout (structs/level_actor.h): id = m_pOwner.
+                      * ★ todo-25a: pointer-width switch, see DrawnProp above. */
 #include "structs/level_actor.h"
 typedef struct {
     u8 pad0[0x30];
@@ -530,9 +534,6 @@ typedef struct {
     u8 pad84[4];
     u16 flags;
 } SpawnSource;
-T2_STATIC_OBJECT_CHECK(SpawnSource, pad28, flags);
-_Static_assert(__builtin_offsetof(SpawnSource, id) == __builtin_offsetof(CStaticObject, m_pOwner), "id");
-_Static_assert(__builtin_offsetof(SpawnSource, spawnFlags) == __builtin_offsetof(CStaticObject, m_LitKey), "spawnFlags");
 #else
 typedef struct {
     /* 0x00 */ u8 pad0[0x24];
@@ -542,6 +543,13 @@ typedef struct {
     /* 0x84 */ u8 pad84[4];
     /* 0x88 */ u16 flags;
 } SpawnSource;
+#endif
+#ifdef TARGET_PORT
+/* ★ todo-25a: the checks moved OUT of the layout branch so they also cover the 32-bit port target
+ * (arm-none-eabi), which takes the branch above's #else. They passed only for the host before. */
+T2_STATIC_OBJECT_CHECK(SpawnSource, pad28, flags);
+_Static_assert(__builtin_offsetof(SpawnSource, id) == __builtin_offsetof(CStaticObject, m_pOwner), "id");
+_Static_assert(__builtin_offsetof(SpawnSource, spawnFlags) == __builtin_offsetof(CStaticObject, m_LitKey), "spawnFlags");
 #endif
 
 s32 Model_RequestTextures(sptr);                         /* extern */

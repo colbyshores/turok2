@@ -268,6 +268,69 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
    clip-all, both flush effects, bottom-capture stride, and Old-3DS `g_heapMainSize` are NOT_TESTED. See
    docs/decisions.md todo-24.
 
+25. **todo-25a — the first 3DS link: the whole game cross-builds and links into an ELF and a .3dsx.**
+    Link only: no boot, no emulator, no frame. `cmake -B /tmp/phase9_impl/build_3ds -S port
+    -DCMAKE_TOOLCHAIN_FILE=<abs>/port/cmake/toolchains/devkitarm-3ds.cmake -DT2_BUILD_3DS=ON` then
+    `ninja -C /tmp/phase9_impl/build_3ds` builds 383 ARM TUs (331 with `-fno-short-enums`; the 52 without
+    are the vendored citro3d C + its 1 C++ TU — deliberate, see docs/decisions.md todo-25a) into
+    `t2_citro3d`, `t2_native3ds`, `turok2_game`, `t2runtime`, `t2audio`, `t2asset`, `turok2_data`,
+    `t2placeholders` and links `turok2.elf` + `turok2.3dsx`.
+    Measured: `arm-none-eabi-size turok2.elf` = text 1899016, data 171952, bss 2626440 (dec 4697408);
+    `file` = "ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked"; `nm -u` = 4
+    symbols, all WEAK (`__register_frame_info`, `__deregister_frame_info` from crtbegin, `userAppInit`,
+    `userAppExit` — libctru's crt0 calls both weakly, so a bare `main()` is legal); 0 undefined
+    references, 0 multiple definitions (forced relink after deleting the ELF); `turok2.3dsx` starts
+    `3DSX`. Link contract: the link line carries `-specs=<build>/t2_3dsx.specs` and NO devkitPro
+    `-T`; `grep -c 3dsx.ld turok2.map` = 0; `__executable_start` = 0x100000 (an A symbol the stock
+    3dsx.ld does NOT define — measured `grep -c` = 0 — so its presence proves the project script ran) and
+    `etext` = 0x2baa58, exactly `.text 0x00100000 + 0x1baa58` from the map, so
+    `IsCodePointer`'s [__executable_start, etext) covers all code (1 T symbol outside: `etext` itself) and
+    0 D/B/R symbols fall inside it. `--wrap=linearAlloc,--wrap=linearMemAlign,--wrap=linearFree` yields
+    `__wrap_linearAlloc`/`__wrap_linearFree` (no `linearMemAlign` alias: nothing calls it).
+    Data: `tools/port/gendata.py` now supports a cross layout (`--host-target arm-none-eabi`,
+    `--target-arg` for the sysroot/resource includes the devkitARM GCC driver keeps in its specs, `--nm`
+    for `arm-none-eabi-nm`, and `_parse_args` drops the ARM `-m*` driver flags) and wrote `port/gen-arm/`
+    (7 files) — the host `port/gen/` is untouched and still feeds the host build (`T2_GEN_DIR` cache =
+    `port/gen`). ABI proof, same TU through both compilers: clang with the injected sysroot and
+    devkitARM gcc 15.2.0 agree on void* = 4, long = 4, int = 4, double = 8, char unsigned = 1,
+    `__ARM_ARCH` = 6, and enum = 4 ONLY with `-fno-short-enums` (gcc's default packs a 2-value enum to 1
+    byte, clang's default is 4 — the two compilers disagree by default, which is why the flag is global).
+    Census vs the host data: 1885 ARM vs 1893 host data symbols; the 12 host-only symbols are ALL display
+    lists (`gRdpInitDL`, `gRspInitDL`, `sShadowQuadDL`, `sShadowQuadDL2`, `sTextureLoadDL_*`,
+    `sDecalSetupDList`, `D_800AB0D8`) and no ARM object references any of them (`nm -A --undefined-only`
+    on both game archives: host 0, ARM 0) — the ARM image has no GBI/Fast3D consumer; the 4 ARM-only
+    symbols (`gEngineApp_m_Settings_unk180`, `sCCacheDesc_Header`, `sRegionNormal_y`, `sRegionNormal_z`)
+    are extra alias views created because 32-bit pointers shrink some structs. Report deltas: pointer
+    slots 4227→3886 (relocated 3086→2745, null 1118 = 1118, unresolved 23 = 23 — unresolved did NOT grow),
+    display lists 11→0 for the same reason, `bss byte views given twice their N64 size` 24→25 (the doubling
+    is unconditional in gendata: harmless extra zero fill on a 32-bit host).
+    Host side unchanged: `ninja -C /tmp/t2build -j8 turok2 t2_vp_harness` rebuilt 272/272 (headers changed)
+    and the five goldens are BYTE-IDENTICAL — default/NOSHADOW/NOMESHCACHE `4525fa3e96335656`,
+    NOSKIN `bbce72e6cab8bfd2`, NOLITVERT `a93bb58560c73b15` (`/tmp/phase9_impl/gold/`, canonical
+    `/tmp/phase4_impl/run.sh` recipe); selftests `clip,frame,owner,rendermodes,dcr,tex,vp,decoder,skinmesh,lit`
+    → 17/5/15/17 + 15/675/35/46/62/5+45 PASS, swoosh OK, rc=0; `t2_vp_harness` rc=0. The three N64-side
+    edits (`include/structs/controller.h`, `include/structs/level_actor.h`,
+    `src/us/code/CStaticObject/CStaticObject.c`) preprocess BYTE-IDENTICAL to HEAD under the N64 macro set
+    (`cpp -P -undef -lang-c -D_LANGUAGE_C -DF3DEX_GBI_2 -D__GNUC__=2 -DGAME_VERSION="us" -I. -Iinclude
+    -Ius/include -nostdinc`, 0 diff lines on all three), so the matched-C input is unchanged.
+    **NOT claimed / NOT_TESTED:** `make verify` did NOT run — `tools/sn64/` is absent from this checkout and
+    `make verify` dies at the first asm rule (`src/us/asm/boot.s:26: Error: can't open macro.inc`), so the
+    ROM SHA1 is unproven here and the preprocessor identity above is the substitute evidence. No boot, no
+    Mandarine, no device capture, no pixel comparison on ARM (todo-25b/25c). The linker's
+    `uses 32-bit enums yet the output is to use variable-size enums` warning is permanent and measured:
+    devkitPro ships `crtbegin.o`, `libctru.a` and `libcitro3d.a` with `Tag_ABI_enum_size: small` while the
+    game C needs `int`; the only two public citro3d enums (`C3D_ClearBits`, `C3D_TexEnvMode`) are bit-flag
+    enums that appear in no struct and in no T2 source, so no exposure is measured — but the boundary is
+    unaudited and belongs to todo-25b. `T2_SKIN_MESH` must stay OFF on 3DS: `tgfx_mesh_create_f` returns
+    `TGFX_NULL` in `port/src/tgfx_mesh_f_3ds.c`, so there is no fmt1 claim. Temporary toggles added: none.
+
+26. **todo-25b/c — BOOT_OK in Mandarine.** The 3DS image boots, runs the game loop and captures a correct frame
+    (pak-warning screen, presented frame 330) with 0 unmapped accesses. Supersedes the pointer-slot counts of the
+    todo-25a entry: the ARM data had a wrong record stride and lost 341 relocations, both fixed in `gendata.py`.
+    Run: `tools/t2_emu_check.sh --capture-frame 330 --capture-out <file.ppm>` (needs the game archive, `T2_ARCHIVE=`).
+    Jungle cutscene (skinned iguana, foliage, fog) matches the PC. Host goldens and all selftests unchanged. NOT_TESTED: hardware, Old-3DS memory, audio, input, stereo.
+    See docs/decisions.md todo-25b/c.
+
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
    env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants
@@ -309,8 +372,9 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
   read-slots, excluded PREV from mix-splits, threaded the line viewport, and implemented the CPU near-plane straddle clip (object-space,
   mesh+dyn). todo-24 added the adaptive heap split + real `g_heap*` telemetry, the two missing GPU cache flushes
   (tex upload + streaming VBO), the split-screen zero-scissor flip, and the frame-locked capture writer — all
-  compile-only. Still open: link, `.elf`/`.3dsx`, boot,
-  Mandarine runbook and the libctru pthreads question — all todo-25. See the todo-22/23/24 entries in
+  compile-only. todo-25a CLOSED the link half: `turok2.elf` + `turok2.3dsx` link with 0 undefined
+  references (see the todo-25a entry above). Boot and the pthreads
+  question are closed (item 26). Still open: the device tuning of the heap budget. See the todo-22/23/24/25a entries in
   `docs/decisions.md` for the compile-only contract and the NOT_TESTED list.
 
 ## Next actions

@@ -1,0 +1,20 @@
+# t2_3dsx.specs — T2's 3DS link specs (todo-25a). CMake CONFIGURES this file into the build tree
+# (configure_file, @T2_3DS_LD@ -> the ABSOLUTE path of port/cmake/3ds/t2_3ds.ld) and passes
+# -specs=${T2_3DSX_SPECS} on the link line.
+#
+# WHY A PROJECT COPY AT ALL: devkitPro's own arm-none-eabi/lib/3dsx.specs hardcodes
+# `-T 3dsx.ld%s`, and GNU ld CONCATENATES every -T script it is given (measured), so an extra
+# `-Wl,-T,<own.ld>` does NOT replace it — both scripts load and the section symbols come out
+# garbage. The only way to put t2_3ds.ld (which adds __executable_start and etext, see its header)
+# in charge is to not use the devkitPro specs' *link: line at all. No /opt/devkitpro specs path may
+# appear on the T2 link line; the collect2 census must show exactly ONE -T .../t2_3ds.ld.
+#
+# The three devkitPro flags stay verbatim — in particular --gc-sections, which is what the shipped
+# image is built with (dropping it silently changes the artifact).
+%include <sync-dmb.specs>
+
+*link:
++ -T @T2_3DS_LD@ -d --emit-relocs --use-blx --gc-sections
+
+*startfile:
+3dsx_crt0%O%s crti%O%s crtbegin%O%s

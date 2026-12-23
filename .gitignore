@@ -91,6 +91,7 @@ assets_out/
 
 # generated game data (ROM content): tools/port/gendata.py, docs/port/DATA.md
 port/gen/
+port/gen-arm/
 
 # Local port build dirs
 /OUT/

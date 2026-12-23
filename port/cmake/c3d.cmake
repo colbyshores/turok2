@@ -7,9 +7,14 @@
 # SCOPE OF ITEM 22 — COMPILE AND ARCHIVE ONLY. There is deliberately NO link rule and NO executable
 # target here. The link-time contract belongs to the platform-runtime item and is recorded below
 # (§ LINK-TIME CONTRACT) so it does not read as forgotten:
-#   -specs=<devkitARM>/lib/3dsx.specs   supplies the 9 startup symbols (3dsx_crt0.o: __apt_appid,
-#       __service_ptr, __system_runflags, __system_arglist; 3dsx.ld: __tdata_align, __tdata_lma,
-#       __tdata_lma_end, __tls_start, __tls_end) — a STATIC library needs none of them
+#   -specs=${T2_3DSX_SPECS}   supplies the 9 startup symbols (3dsx_crt0.o: __apt_appid,
+#       __service_ptr, __system_runflags, __system_arglist; the linker script: __tdata_align,
+#       __tdata_lma, __tdata_lma_end, __tls_start, __tls_end) — a STATIC library needs none of them.
+#       ★ todo-25a: the provider is the PROJECT specs file port/cmake/3ds/t2_3dsx.specs.in, configured
+#       into the build tree by port/cmake/link3ds.cmake, NOT devkitPro's arm-none-eabi/lib/3dsx.specs
+#       (provenance only). Two reasons, both measured: devkitPro's *link: hardcodes `-T 3dsx.ld%s`,
+#       and ld CONCATENATES -T scripts, so the project script (which adds __executable_start and
+#       etext — see port/cmake/3ds/t2_3ds.ld) can only take charge by replacing that *link: line.
 #   --gc-sections -Map          ·  --wrap=linearAlloc --wrap=linearMemAlign --wrap=linearFree
 #       (the __real_linear* aliases are LINKER-generated, not library members: 0 hits in libctru.a)
 #   LIBS  -L<T2_LIBCTRU>/lib -L<T2_PORTLIBS>/lib <T2_BUILD>/libcitro3d.a -lctru -lz -lm
@@ -92,16 +97,29 @@ add_library(t2_native3ds STATIC
     "${T2_PORT_DIR}/src/linheap_3ds.c"
     "${T2_PORT_DIR}/fast3d/gfx_3ds.c"
     "${T2_PORT_DIR}/fast3d/gfx_citro3d.cpp"
-    # T2-owned link ledger: inert definitions for the symbols whose real owners are the platform
-    # runtime (config / heap globals / audio / input / boot log / gScreen*). NOT_TESTED by design —
-    # item 22 links nothing. See the file header for the per-row owner.
+    # T2-owned link ledger (todo-22; rows retired by todo-25b — see the file header): the rows whose
+    # real owners arrived were DELETED there, never shadowed (plan §5.3 F4).
     "${T2_PORT_DIR}/src/t2_plat3ds_stub.c"
+    # todo-25b platform runtime (owners of the retired ledger rows):
+    #   t2_config_3ds.c — the config port: the 10 g_cfg_* knobs with the reference defaults restored,
+    #                     a small sdmc cfg loader, and the runtime knobs (rom/arena/frames/capture).
+    #   t2_sys3ds.c     — boot log (gated + unconditional channels, LightLock-serialised), heap
+    #                     probes, input3dsScan, the real turokGfxRenderFrame ordinal, __stacksize__.
+    "${T2_PORT_DIR}/src/t2_config_3ds.c"
+    "${T2_PORT_DIR}/src/t2_sys3ds.c"
     # T2-owned todo-24 runtime pieces (COMPILE-AND-ARCHIVE only; the link that makes them live is todo-25):
     #   t2_heapsplit_3ds.c — adaptive __system_allocateHeaps + the real g_heap* telemetry (moved out of
     #                          the stub); pure split arithmetic lives in include/t2_heap_split_model.h.
     #   t2_capture_3ds.c   — frame-locked framebuffer→PPM capture writer (frame trigger wired at todo-25).
     "${T2_PORT_DIR}/src/t2_heapsplit_3ds.c"
     "${T2_PORT_DIR}/src/t2_capture_3ds.c"
+    # todo-25a link providers (the two names the GL-only half of the bridge leaves undefined on this
+    # target): the VOID context hooks whose host definitions live in the excluded
+    # fast3d/t2_window_sdl2.cpp, and the retained FLOAT mesh creators, which exist only in the GL
+    # backend (port/src/gl/04_resources.inc) while C3D builds fmt 0 only. Both files state the
+    # behavioural consequence (T2_SKIN_MESH must stay OFF on 3DS) — read them before changing this.
+    "${T2_PORT_DIR}/src/t2_glctx_3ds.c"
+    "${T2_PORT_DIR}/src/tgfx_mesh_f_3ds.c"
     # T2-owned header, listed so it is tracked with the target (no object is produced for it)
     "${T2_PORT_DIR}/include/tgfx_cc_mux.h")
 

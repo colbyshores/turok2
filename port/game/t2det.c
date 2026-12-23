@@ -17,7 +17,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* dladdr/Dl_info are host-only (glibc, macOS): devkitARM (the 3DS cross toolchain) ships no
+ * <dlfcn.h> at all, so the TU would not even compile there. The RNG trace below prints the bare
+ * return address when dladdr is unavailable — same line, no `off`/symbol suffix. */
+#if defined(__linux__) || defined(__APPLE__)
+#define T2_HAVE_DLADDR 1
 #include <dlfcn.h>
+#endif
 #include <stdint.h>
 
 /* T2_DET_LOG=N (round 9 x4, DEBUG-ONLY): a determinism trace to diff between hosts. Every N frames
@@ -289,7 +295,9 @@ extern int gT2HostFrame;
 
 void T2Port_RngTrace(void *ra) {
     static int sLo = -2, sHi;
+#ifdef T2_HAVE_DLADDR
     Dl_info info;
+#endif
     if (sLo == -2) {
         const char *s = getenv("T2_RNG_TRACE");
         sLo = -1;
@@ -301,12 +309,14 @@ void T2Port_RngTrace(void *ra) {
     if (sLo < 0 || gT2HostFrame < sLo || gT2HostFrame > sHi) {
         return;
     }
+#ifdef T2_HAVE_DLADDR
     if (dladdr(ra, &info) != 0 && info.dli_fbase != NULL) {
         printf("rng: frame %d seed %08x ra %p off %lx %s\n", gT2HostFrame, (unsigned) gRandomValue, ra,
                (unsigned long) ((char *) ra - (char *) info.dli_fbase), info.dli_sname ? info.dli_sname : "?");
-    } else {
-        printf("rng: frame %d seed %08x ra %p\n", gT2HostFrame, (unsigned) gRandomValue, ra);
+        return;
     }
+#endif
+    printf("rng: frame %d seed %08x ra %p\n", gT2HostFrame, (unsigned) gRandomValue, ra);
 }
 
 /* T2_RAW_DUMP=FILE:LEVEL:GF[-GF2][,GF...] (DEBUG-ONLY, round 17 f3): the raw bytes of the game's

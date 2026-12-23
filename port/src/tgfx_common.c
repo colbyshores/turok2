@@ -2185,9 +2185,16 @@ static void turok_native_capture_state(TGfxNativeDraw *d, const TGfxDrawState *s
 static TGfxNativeDraw *s_native_draws;
 static int             s_native_cap;
 static uint32_t        s_native_count;
+/* A frame that will not be presented has no use for its draws, and nothing rewinds them: a run that
+ * skipped to a late frame filled the list to its ceiling and then replayed all of it. The frame loop
+ * switches staging off for such frames (T2_DRAW_FROM on the PC, capture_only on the 3DS). */
+static int s_stage_off;
+void tgfx_native_stage_enable(int on) { s_stage_off = !on; }
+
 static int native_draws_ensure(int need) {
     int nc;
     TGfxNativeDraw *nd;
+    if (s_stage_off) return 0;
     if (need <= s_native_cap) return 1;
     if (need > TGFX_NATIVE_MAX_DRAWS) return 0;
     nc = s_native_cap ? s_native_cap : 512;
