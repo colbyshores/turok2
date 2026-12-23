@@ -1,0 +1,22 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Turok 2: Seeds of Evil",
+  "wikidata": "Q3098037",
+  "system": "N64",
+  "type": "port",
+  "project": "Turok 2 PC/3DS Port",
+  "status": "in-progress",
+  "targets": ["Linux", "3DS"],
+  "toolchain": ["clang", "CMake", "libultraship", "SDL2", "OpenGL", "libctru", "Citro3D", "Picasso"],
+  "approach": "The game's own decompiled C (a fork of mgrz18/turok2-decomp) compiled natively for a 64-bit host and for the 3DS's ARM11. The N64's F3DEX display lists are gone: the engine stages an ordered native draw stream that is replayed by an OpenGL backend on PC and a Citro3D/PICA200 backend on 3DS. Game data is read from the user's own ROM through a generated archive.",
+  "original": {
+    "region": "USA",
+    "revision": "v1.0",
+    "serial": "NUS-NT2E-USA"
+  },
+  "maintainers": [
+    { "name": "colbyshores", "link": "https://github.com/colbyshores" }
+  ],
+  "tags": ["n64", "3ds", "decomp", "native-renderer", "citro3d", "pica200", "opengl", "sdl2", "libultraship"],
+  "notes": "Plays from a new game to the good ending on PC (Linux) with every frame drawn; the 3DS build boots and plays in the Mandarine emulator, including split screen with 2 and 4 players, but has not run on a real console yet. Not tested: sound and music correctness, live controls, stereo 3-D, speed on an Old 3DS, macOS and Windows. The byte-exact N64 ROM build lives on the n64-matching branch. Source-only repository; no game data included."
+}

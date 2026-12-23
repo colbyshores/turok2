@@ -58,7 +58,7 @@ libpng-dev libtinyxml2-dev nlohmann-json3-dev`). `cmake` downloads libultraship 
 of disk. The N64 toolchain is not needed.
 
 ```sh
-git clone https://github.com/colbyshores/turok2-3DS && cd turok2-3DS
+git clone https://github.com/colbyshores/turok2 && cd turok2
 python3 -m venv .venv && .venv/bin/pip install pyelftools 'clang==18.*'   # clang==N must match your libclang's major version
 cp /path/to/your/rom.z64 baserom.us.z64
 
