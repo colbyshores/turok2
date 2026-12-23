@@ -457,8 +457,6 @@ void Render_DrawModel(void **resource, void *matrix, s32 segment, char *lights, 
 
 #include "structs/model.h"
 #include "globals/batch.h"
-#ifdef TARGET_PORT
-#endif
 
 
 /* Returns the node keyed key in the tree under n, or the node a new key would hang from. */

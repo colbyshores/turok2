@@ -1862,8 +1862,9 @@ pixel-centre ties, geometry between the eye and the near plane, no mip chains. A
 error against the PC is at most 0.17 in the intro frames measured, 0.42 at frame 5700; it was 1.2 to 5.9.
 
 **D-26-2 — a new game crashed the 3DS.** `Controller.c` released the pak lock at "the state byte's address + 8", its N64
-neighbour. The 3DS had the two the other way round: GCC reorders file-scope variables. The lock is now named, and the data image
-is compiled with `-fno-toplevel-reorder`. A send to a bad message queue now stops with the queue and the caller.
+neighbour. The 3DS had the two the other way round: GCC reorders file-scope variables. The lock is now named: that
+is the fix. The data image is also compiled with `-fno-toplevel-reorder`, which keeps the order but not the distances (the lock is 4
+bytes from the state byte on ARM, 8 on the PC). A text search found no other live code that depends on a distance. A send to a bad message queue now stops with the queue and the caller.
 
 **D-26-3 — the heap split is this game's own.** ../turok's reserve (10 to 16 MB of main heap) fits a game that keeps its heaps in a
 40 MB .bss. This one needs 19 MB of main heap: with an Old 3DS's memory it stopped at boot, out of memory. The reserve is now

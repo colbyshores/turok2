@@ -1645,7 +1645,6 @@ typedef struct Sprite {
 void Sprite_FromImage(Image *image, Image *texture, Sprite *sprite) {
     f32 scale;
     s32 height;
-    f32 *unit;
     sprite->data = image->header->data;
     sprite->format = image->header->format;
     if (image->flags & 2) {
@@ -1662,18 +1661,10 @@ void Sprite_FromImage(Image *image, Image *texture, Sprite *sprite) {
         sprite->extentX = 1 << (texture->header->widthShift + 5);
         sprite->extentX = sprite->extentX * image->header->scale - sSpriteTexelScale;
         height = 1 << (texture->header->heightShift + 5);
-        unit = &sSpriteTexelScale + 1;
-        sprite->step = *unit / ((f32)sprite->format - *unit);
+        sprite->step = 1.0f / ((f32)sprite->format - 1.0f);
         sprite->extentY = height;
     }
 }
-
-#ifndef TARGET_PORT
-/* Sprite_FromImage's other two literals, which it reads as sSpriteTexelScale and the word after it:
- * defined here, after its own (the port keeps the generated copies). */
-const f32 sSpriteTexelScale_def __asm__("sSpriteTexelScale") = 32.0f;
-const f32 sSpriteOne_def __asm__("sSpriteOne") = 1.0f;
-#endif
 
 /* Moves point n to its owner particle's draw matrix (-1: the owner is gone, the point keeps the
  * other frame buffer's matrix), scaled to world units (0.2926 for a model particle). */

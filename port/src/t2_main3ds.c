@@ -55,6 +55,7 @@
 
 #include <3ds.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "gfx_api.h"                 /* gfx_init / gfx_start_frame / gfx_end_frame, GfxInitSettings */
@@ -84,6 +85,7 @@ extern int  plat3dsCaptureBottomFB(const char *path);
 /* scheduler seam (port/game/t2sched.c:557; same local-decl style as port/app/game.cpp:684) */
 extern int  T2Sched_TaskEndsFrame(const void *ostask);
 extern void T2Port_DebugSwitches(int skipPak, int startMode);   /* port/game/t2debug.c */
+extern void T2Port_StartWarp(int frame, const char *spec);
 
 static int sVi;   /* the VI frame about to run, 0-based: the input script's clock, as on the PC */
 /* pause-menu quit (set by gfx_3ds.c:216 via the pause menu; HOME-close exits inside handle_events) */
@@ -266,6 +268,7 @@ int main(void)
          *    gfx task is staged before any gfx_start_frame (game.cpp:841). */
         sVi = (int) pumps;
         if (cfg->skipPak || cfg->startMode >= 0) T2Port_DebugSwitches(cfg->skipPak, cfg->startMode);
+        if (getenv("T2_START_WARP") != NULL) T2Port_StartWarp((int) pumps + 1, getenv("T2_START_WARP"));   /* as game.cpp */
         for (got = 1; got <= T2_STAGE_LEAD && !present_now(cfg, (int) pumps + got, nextMore); got++) {}
         tgfx_native_stage_enable(got <= T2_STAGE_LEAD);
         T2Port_Frame();

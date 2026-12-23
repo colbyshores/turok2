@@ -34,6 +34,7 @@ own emulator settings under `--data` and touches no process but its own. Paralle
 The guest's logs are in `<data>/mandarine-emu/sdmc/3ds/turok2/`: `boot.log` and `stderr.log` (a stop reports its reason there).
 
 - **A new game:** add `--cfg "input START@4400 A@4500 A@4700 A@4800"` and capture frame 5401 or 6001 (about two minutes).
+- **Straight into a level:** `--cfg "env T2_START_WARP=7602@1400"`, the same variable as on the PC (`port/game/t2debug.c`).
 - **Always test memory with `-DT2_EMU_OLD3DS=ON`.** Mandarine gives homebrew a 96 MB region, also with `--old3ds`. An Old 3DS has
   64 MB. The build that looked fine in the emulator stopped at boot with "out of memory" once it got the real size.
 - **Compare with the PC** at the same size and without sound, which draws from the game's random numbers:
@@ -49,7 +50,7 @@ Settings go in `sdmc:/3ds/turok2/turok2.cfg`, one `key value` per line; the list
 | free after the 4.3 MB program | 62.7 MB (59.8 MiB) | |
 | kept back for the system | 7.5 MiB | |
 | main heap (game, archive index, stacks) | 26 MiB | 19.0 MiB, intro with every frame drawn |
-| linear heap (GPU) | 26.4 MiB | 8 MiB |
+| linear heap (GPU) | 26.4 MiB | 6 MiB |
 
 The split is `port/include/t2_heap_split_model.h`. The boot log prints it as `[heap]`, and the use every 300 frames as
 `[heap-probe]`. On a console, look at `largest` first: a main heap in pieces fails before it is full.

@@ -26,8 +26,8 @@ else()
     message(STATUS "turok2_data: no generated data in ${T2_GEN_DIR} (run tools/port/gendata.py)")
 endif()
 
-# The game reads some variables at a fixed distance from a neighbour, so the data image must keep the order gendata.py
-# writes. clang does; GCC sorts file-scope variables unless told not to.
+# Keep the order gendata.py writes, as clang does (GCC sorts file-scope variables). Order only: the gaps between variables
+# still differ from the N64's, so code must not reach a variable through its neighbour (D-26-2).
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     target_compile_options(turok2_data PRIVATE -fno-toplevel-reorder -fno-data-sections -fno-section-anchors)
 endif()

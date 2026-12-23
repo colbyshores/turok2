@@ -3,8 +3,8 @@
 #
 #   tools/hw_play.sh path/to/turok2.3dsx
 #
-# The appliance is the agent's own instrument (owner, 2026-12-17: "this is an appliance for YOUR use ... work
-# autonomously"): never ask the owner to quit a game, press START or confirm a reboot.
+# Only with the owner's permission file (tools/hw_guard.sh; docs/port/3DS.md section 4). Once it is there, the script needs
+# nobody at the console: it recovers and reboots by itself.
 #
 # WHY A SCRIPT: a play build pushed by 3dslink keeps running, so the netload stub is no longer listening and the
 # NEXT push is refused. Recovery is built in here: after REBOOT_AFTER refused pushes it reboots the console

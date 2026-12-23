@@ -72,8 +72,8 @@ static char sPakDir[128]    = "sdmc:/3ds/turok2/saves";
 
 static T2Cfg3DS sCfg = {
     sRomPath, sArchivePath, sPakDir,
-    8u,        /* arenaMB: the Mandarine-measured main heap is ~15.6 MB (T1 boot.log [heap] line);
-                * 8 MB leaves room for the 5 thread stacks (5 x 512 KiB) + newlib overhead.  The
+    8u,        /* arenaMB: the main heap is 26 MB on an Old 3DS (t2_heap_split_model.h) and holds this,
+                * the archive index and swap plans and 5 thread stacks (5 x 512 KiB); 19 MB in use.  The
                 * host's 32 MB default (t2boot.c:188) CANNOT fit — plan §7. */
     0,         /* frames: unlimited (the runbook kills the emulator; HOME-close also exits) */
     300,       /* captureFrame: frame-locked PPM at presented frame 300 (T1's cfg used 300 too) */

@@ -111,7 +111,7 @@ static C3dMesh *s_meshes; static int s_nmesh, s_capmesh;
  * has returned (GPU idle), so a span queued in frame N is never freed or reused while frame N is in flight.
  * The linear heap is the only home of an expansion: a mesh without a resident span (morph destination,
  * budget full, heap reserve reached) is expanded per draw into the shared scratch. No expansion lives in
- * the malloc heap, which on the Old 3DS is 10 MB shared with the audio banks and every registry.
+ * the malloc heap, which on the Old 3DS is 26 MB (19 in use) shared with the audio banks and every registry.
  * The budget follows the drawn set: when a mesh is refused, spans that have gone undrawn for
  * C3D_RET_IDLE_AGE frames are released at the frame boundary (c3d_ret_reclaim). */
 #define C3D_RET_RESERVE_KB 4096   /* keep at least this much linear heap free for textures */
@@ -240,7 +240,7 @@ typedef struct {
     /* Class, last use and image bytes are the slot's TGFX_RK_TEX residency record (tgfx_resid.h). */
     uint32_t held;       /* == s_tex_hold while the frame owner already holds it (c3d_tex_hold) */
     int     pw, ph;
-    int     mips;        /* mip levels below level 0 (c3d_tex_mips); 0 = none built */
+    int     mips;        /* mip levels below level 0 (c3d_tex_mips); 0 = none built, -1 = no memory for them */
     float   us, vs;
 } C3dTex;
 
@@ -3559,7 +3559,10 @@ static void c3d_tex_mips(C3dTex *t)
 {
     C3D_Tex full;
     if (t->mips || !t->ok || t->w != t->pw || t->h != t->ph || C3D_TexCalcMaxLevel(t->pw, t->ph) < 1) return;
-    if (!c3d_tex_retire_reserve() || !C3D_TexInitMipmap(&full, (u16) t->pw, (u16) t->ph, GPU_RGBA8)) return;
+    if (!c3d_tex_retire_reserve() || !C3D_TexInitMipmap(&full, (u16) t->pw, (u16) t->ph, GPU_RGBA8)) {
+        t->mips = -1;    /* not again on every draw; the next upload of the image tries once more */
+        return;
+    }
     memcpy(full.data, t->tex.data, t->tex.size);
     C3D_TexGenerateMipmap(&full, GPU_TEXFACE_2D);
     C3D_TexFlush(&full);
@@ -4986,6 +4989,13 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
 {
     int mi, vpx, vpy, vpw, vph;
     const int *sc;
+    /* As GL: a screen-space quad or line has no back. */
+    TGfxMaterial flat;
+    if (is2d && (mat->key.flags & TGFX_MF_CULL_BACK)) {
+        flat = *mat;
+        flat.key.flags &= ~TGFX_MF_CULL_BACK;
+        mat = &flat;
+    }
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
     s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */
