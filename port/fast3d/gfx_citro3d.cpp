@@ -1111,6 +1111,9 @@ static void gfx_citro3d_end_frame(void) {
     float level = gfx3dsStereoLevel();
     bool stereo = gfx3dsStereoActive() && level > 0.0f;
     buildTransform(&sMonoTf, 0.f, level, 1.0f);   // ★ no-shear transform for the HUD-flatten (eyeSign=0); HUD never warp-zooms
+    /* The panel runs along -x, so a pixel centre exactly on a glyph's left edge goes to the other side
+     * than on GL and the glyph loses a column. 1/128 pixel to the left gives such ties to the glyph. */
+    sMonoTf.r[1].w += 2.0f / (400.0f * 128.0f);
 
     C3D_RenderTarget *left = (C3D_RenderTarget *)gfx3dsTopTarget(0);
 
