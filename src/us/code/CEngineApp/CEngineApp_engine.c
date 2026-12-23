@@ -29,7 +29,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER/render_screen_overlay.CPP, Render_DrawTextLines, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/RENDER/render_screen_overlay.CPP, Render_DrawTextLines, with Turok 2's layouts. */
 #include "common.h"
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00292318.c, func_00292318, with Turok 2's layouts. */
 #include "common.h"
@@ -37,7 +37,7 @@
 #include "common.h"
 /* The port: the same through CEngineApp / CFrameData (structs/game.h, frame.h). */
 #include "structs/game.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80291074_de_8.c, func_8029311C_de.
+/* From a CC0 decomp of the same engine: src/func_80291074_de_8.c, func_8029311C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -51,11 +51,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER/80291054_10.CPP, func_80293904_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/RENDER/80291054_10.CPP, func_80293904_de, with Turok 2's layouts. */
 
 #include "common.h"
 #include "structs/controller.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER/80293A04.CPP, func_80293A20_de.
+/* From a CC0 decomp of the same engine: src/RENDER/80293A04.CPP, func_80293A20_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -65,7 +65,7 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/RENDER/80293A04_3.CPP, func_80294158_de.
+/* From a CC0 decomp of the same engine: src/RENDER/80293A04_3.CPP, func_80294158_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "globals/render.h"
 #include "structs/player.h"

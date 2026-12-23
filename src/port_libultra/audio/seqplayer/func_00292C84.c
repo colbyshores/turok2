@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/seqplayer_802B6BE4.c, func_802B1D24_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/seqplayer_802B6BE4.c, func_802B1D24_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

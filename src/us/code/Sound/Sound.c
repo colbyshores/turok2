@@ -9,7 +9,7 @@ void Sound__Initialize(void) {
 }
 #endif /* !TARGET_PORT */
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025D928_de_8.c, func_8025DE54_de.
+/* From a CC0 decomp of the same engine: src/func_8025D928_de_8.c, func_8025DE54_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

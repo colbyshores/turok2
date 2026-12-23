@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802B53FC_de_padding_B5FFC_21.c, func_802B6C6C_de.
+/* From a CC0 decomp of the same engine: src/func_802B53FC_de_padding_B5FFC_21.c, func_802B6C6C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

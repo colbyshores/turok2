@@ -1,5 +1,5 @@
 /* WRONG CUT: REAL __osPfsReleasePages size 0x1A0 (splat cut it into __osPfsReleasePages + func_00427A6C + func_00427B40). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/PFS/80446BD0_4.CPP, __osPfsReleasePages, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/SDK/PFS/80446BD0_4.CPP, __osPfsReleasePages, with Turok 2's layouts. */
 /* __osPfsReleasePages (libultra pfsdeletefile.c). */
 #include "rw/abu_types.h"
 

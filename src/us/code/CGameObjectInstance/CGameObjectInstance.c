@@ -1,4 +1,4 @@
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/CAMERA/80243A80_16.CPP, func_802466A0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/CAMERA/80243A80_16.CPP, func_802466A0_de, with Turok 2's layouts. */
 #include "common.h"
 #include "t2native.h"
 #include "structs/player.h"
@@ -25,7 +25,7 @@
 #include "globals/engine.h"
 #include "structs/region.h"
 #include "globals/collision.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/80246E34_2.CPP, func_802472F0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/particle/80246E34_2.CPP, func_802472F0_de, with Turok 2's layouts. */
 
 #include "common.h"
 #include "structs/particle_event.h"
@@ -34,11 +34,11 @@
 #include "globals/math.h"
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00247F08.c, func_00247F08, with Turok 2's layouts. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80246E44_de_7.c, func_802480F0_de.
+/* From a CC0 decomp of the same engine: src/func_80246E44_de_7.c, func_802480F0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/80246E34_3.CPP, func_802484B0_de, with Turok 2's layouts.
+/* After a CC0 decomp of the same engine, src/particle/80246E34_3.CPP, func_802484B0_de, with Turok 2's layouts.
  * Turok 2 poses the skeleton recursively, one bone per call, keeping its
  * scratch values in file statics (sPoseChildren-sPoseCeilingOverlap). */
 
@@ -46,7 +46,7 @@
 #include "globals/swoosh.h"
 #include "protos/ultra.h"
 #include "structs/model.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/particle/80246E34_6.CPP, func_8024A7A0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/particle/80246E34_6.CPP, func_8024A7A0_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/light.h"
 /* FAKEMATCH (round 22): 1 register pin (`register f32 py __asm__("$f1")`, missed by the round-21 scan);
@@ -54,7 +54,7 @@
  * field twice instead of py gives the same). */
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_0024AA08.c, func_0024AA08, with Turok 2's layouts. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/80246E34_8.CPP, func_8024B2D0_de.
+/* From a CC0 decomp of the same engine: src/particle/80246E34_8.CPP, func_8024B2D0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -63,54 +63,54 @@
  * CGameObjectInstance__TouchGeometry name the same "anim geometry" literal (GCC
  * shares a string only within a file), the file's whole .rodata. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80246E44_de_13.c, func_8024B3A8_de.
+/* From a CC0 decomp of the same engine: src/func_80246E44_de_13.c, func_8024B3A8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/80246E34_9.CPP, func_8024B53C_de.
+/* From a CC0 decomp of the same engine: src/particle/80246E34_9.CPP, func_8024B53C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "m2c_macros.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80246E44_de_14.c, func_8024B6A0_de.
+/* From a CC0 decomp of the same engine: src/func_80246E44_de_14.c, func_8024B6A0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "structs/gbi.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_2.c, func_8024BC94_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_2.c, func_8024BC94_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024BA6C_5.CPP, func_8024C104_de.
+/* From a CC0 decomp of the same engine: src/particle/8024BA6C_5.CPP, func_8024C104_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/8024BA6C_6.CPP, func_8024C664_de.
+/* From a CC0 decomp of the same engine: src/particle/8024BA6C_6.CPP, func_8024C664_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "structs/game.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_11.c, func_8024C8C4_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_11.c, func_8024C8C4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_12.c, func_8024C92C_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_12.c, func_8024C92C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_13.c, func_8024CA10_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_13.c, func_8024CA10_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_14.c, func_8024CB4C_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_14.c, func_8024CB4C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024BA7C_de_15.c, func_8024CC30_de.
+/* From a CC0 decomp of the same engine: src/func_8024BA7C_de_15.c, func_8024CC30_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8024D028_de.c, func_8024D028_de.
+/* From a CC0 decomp of the same engine: src/func_8024D028_de.c, func_8024D028_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -700,7 +700,7 @@ void CGameObjectInstance__AlignToGround(B10Obj *o) {
 const f32 sAlignToGroundMax_def __asm__("sAlignToGroundMax") = 1.0f;
 #endif
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/80246E34.CPP, func_8024715C_de.
+/* From a CC0 decomp of the same engine: src/particle/80246E34.CPP, func_8024715C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 union func_80203908_S3_U124;
@@ -967,7 +967,7 @@ void CGameObjectInstance__AdvanceAnimation(AnimActor *actor) {
 int T2Port_AnimEventsEnabled(void); /* port/game/t2actors.c */
 #endif
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/particle/80246E34_2.CPP, func_802476C8_de.
+/* From a CC0 decomp of the same engine: src/particle/80246E34_2.CPP, func_802476C8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 typedef struct AnimEventPair {

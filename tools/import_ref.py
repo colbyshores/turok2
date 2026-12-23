@@ -20,7 +20,7 @@ listed in build/manual/<tag>/MATCHED for tools/accept_manual.py.
 Usage:
     tools/import_ref.py references/rw_abu --tag abu \\
         --include include src --define VERSION_US_REV1 \\
-        --credit "AbuN64/ragewars-decomp (Turok: Rage Wars)" [--names a b ...]
+        --credit "a CC0 decomp of the same engine" [--names a b ...]
 """
 
 import argparse

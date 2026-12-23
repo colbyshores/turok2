@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80268CE0_de.c, func_80268CE0_de.
+/* From a CC0 decomp of the same engine: src/func_80268CE0_de.c, func_80268CE0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -23,8 +23,8 @@ void Render_SetCombineMode(u32 mode) {
  * reaches as a continuation of that pool. Render_DrawShadowQuad sits between the two
  * in .text, so it is in the file too. Render_DrawShadowQuad and Render_SetupMaterial are the
  * Rage Wars imports. */
-/* Render_DrawShadowQuad: from AbuN64/ragewars-decomp (Turok: Rage Wars), src/func_80268CE0_de.c, func_8026992C_de. */
-/* Render_SetupMaterial: after AbuN64/ragewars-decomp (Turok: Rage Wars), src/RENDER_3/80268160_12.CPP, func_80269A80_de, with Turok 2's layouts. */
+/* Render_DrawShadowQuad: from a CC0 decomp of the same engine, src/func_80268CE0_de.c, func_8026992C_de. */
+/* Render_SetupMaterial: after a CC0 decomp of the same engine, src/RENDER_3/80268160_12.CPP, func_80269A80_de, with Turok 2's layouts. */
 #include "common.h"
 #include "globals/game.h"
 #include "globals/engine.h"

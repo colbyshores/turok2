@@ -1,49 +1,49 @@
 /* cc1-flags: -quiet -G0 -mips3 -O2 -mgas -meb -mcpu=VR4300 -mno-fix4300 -mhard-float -mfp64 -msplit-addresses */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200500_de.c, func_80200568_de.
+/* From a CC0 decomp of the same engine: src/func_80200500_de.c, func_80200568_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200500_de.c, func_802005A0_de.
+/* From a CC0 decomp of the same engine: src/func_80200500_de.c, func_802005A0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/IO/80200568_2.CPP, func_802005DC_de.
+/* From a CC0 decomp of the same engine: src/IO/80200568_2.CPP, func_802005DC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "globals/hostio.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/IO/80200500_2.CPP, func_80200610_de, with Turok 2's layouts.
+/* After a CC0 decomp of the same engine, src/IO/80200500_2.CPP, func_80200610_de, with Turok 2's layouts.
  * (A non-matching draft there, which also fills the 16 memory ranges; Turok 2 only builds the TLB part.)
  * -msplit-addresses like the neighbouring debugger I/O code (HostIo_Delay); the do {} while (0) blocks
  * steer register allocation. */
 #include "common.h"
 #include "structs/memory.h"
 #include "m2c_macros.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200800_de.c, func_80200880_de.
+/* From a CC0 decomp of the same engine: src/func_80200800_de.c, func_80200880_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 /* Acclaim debugger I/O: copy from cartridge space (see HostIo_ReadBlock, its no-DMA twin). */
 #include "common.h"
 #include "protos/ultra.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200800_de_3.c, func_80200B14_de.
+/* From a CC0 decomp of the same engine: src/func_80200800_de_3.c, func_80200B14_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200800_de_4.c, func_80200C28_de.
+/* From a CC0 decomp of the same engine: src/func_80200800_de_4.c, func_80200C28_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/fuzzy/func_80200D18_de.c, func_80200D18_de.
+/* From a CC0 decomp of the same engine: src/fuzzy/func_80200D18_de.c, func_80200D18_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/IO/80200B14_2.CPP, func_80200E04_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/IO/80200B14_2.CPP, func_80200E04_de, with Turok 2's layouts. */
 
 #include "common.h"
 #include "ultra_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80200800_de_6.c, func_80200F98_de.
+/* From a CC0 decomp of the same engine: src/func_80200800_de_6.c, func_80200F98_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -51,14 +51,14 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/IO/io_hostmemory.CPP, func_802010D8_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/IO/io_hostmemory.CPP, func_802010D8_de, with Turok 2's layouts. */
 
 #include "common.h"
 /* From thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars): src/game/func_002012D8.c, func_002012D8.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/junk_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/IO/802013D8.CPP, func_802013D8_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/IO/802013D8.CPP, func_802013D8_de, with Turok 2's layouts. */
 
 #include "common.h"
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_002014A4.c, func_002014A4, with Turok 2's layouts. */

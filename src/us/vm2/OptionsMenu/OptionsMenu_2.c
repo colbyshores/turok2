@@ -10,14 +10,14 @@
 #include "structs/player.h"
 #include "globals/game.h"
 #include "structs/vector.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_8044421C_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_8044421C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "ultra_types.h"
 #include "structs/controller.h"
 #include "structs/list.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_80444314_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_80444314_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -29,11 +29,11 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_80444424_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_80444424_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_8044472C_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_8044472C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -43,7 +43,7 @@
 #include "common.h"
 /* The same code as OptionsMenu_ToggleWeaponSelect (the other module). */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030.CPP, func_80444C68_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030.CPP, func_80444C68_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "common.h"
 #include "globals/engine.h"

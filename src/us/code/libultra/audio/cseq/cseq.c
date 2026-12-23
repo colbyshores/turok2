@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra_inferred/802AD870_7.CPP, func_802AE030_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra_inferred/802AD870_7.CPP, func_802AE030_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -104,7 +104,7 @@ u32 __alCSeqGetTrackEvent(ALCSeq *seq, u32 index, ALEvent *event) {
     return 1;
 }
 
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/sdk/libgultra_inferred/802AD870_8.CPP,
+/* After a CC0 decomp of the same engine, src/sdk/libgultra_inferred/802AD870_8.CPP,
  * func_802AE290_de, with Turok 2's layouts. libultra's alCSeqNewMarker, with alCSeqNew_28F1F0 and
  * alCSeqNextEvent_28F1F0 inlined. */
 

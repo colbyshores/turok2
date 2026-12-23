@@ -3,7 +3,7 @@
 #include "protos/mtxf.h"
 #include "structs/collision.h"
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/AI/NAV/8027451C.CPP, func_802750B0_de.
+/* From a CC0 decomp of the same engine: src/AI/NAV/8027451C.CPP, func_802750B0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 extern void CVector3__Cross(CVector3 *, CVector3 *, CVector3 *);
@@ -57,7 +57,7 @@ CVector3 *CGameRegion__GetCeilingNormal(CVector3 *out, CGameRegion *node) {
     return out;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802744AC_de.c, func_8027525C_de.
+/* From a CC0 decomp of the same engine: src/func_802744AC_de.c, func_8027525C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/level_file.h"
@@ -427,7 +427,7 @@ CQuatern *CGameRegion__GetTiltRotation(CQuatern *out, CGameRegion *polygon) {
     return out;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802744AC_de_2.c, func_80275688_de.
+/* From a CC0 decomp of the same engine: src/func_802744AC_de_2.c, func_80275688_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -852,7 +852,7 @@ void UnpackScaledVec4(void *arg0) {
     fp[3] = (f32)ip[3] * scale;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802744AC_de_4.c, func_80275AA4_de.
+/* From a CC0 decomp of the same engine: src/func_802744AC_de_4.c, func_80275AA4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #ifdef TARGET_PORT

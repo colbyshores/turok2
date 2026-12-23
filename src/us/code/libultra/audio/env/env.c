@@ -6,7 +6,7 @@
 #include "common.h"
 #include "structs/libaudio.h"
 #include "globals/libaudio.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802B450C_de_9.c, func_802B4C7C_de.
+/* From a CC0 decomp of the same engine: src/func_802B450C_de_9.c, func_802B4C7C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -14,11 +14,11 @@
 #include "protos/ultra.h"
 /* FAKEMATCH (round 21 audit): an if/else whose two arms are the same code, kept
  * for the ROM's register allocation or layout; with one arm: _getRate: 1 of 148 words. */
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802B450C_de_9.c, func_802B4F68_de.
+/* From a CC0 decomp of the same engine: src/func_802B450C_de_9.c, func_802B4F68_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802B450C_de_9.c, func_802B51B8_de.
+/* From a CC0 decomp of the same engine: src/func_802B450C_de_9.c, func_802B51B8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802BA210_de_20.c, func_802BA210_de.
+/* From a CC0 decomp of the same engine: src/func_802BA210_de_20.c, func_802BA210_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

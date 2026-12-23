@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra_inferred/802B54A0_3.CPP, func_802B0A90_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra_inferred/802B54A0_3.CPP, func_802B0A90_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "common.h"
 #include "globals/strings.h"

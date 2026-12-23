@@ -7,7 +7,7 @@
 #include "common.h"
 #include "structs/game.h"
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80243A90_de_9.c, func_802458D8_de.
+/* From a CC0 decomp of the same engine: src/func_80243A90_de_9.c, func_802458D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

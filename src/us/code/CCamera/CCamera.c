@@ -19,7 +19,7 @@ void CIntelligence__Init(Unk0027BD10 *arg0) {
     arg0->unk12 = -1;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80231F6C_de_13.c, func_802337D0_de.
+/* From a CC0 decomp of the same engine: src/func_80231F6C_de_13.c, func_802337D0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

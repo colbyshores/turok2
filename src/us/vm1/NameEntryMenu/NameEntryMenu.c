@@ -84,7 +84,7 @@ void NameEntryMenu_Init(Menu *menu) {
     gNameEntries[index].length = 8 - spaces;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80445964_de_7.c, func_80445964_de.
+/* From a CC0 decomp of the same engine: src/func_80445964_de_7.c, func_80445964_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

@@ -1497,7 +1497,7 @@ void CScene__UnloadLevel_2(LevelState *level) {
     CCache__Deallocate(0, level->handleC8);
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8044D668_de.c, func_8044D804_de.
+/* From a CC0 decomp of the same engine: src/func_8044D668_de.c, func_8044D804_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

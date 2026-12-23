@@ -1,13 +1,13 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/code_802B7520_5.c, func_802B2650_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/code_802B7520_5.c, func_802B2650_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "globals/libaudio.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/code_802B7520_5.c, func_802B2780_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/code_802B7520_5.c, func_802B2780_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/code_802B7520_6.c, func_802B2BBC_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/code_802B7520_6.c, func_802B2BBC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

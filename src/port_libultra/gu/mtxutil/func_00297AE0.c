@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/lib_802BB630/802BBC50.CPP, func_802B6B80_de.
+/* From a CC0 decomp of the same engine: src/sdk/lib_802BB630/802BBC50.CPP, func_802B6B80_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 typedef unsigned char u8;

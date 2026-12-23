@@ -1,31 +1,31 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_6.c, func_80259260_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_6.c, func_80259260_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "common.h"
 #include "structs/sound.h"
 #include "m2c_macros.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_80259784_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_80259784_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_802598B4_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_802598B4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_80259918_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_80259918_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_80259988_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_80259988_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_802599EC_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_802599EC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802591A0_de_7.c, func_80259A50_de.
+/* From a CC0 decomp of the same engine: src/func_802591A0_de_7.c, func_80259A50_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -272,7 +272,7 @@ Node *SndQueue_Unlink(Node *arg0) {
     return arg0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/AUDIO/80259280_5.CPP, func_802596B4_de.
+/* From a CC0 decomp of the same engine: src/AUDIO/80259280_5.CPP, func_802596B4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #ifndef TARGET_PORT

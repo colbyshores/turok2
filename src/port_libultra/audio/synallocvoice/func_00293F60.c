@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/synaddplayer.c, func_802B3000_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/synaddplayer.c, func_802B3000_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "common.h"
 #include "structs/libaudio.h"

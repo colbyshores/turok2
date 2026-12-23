@@ -1,4 +1,4 @@
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/ANIM/80285290.CPP, func_802852C0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/ANIM/80285290.CPP, func_802852C0_de, with Turok 2's layouts. */
 
 #include "common.h"
 

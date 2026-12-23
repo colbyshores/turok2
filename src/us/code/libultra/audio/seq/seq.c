@@ -262,7 +262,7 @@ s16 __alSeqReadShort(u8 **arg0) {
     return (hi << 8) | lo;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/sdk/libgultra/part_800C7F20/code_802B6F50_2.c, func_802B23F4_de.
+/* From a CC0 decomp of the same engine: src/sdk/libgultra/part_800C7F20/code_802B6F50_2.c, func_802B23F4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

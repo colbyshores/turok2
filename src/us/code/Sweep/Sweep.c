@@ -404,7 +404,7 @@ typedef struct {
     f32 key;
 } SortItem;
 s32 Collision_CompareInstanceHits(SortItem *arg0, SortItem *arg1);
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8023F43C_de_7.c, func_802405FC_de.
+/* From a CC0 decomp of the same engine: src/func_8023F43C_de_7.c, func_802405FC_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

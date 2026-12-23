@@ -1,5 +1,5 @@
 /* WRONG CUT: REAL __osPfsDeclearPage size 0x1CC (splat cut it into __osPfsDeclearPage + func_00427610 + func_004276A0). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/PFS/80446BD0_4.CPP, func_80446324_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/SDK/PFS/80446BD0_4.CPP, func_80446324_de, with Turok 2's layouts. */
 /* __osPfsDeclearPage (libultra pfsallocatefile.c). */
 #include "rw/abu_types.h"
 

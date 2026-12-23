@@ -1,4 +1,4 @@
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/UTIL/802C09A0.CPP, func_802BB8B0_de.
+/* From a CC0 decomp of the same engine: src/UTIL/802C09A0.CPP, func_802BB8B0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -49,7 +49,7 @@ void __osTimerInterrupt(void)
     }
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802BB6C0_de_18.c, func_802BB9F8_de.
+/* From a CC0 decomp of the same engine: src/func_802BB6C0_de_18.c, func_802BB9F8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

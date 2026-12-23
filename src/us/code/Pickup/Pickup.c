@@ -373,7 +373,7 @@ CPickupRow18 *Pickup_FindHealthEntry(s32 id) {
     return ((void *)0);
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802AADCC_de_9.c, func_802AC9B8_de.
+/* From a CC0 decomp of the same engine: src/func_802AADCC_de_9.c, func_802AC9B8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

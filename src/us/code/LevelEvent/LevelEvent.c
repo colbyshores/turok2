@@ -77,7 +77,7 @@ void LevelEvent_Fire(LevelEvent *event) {
 #include "protos/game.h"
 
 struct Trigger;
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802773D4_de_15.c, func_80278E7C_de.
+/* From a CC0 decomp of the same engine: src/func_802773D4_de_15.c, func_80278E7C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

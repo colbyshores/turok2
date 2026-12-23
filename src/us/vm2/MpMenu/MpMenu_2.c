@@ -12,7 +12,7 @@
 #include "common.h"
 #include "globals/menu_text.h"
 #include "structs/menu.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/OVLGAME/8043D54C_4.CPP, func_8043DE50_de.
+/* From a CC0 decomp of the same engine: src/OVLGAME/8043D54C_4.CPP, func_8043DE50_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -20,14 +20,14 @@
  * it, docs/VMASM.md), with the second module's names. */
 #include "common.h"
 #include "structs/vector.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/MISC/8043DF84.CPP, func_8043DFC8_de.
+/* From a CC0 decomp of the same engine: src/MENU/MISC/8043DF84.CPP, func_8043DFC8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "ultra_types.h"
 #include "structs/player_options.h"
 #include "structs/list.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/MISC/8043DF84.CPP, func_8043E05C_de.
+/* From a CC0 decomp of the same engine: src/MENU/MISC/8043DF84.CPP, func_8043E05C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -1243,7 +1243,7 @@ s32 TeamBloodMenu_CrosshairsLabel_2(MenuItem *item) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MULTI/8043E9A8.CPP, func_8043E830_de.
+/* From a CC0 decomp of the same engine: src/MULTI/8043E9A8.CPP, func_8043E830_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Menu callback: toggle the option selected by arg0[0]. */

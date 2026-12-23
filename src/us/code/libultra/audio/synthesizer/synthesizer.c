@@ -84,7 +84,7 @@ void alSynNew(ALSynth *drvr, ALSynConfig *c)
     drvr->heap = hp;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8025D928_de_12.c, func_802B3A44_de.
+/* From a CC0 decomp of the same engine: src/func_8025D928_de_12.c, func_802B3A44_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

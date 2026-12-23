@@ -5,7 +5,7 @@
 #include "protos/menu.h"
 #include "protos/player.h"
 #include "structs/menu.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80443868_2.CPP, func_80443844_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80443868_2.CPP, func_80443844_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"

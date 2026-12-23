@@ -7,56 +7,56 @@
 #include "rw/junk_types.h"
 #include "structs/controller.h"
 #include "globals/controller.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/PAK/80403BCC.CPP, func_804041F0_de.
+/* From a CC0 decomp of the same engine: src/MENU/PAK/80403BCC.CPP, func_804041F0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
 #include "ultra_types.h"
 /* one function 0x00425BC0-0x00425E74 (size 0x2B4); splat cut its tail into func_00425D94. MATCHES with that size (twin of Pak_WriteNote_2). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC.CPP, func_804042F0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC.CPP, func_804042F0_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_6.CPP, func_8040458C_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_6.CPP, func_8040458C_de, with Turok 2's layouts. */
 /* WRONG CUT: the real function is 0x00425E74-0x00426064 (size 0x1F0, 124 words); splat cut its tail (the two text-decoding loops and the
  * epilogue) off as func_00425F84 (0x00425F84, 0xE0, listed in part x4). All 124 words match (checked over the real extent).
  * First-module copy of src/us/code/Pak_FindNote_2.c. */
 #include "common.h"
 /* WRONG CUT: REAL Pak_DeleteNote size 0x100 (splat cut it into Pak_DeleteNote + func_00426084). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_6.CPP, func_80404858_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_6.CPP, func_80404858_de, with Turok 2's layouts. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80403E90_de_5.c, func_80404D84_de.
+/* From a CC0 decomp of the same engine: src/func_80403E90_de_5.c, func_80404D84_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "protos/cache.h"
 /* WRONG CUT: REAL Pak_FreeDirectory size 0x4C (splat cut its last word into func_0042647C). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_7.CPP, func_80404DDC_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_7.CPP, func_80404DDC_de, with Turok 2's layouts. */
 #include "common.h"
 #include "structs/cache.h"
 /* WRONG CUT: REAL Pak_ProbeSlot size 0xDC (splat cut it into Pak_ProbeSlot + func_004264B4 + func_004264D0). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_7.CPP, func_80404E28_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_7.CPP, func_80404E28_de, with Turok 2's layouts. */
 #include "common.h"
 /* WRONG CUT: REAL Pak_ReadNote size 0x15C (splat cut it into Pak_ReadNote + func_0042662C + func_004266C0). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_6.CPP, func_80404958_read, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_6.CPP, func_80404958_read, with Turok 2's layouts. */
 #include "common.h"
 #include "globals/menu_text.h"
 /* WRONG CUT: REAL Pak_CountEmptyNotes size 0x94 (splat cut it into Pak_CountEmptyNotes + func_00426734). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_8.CPP, func_804050CC_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_8.CPP, func_804050CC_de, with Turok 2's layouts. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80403E90_de_6.c, func_80405160_de.
+/* From a CC0 decomp of the same engine: src/func_80403E90_de_6.c, func_80405160_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80403E90_de_6.c, func_804051D4_de.
+/* From a CC0 decomp of the same engine: src/func_80403E90_de_6.c, func_804051D4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. Over
  * globals/pak.h (round 29, part r2: gPakFileSystems as OSPfs, the host's size too). */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80403E90_de_6.c, func_80405290_de.
+/* From a CC0 decomp of the same engine: src/func_80403E90_de_6.c, func_80405290_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. Over
  * globals/pak.h (round 29, part r2: gPakFileSystems as OSPfs, the host's size too). */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80403E90_de_6.c, func_804053E0_de.
+/* From a CC0 decomp of the same engine: src/func_80403E90_de_6.c, func_804053E0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -66,16 +66,16 @@
 #include "common.h"
 /* WRONG CUT: REAL Pak_DecodeText size 0x4C (splat cut it into Pak_DecodeText + func_00426CAC). */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC.CPP, func_804042F0_encode, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC.CPP, func_804042F0_encode, with Turok 2's layouts. */
 #include "common.h"
 /* WRONG CUT: REAL Str_Compare size 0x38 (splat cut it into Str_Compare + func_00426D5C). */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8029F888_de_2.c, func_802A0294_de.
+/* From a CC0 decomp of the same engine: src/func_8029F888_de_2.c, func_802A0294_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 #include "m2c_macros.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8029F888_de_2.c, func_802A08B8_de.
+/* From a CC0 decomp of the same engine: src/func_8029F888_de_2.c, func_802A08B8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -83,16 +83,16 @@
 #include "common.h"
 /* WRONG CUT: REAL Str_CompareN size 0x48 (splat cut it into Str_CompareN + func_00426FC4). */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8029F888_de_2.c, func_802A03F4_de.
+/* From a CC0 decomp of the same engine: src/func_8029F888_de_2.c, func_802A03F4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8029F888_de_2.c, func_802A0444_de.
+/* From a CC0 decomp of the same engine: src/func_8029F888_de_2.c, func_802A0444_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
 /* WRONG CUT: REAL Pak_SaveNoteVerified size 0x278 (splat cut it into Pak_SaveNoteVerified + func_004263A0). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/PAK/80403BCC_6.CPP, func_80404958_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/PAK/80403BCC_6.CPP, func_80404958_de, with Turok 2's layouts. */
 #include "common.h"
 #include "globals/strings.h"
 

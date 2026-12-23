@@ -126,7 +126,7 @@ void Controller_Service(void) {
     }
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802636B0_de_7.c, func_80263C24_de.
+/* From a CC0 decomp of the same engine: src/func_802636B0_de_7.c, func_80263C24_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

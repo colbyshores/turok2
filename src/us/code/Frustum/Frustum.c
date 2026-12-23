@@ -37,7 +37,7 @@ void Frustum_FromCorners(Plane *planes, CVector3 *eye, CVector3 *c0, CVector3 *c
     planes[5].d = planes[5].n.x * eye->x + planes[5].n.y * eye->y + planes[5].n.z * eye->z;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_80295FF4_de_8.c, func_80296878_de.
+/* From a CC0 decomp of the same engine: src/func_80295FF4_de_8.c, func_80296878_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

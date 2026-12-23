@@ -40,7 +40,7 @@ DEFERRED s32 SingleMenu_Load(s32 arg0, Menu *arg1) {
     return 1;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043E830_de.c, func_8043EA4C_de.
+/* From a CC0 decomp of the same engine: src/func_8043E830_de.c, func_8043EA4C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -120,7 +120,7 @@ DEFERRED s32 TitleMenu_MultiUpdate(s32 arg0, Menu *arg1) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MULTI/8043E9A8_4.CPP, func_8043EBE4_de.
+/* From a CC0 decomp of the same engine: src/MULTI/8043E9A8_4.CPP, func_8043EBE4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 

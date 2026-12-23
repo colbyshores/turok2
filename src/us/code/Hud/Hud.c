@@ -340,7 +340,7 @@ void COnScreen__SelectFont3(void) {
     if (COnScreen__GetFontTexture() != NULL) gLoadedFont = 3;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802A7AA4_de_3.c, func_802A8710_de.
+/* From a CC0 decomp of the same engine: src/func_802A7AA4_de_3.c, func_802A8710_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -610,7 +610,7 @@ void Hud_GetImageFrame(FrameTable **ptable, s32 frame, void **pdata, u8 *pbyte);
 void Hud_DrawI4BlockScaled(void *pTexture, f32 XPos, f32 YPos, int TextureWidth, int TextureHeight, f32 ScaleX, f32 ScaleY);
 
 /* The next block: past the data of this one (`size` bytes), then its header. */
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_802A7AA4_de_5.c, func_802A9EE8_de.
+/* From a CC0 decomp of the same engine: src/func_802A7AA4_de_5.c, func_802A9EE8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 void Hud_DrawI4BlockScaled(void *pTexture, f32 XPos, f32 YPos, int TextureWidth, int TextureHeight, f32 ScaleX, f32 ScaleY) {
     T2R_HudDrawTile(0, pTexture, NULL, TextureWidth, TextureHeight, XPos, YPos,

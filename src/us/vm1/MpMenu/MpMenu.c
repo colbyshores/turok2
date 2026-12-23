@@ -286,7 +286,7 @@ void Menu_ClaimPressingController(func_80250BD4_S1 *arg0) {
     Music_RestoreVolume();
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043E134_de.c, func_8043DEF8_de.
+/* From a CC0 decomp of the same engine: src/func_8043E134_de.c, func_8043DEF8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -797,7 +797,7 @@ s32 TeamMenu_ChooseRed(s32 arg0, Menu *arg1) {
     return 1;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* game options block; Turok 2 keeps this option as a signed byte at +0x25 */
@@ -819,7 +819,7 @@ s32 FragTagMenu_TimeLimitLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 s32 FragTagMenu_StepTagLimit(void *first, void *second) {
@@ -840,7 +840,7 @@ s32 FragTagMenu_TagLimitLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Turok 2: the option lives at +0x27 of this options block (s8). */
@@ -980,7 +980,7 @@ s32 MpMenu_PlayerSpeedLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Options block; Turok 2 keeps this option as a signed byte at 0x20. */
@@ -1002,7 +1002,7 @@ s32 BloodLustMenu_TimeLimitLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 s32 BloodLustMenu_StepFragLimit(void *first, void *second) {
@@ -1144,7 +1144,7 @@ s32 BloodLustMenu_CrosshairsLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 s32 TeamBloodMenu_StepTimeLimit(void *first, void *second) {
@@ -1165,7 +1165,7 @@ s32 TeamBloodMenu_TimeLimitLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
+/* From a CC0 decomp of the same engine: src/MENU/ITEMS/80444030_6.CPP, func_804446D8_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 s32 TeamBloodMenu_StepFragLimit(void *first, void *second) {
     GameSettings *game = &gEngineApp_m_Settings;
@@ -1304,7 +1304,7 @@ s32 TeamBloodMenu_CrosshairsLabel(MenuItem *a) {
     return 0;
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MULTI/8043E9A8.CPP, func_8043E830_de.
+/* From a CC0 decomp of the same engine: src/MULTI/8043E9A8.CPP, func_8043E830_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Menu callback: toggle the option selected by arg0[0]. */

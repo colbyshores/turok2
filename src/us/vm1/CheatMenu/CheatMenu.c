@@ -250,7 +250,7 @@ void EnterCheatMenu_DrawTextField(void *menu, MenuItemLayout *item, void *arg2, 
     MenuItem_DrawText(menu, item, arg2, win);
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8043C688_de_11.c, func_8043CB30_de.
+/* From a CC0 decomp of the same engine: src/func_8043C688_de_11.c, func_8043CB30_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"

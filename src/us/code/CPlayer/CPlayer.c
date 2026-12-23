@@ -67,16 +67,16 @@ void CCache__Unlock(s32, struct CMemEntry *);
 #include "common.h"
 #include "structs/player_options.h"
 #include "globals/math.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/TEAM/80217388_4.CPP, func_80217928_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/TEAM/80217388_4.CPP, func_80217928_de, with Turok 2's layouts. */
 
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/TEAM/80217388_4.CPP, func_80217B3C_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/TEAM/80217388_4.CPP, func_80217B3C_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/TEAM/80217388_6.CPP, func_80217D74_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/TEAM/80217388_6.CPP, func_80217D74_de, with Turok 2's layouts. */
 
 #include "common.h"
 #include "globals/menu.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/MENU/TEAM/80217388_6.CPP, func_802181FC_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/MENU/TEAM/80217388_6.CPP, func_802181FC_de, with Turok 2's layouts. */
 
 #include "common.h"
 /* One source file from CBarrel__OpenWheel to CPlayer__Update (at least: the file
@@ -92,15 +92,15 @@ void CCache__Unlock(s32, struct CMemEntry *);
  * share one WeaponInfo. CPlayer__Update is after Rage Wars (func_80220ED4_de). */
 #include "common.h"
 #include "globals/collision.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_11.CPP, func_802233F0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_11.CPP, func_802233F0_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_12.CPP, func_802238E0_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_12.CPP, func_802238E0_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_15.CPP, func_80224408_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_15.CPP, func_80224408_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_16.CPP, func_8022470C_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_16.CPP, func_8022470C_de, with Turok 2's layouts. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_17.CPP, func_80224C4C_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_17.CPP, func_80224C4C_de, with Turok 2's layouts. */
 #include "common.h"
 /* After thejunkman9000/Turok-Rage-Wars-Decomp (Turok: Rage Wars), src/game/func_00225D10.c, func_00225D10, with Turok 2's layouts (names from AbuN64/ragewars-decomp, WEAPONS/80225D10.CPP). */
 /* A player travelling to a target: turn toward it and follow a parabola. */
@@ -114,7 +114,7 @@ void CCache__Unlock(s32, struct CMemEntry *);
 #include "common.h"
 #include "protos/list.h"
 #include "protos/iset.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/WEAPONS/80225D10_9.CPP, func_8022A170_de.
+/* From a CC0 decomp of the same engine: src/WEAPONS/80225D10_9.CPP, func_8022A170_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
@@ -142,38 +142,38 @@ void CCache__Unlock(s32, struct CMemEntry *);
 #include "common.h"
 /* Cut fixed in versions/cuts.us.txt: CPlayer__GetMaxAmmo really is 0x253AC0-0x253B54 (0x94 bytes, with the trailing nop): splat split it at its loop head as func_00253AD4. */
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/80225D10_10.CPP, func_8022ADBC_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/80225D10_10.CPP, func_8022ADBC_de, with Turok 2's layouts. */
 
 #include "structs/game_object.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/WEAPONS/80225D10_10.CPP, func_8022ADF0_de.
+/* From a CC0 decomp of the same engine: src/WEAPONS/80225D10_10.CPP, func_8022ADF0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/GFX/TEXT/8022BA90_3.CPP, func_8022C2B4_de.
+/* From a CC0 decomp of the same engine: src/GFX/TEXT/8022BA90_3.CPP, func_8022C2B4_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "globals/render.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/MENU/TEAM/80217388_7.CPP, func_8021836C_de.
+/* From a CC0 decomp of the same engine: src/MENU/TEAM/80217388_7.CPP, func_8021836C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "globals/player.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8022BAA0_de_4.c, func_8022C67C_de.
+/* From a CC0 decomp of the same engine: src/func_8022BAA0_de_4.c, func_8022C67C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SOUND/8022C894.CPP, func_8022CC34_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/SOUND/8022C894.CPP, func_8022CC34_de, with Turok 2's layouts. */
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SOUND/8022C894.CPP, func_8022CE78_de.
+/* From a CC0 decomp of the same engine: src/SOUND/8022C894.CPP, func_8022CE78_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SOUND/8022C894_2.CPP, func_8022D040_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/SOUND/8022C894_2.CPP, func_8022D040_de, with Turok 2's layouts. */
 #include "common.h"
 /* Menu state: the current player pointer is the word at 0x20 (gEngineApp_m_Game_m_PlayerList_m_ActiveList_m_pHead). */
 #include "globals/menu_desc.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SOUND/8022C894_4.CPP, func_8022DB04_de.
+/* From a CC0 decomp of the same engine: src/SOUND/8022C894_4.CPP, func_8022DB04_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "common.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/SOUND/8022C894_5.CPP, func_8022E0B0_de.
+/* From a CC0 decomp of the same engine: src/SOUND/8022C894_5.CPP, func_8022E0B0_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "structs/game_object.h"
@@ -190,11 +190,11 @@ void CCache__Unlock(s32, struct CMemEntry *);
 /* The port: on the scene's CDLightSet and CDLight members (the N64 offsets 0xC..0x16 of the
  * light are 0x18..0x22 on the host); the ROM light is a pointer. */
 #include "structs/particle.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8022E948_de.c, func_8022EA3C_de.
+/* From a CC0 decomp of the same engine: src/func_8022E948_de.c, func_8022EA3C_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/func_8022E948_de.c, func_8022EF04_de.
+/* From a CC0 decomp of the same engine: src/func_8022E948_de.c, func_8022EF04_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 #include "rw/abu_types.h"
@@ -3717,7 +3717,7 @@ void CPlayer__UpdateWeaponSet(CPlayer *player) {
     }
 }
 
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/WEAPONS/8021CD70_8.CPP, func_80220ED4_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/WEAPONS/8021CD70_8.CPP, func_80220ED4_de, with Turok 2's layouts. */
 
 #include "structs/region.h" /* CRegionInfo: what the actor stands in (GameObject_GetRegionInfo) */
 typedef struct Controller_24C47C {
@@ -7478,7 +7478,7 @@ f32 Actor_GetHeightOrDefault(LevelActor *arg0) {
     }
 }
 
-/* From AbuN64/ragewars-decomp (Turok: Rage Wars): src/WEAPONS/80225D10_10.CPP, func_8022AE28_de.
+/* From a CC0 decomp of the same engine: src/WEAPONS/80225D10_10.CPP, func_8022AE28_de.
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 
 /* Turok 2: position 0x4 and region 0x10 (Rage Wars 0x8 / 0x14). */

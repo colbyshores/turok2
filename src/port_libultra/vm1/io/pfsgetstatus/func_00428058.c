@@ -1,5 +1,5 @@
 /* WRONG CUT: REAL __osPfsRequestOneChannel size 0x8C (splat cut it into __osPfsRequestOneChannel + func_00428080). */
-/* After AbuN64/ragewars-decomp (Turok: Rage Wars), src/SDK/PFS/80446BD0_10.CPP, func_80446E58_de, with Turok 2's layouts. */
+/* After a CC0 decomp of the same engine, src/SDK/PFS/80446BD0_10.CPP, func_80446E58_de, with Turok 2's layouts. */
 /* __osPfsRequestOneChannel (libultra pfsgetstatus.c). */
 #include "rw/abu_types.h"
 #include "globals/libultra.h"
