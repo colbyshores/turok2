@@ -194,38 +194,36 @@ static void swapProfile(u8 *p) {
 }
 
 /* The note image Pak_SaveNoteVerified writes for `data` (size bytes): big-endian with its checksum
- * over the big-endian bytes. Returns data itself when nothing is swapped (a big-endian host, or a
- * note that is not one of the two records). The image lives until the next call. */
+ * over the big-endian bytes, filled up to a whole page. Returns data itself on a big-endian host. The image
+ * lives until the next call. */
 void *T2Save_ToPak(void *data, s32 size) {
     static u8 *sImage;
     static s32 sCap;
     u8 *p = (u8 *) data;
+    s32 blocks = (size + 0xFF) & ~0xFF;     /* Pak_WriteNote writes whole 256-byte pages: the rest of the last one is 0 */
     u32 total;
 
     if (!T2Save_Swapping() || size <= 0) {
         return data;
     }
-    if (size > sCap) {
+    if (blocks > sCap) {
         free(sImage);
-        sImage = (u8 *) malloc(size);
-        sCap = (sImage != NULL) ? size : 0;
+        sImage = (u8 *) malloc(blocks);
+        sCap = (sImage != NULL) ? blocks : 0;
         if (sImage == NULL) {
             return data;
         }
     }
+    memcpy(sImage, p, size);
+    memset(sImage + size, 0, blocks - size);
     if (size == (s32) sizeof(PakProfile)) {
-        memcpy(sImage, p, size);
         swapProfile(sImage);
         wr32(sImage + 0x14, Crc32_Compute(sImage, 0x14, 4), 1);
-        return sImage;
-    }
-    if (size >= SAVE_HEADER && checkSave(p, size, 0, &total) && total == (u32) size) {
-        memcpy(sImage, p, size);
+    } else if (size >= SAVE_HEADER && checkSave(p, size, 0, &total) && total == (u32) size) {
         swapSave(sImage, total - SAVE_HEADER, 0);
         wr32(sImage + total - 4, Crc32_Compute(sImage, total - 4, 0xB), 1);
-        return sImage;
     }
-    return data;
+    return sImage;
 }
 
 /* After Pak_ReadNote: dst holds size bytes of a note as the pak has them; turns a big-endian
