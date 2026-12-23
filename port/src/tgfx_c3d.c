@@ -4100,6 +4100,7 @@ static int c3d_clip_tri_sh(const float d[3], C3dCutVert out[4])
     }
     return (np >= 3) ? np : 0;
 }
+static int s_cut_lit;       /* the mesh being cut is lit: cn holds a signed normal and an alpha */
 static int c3d_round_i(float v) { return (int)(v + (v >= 0.0f ? 0.5f : -0.5f)); }
 static void c3d_cut_lerp_n64(TGfxVtxN64 *o, const TGfxVtxN64 *a, const TGfxVtxN64 *b, float f)
 {
@@ -4111,8 +4112,12 @@ static void c3d_cut_lerp_n64(TGfxVtxN64 *o, const TGfxVtxN64 *a, const TGfxVtxN6
     o->z = (int16_t) c3d_round_i((float)a->z + f * (float)(b->z - a->z));
     o->s = (int16_t) c3d_round_i((float)a->s + f * (float)(b->s - a->s));
     o->t = (int16_t) c3d_round_i((float)a->t + f * (float)(b->t - a->t));
-    for (k = 0; k < 4; k++)
-        o->cn.rgba[k] = (uint8_t)((float)a->cn.rgba[k] + f * ((float)b->cn.rgba[k] - (float)a->cn.rgba[k]) + 0.5f);
+    for (k = 0; k < 4; k++) {
+        if (s_cut_lit && k < 3)
+            o->cn.nrm[k] = (int8_t) c3d_round_i((float)a->cn.nrm[k] + f * (float)(b->cn.nrm[k] - a->cn.nrm[k]));
+        else
+            o->cn.rgba[k] = (uint8_t)((float)a->cn.rgba[k] + f * ((float)b->cn.rgba[k] - (float)a->cn.rgba[k]) + 0.5f);
+    }
     o->flag = 1;
 }
 static void c3d_cut_lerp_dyn(TGfxVtxDyn *o, const TGfxVtxDyn *a, const TGfxVtxDyn *b, float f)
@@ -4132,7 +4137,7 @@ static void c3d_cut_lerp_dyn(TGfxVtxDyn *o, const TGfxVtxDyn *a, const TGfxVtxDy
  * `out` (capacity outcap, sized ni*2+6 for the all-quad worst case). Returns vertices written (a
  * multiple of 3); *out_behind_tris gets the count of wholly-behind triangles dropped. */
 static int c3d_clip_mesh_object(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *exp, int ni,
-                                const float *mp, int *out_behind_tris)
+                                const float *mp, float margin, int *out_behind_tris)
 {
     int t, n = 0, behind = 0;
     for (t = 0; t + 2 < ni; t += 3) {
@@ -4142,7 +4147,7 @@ static int c3d_clip_mesh_object(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *e
         int idx[6], nf, k, np;
         for (k = 0; k < 3; k++) {
             c3d_clip_xform(c[k], mp, (float)v[k].x, (float)v[k].y, (float)v[k].z);
-            d[k] = c[k][2] + c[k][3] * (1.0f + TGFX_NEAR_GB);
+            d[k] = c[k][2] + c[k][3] * (1.0f + TGFX_NEAR_GB) - margin;
         }
         if (d[0] < 0.0f && d[1] < 0.0f && d[2] < 0.0f) { behind++; continue; }
         if (d[0] >= 0.0f && d[1] >= 0.0f && d[2] >= 0.0f) {
@@ -4241,7 +4246,7 @@ static int c3d_clip_dyn_shell(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, 
 /* The same part of a mesh, in the mesh's own s16 format, so that lighting and texgen stay the shader's. Rounding a cut
  * vertex to s16 can move its w by up to half a unit per axis: the eye plane moves out by that much, and no vertex ends up
  * behind the eye. */
-static int c3d_clip_mesh_shell(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *v, int nv, const float *mp)
+static int c3d_clip_mesh_shell(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *v, int nv, const float *mp, float margin)
 {
     const float eye = TGFX_EYE_W + 0.5f * (fabsf(mp[3]) + fabsf(mp[7]) + fabsf(mp[11]));
     int t, n = 0;
@@ -4257,7 +4262,7 @@ static int c3d_clip_mesh_shell(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *v,
             for (k = 0; k < np; k++) {
                 float c[4];
                 c3d_clip_xform(c, mp, (float) in[k].x, (float) in[k].y, (float) in[k].z);
-                d[k] = pass ? c[3] - eye : -(c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
+                d[k] = pass ? c[3] - eye : margin - (c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
             }
             for (k = 0; k < np; k++) {
                 const int k2 = (k + 1) % np;
@@ -4368,7 +4373,7 @@ static int c3d_nearclip_object_selftest(void)
     for (k = 0; k < 15; k++) din[k].z = (float) in[k].z;
 
     /* ---- pass 1: mpq — counts, drop, fan geometry, the true D = 0 boundary ---- */
-    nc  = c3d_clip_mesh_object(out,  96, in,  15, mpq, &mb);
+    nc  = c3d_clip_mesh_object(out,  96, in,  15, mpq, 0.0f, &mb);
     dnc = c3d_clip_dyn_object(dout, 96, din, 15, mpq, &db);
     checks += 6;
     if (nc  != want_out) fails++;                  /* mesh counts */
@@ -4418,7 +4423,7 @@ static int c3d_nearclip_object_selftest(void)
      * The two minima are also the measurement of the difference between the transports: the dyn cut lands
      * ON the plane (minD ~ 0) and the mesh cut lands a whole int16 step off it (minD ~ -0.37 here), which
      * is exactly why this path is an APPROXIMATION of GL's float cut and not bit-identical to it. */
-    nc2  = c3d_clip_mesh_object(out,  96, in,  15, mpo, &mb);
+    nc2  = c3d_clip_mesh_object(out,  96, in,  15, mpo, 0.0f, &mb);
     dnc2 = c3d_clip_dyn_object(dout, 96, din, 15, mpo, &db);
     checks += 8;
     if (nc2 != want_out2) fails++;
@@ -4521,11 +4526,8 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
      * a corner case: `findings/pd-revision-3-native-near-clip.md` §census has warp 6000 at
      * **35/126 draws fully behind** (and 12/126 straddling), warp 2000 at 0 behind / 1 straddle.
      *
-     * BEHIND is EXACT, not conservative: every one of the 8 AABB corners fails z + w*(1+GB) >= 0, and
-     * the predicate is linear over the convex hull, so every triangle inside it is entirely outside
-     * the near plane and cannot produce a visible fragment. Dropping it is therefore a pure draw cut,
-     * and it is the same predicate (tgfx_mesh_near_state -> tgfx_clip_near_tri, tgfx_common.c) the GL
-     * arm takes — one implementation, two consumers.
+     * BEHIND is EXACT, not conservative: all 8 AABB corners lie behind the EYE plane (w < TGFX_EYE_W), and w is
+     * linear over the box, so nothing in it can be seen. What lies between the eye and the near plane is drawn (D-33-1).
      *
      * STRADDLE is now CUT on the CPU (todo-23 F5), not merely counted. The straddling triangles are cut
      * on the same plane and re-submitted in OBJECT space (c3d_clip_mesh_object, above) — the affine
@@ -4587,13 +4589,17 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
     int nsubmit = ni, use_retained = (me->exp != NULL);
     if (straddle) {
         int behind_tris = 0, nc, want = ni * 3 + 6;     /* the shell part: up to 5 corners a triangle */
+        /* Both pieces are cut this far in front of the near plane: a cut vertex rounded to s16 must not land behind it,
+         * or the PICA clips it off the main piece and a crack shows between the two. */
+        const float margin = c3d_clip_requant_tol(mp);
+        s_cut_lit = mat && (mat->key.flags & TGFX_MF_LIGHTING) != 0;
         if (want > s_clipn64_cap) {
             TGfxVtxN64 *cp = (TGfxVtxN64 *) realloc(s_clipn64, (size_t) want * sizeof *cp);
             if (!cp) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: clip alloc FAILED"); return; }
             s_clipn64 = cp; s_clipn64_cap = want;
         }
         /* the part between the eye and the near plane (D-33-1), pinned to near depth */
-        nc = c3d_clip_mesh_shell(s_clipn64, s_clipn64_cap, exp, ni, mp);
+        nc = c3d_clip_mesh_shell(s_clipn64, s_clipn64_cap, exp, ni, mp, margin);
         if (nc >= 3) {
             float shell[16];
             int vp4[4], smi;
@@ -4604,7 +4610,7 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
                                                  vp4[0], vp4[1], vp4[2], vp4[3], c3d_pick_scissor(esc), smi)
                 && !s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: QUEUE REJECTED (near shell)");
         }
-        nc = c3d_clip_mesh_object(s_clipn64, s_clipn64_cap, exp, ni, mp, &behind_tris);
+        nc = c3d_clip_mesh_object(s_clipn64, s_clipn64_cap, exp, ni, mp, margin, &behind_tris);
         /* ★ todo-23 verifier fix — COUNTER UNITS, NO OVERLAP. `btri` is credited BEFORE the survival test,
          * so every wholly-behind triangle the cut dropped is counted even when the whole draw then drops
          * (that is the number the clipper already computed and the code used to throw away). `strad` is

@@ -20,6 +20,8 @@ static void attribs_clip(void) {
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE,  sizeof(ClipVtx), (void*)24);
 }
 
+static int s_clip_lit;     /* the mesh being cut is lit: its colour bytes are a normal and an alpha */
+
 static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
 {
     o->x = a->x + t * (b->x - a->x);
@@ -28,8 +30,13 @@ static void clipv_lerp(ClipVtx *o, const ClipVtx *a, const ClipVtx *b, float t)
     o->w = a->w + t * (b->w - a->w);
     o->u = a->u + t * (b->u - a->u);
     o->v = a->v + t * (b->v - a->v);
-    for (int k = 0; k < 4; k++)
-        o->c[k] = (unsigned char)((float) a->c[k] + t * ((float) b->c[k] - (float) a->c[k]) + 0.5f);
+    for (int k = 0; k < 4; k++) {
+        if (s_clip_lit && k < 3) {      /* a signed normal, not a colour */
+            const float n = (float) (signed char) a->c[k] + t * (float) ((signed char) b->c[k] - (signed char) a->c[k]);
+            o->c[k] = (unsigned char) (signed char) (int) (n + (n < 0.0f ? -0.5f : 0.5f));
+        } else
+            o->c[k] = (unsigned char)((float) a->c[k] + t * ((float) b->c[k] - (float) a->c[k]) + 0.5f);
+    }
 }
 
 /* Sutherland-Hodgman on one triangle against the eye plane, w >= TGFX_EYE_W: GL_DEPTH_CLAMP draws what lies nearer than
@@ -115,6 +122,7 @@ static int build_clipped(int i, const TGfxMaterial *mat, const float *mp, ClipVt
     float biasS, biasT;
 
     uv_bias_for(mat, &biasS, &biasT);
+    s_clip_lit = mat && (mat->key.flags & TGFX_MF_LIGHTING) != 0;
 
     if (nv <= 0 || ni < 3 || !gm->verts || !gm->indices || !mp) return 0;
     if (nv > s_tvcap) {
