@@ -2125,13 +2125,10 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * mechanism and therefore the parity-correct one, cf. mdk-sdl ad997c4f, which chose
      * the distance-proportional pull where its oracle offered one.) */
     p->depth_zoff = (dp_zmode == TGFX_ZMODE_DEC) ? 1.0f - 0.0015f : 1.0f;
-    /* The GPU does not cull native draws. Fast3D culls in clip space on the CPU because the 3DS
-     * transform does not preserve PICA's winding convention, and a GPU cull face with the wrong winding
-     * removes the world's front faces. The material's CULL_BACK bit stays recorded (the PC arm consumes
-     * it). Back-face culling the CULL_BACK draws with GPU_CULL_BACK_CCW was measured pixel-identical, so
-     * the divergence costs rasterisation, not fidelity
-     * (vault: turok/findings/3ds6-the-cull-divergence-is-real-and-not-the-residual). */
-    p->cull = GPU_CULL_NONE;
+    /* As GL: only a mesh with CULL_BACK culls (c3d_dyn_submit drops the flag). The panel rotation keeps
+     * the winding. Without the cull, the depth bias of a decal pass (the attract arrows' second pass)
+     * pulls the back faces of a thin mesh in front of its front faces. */
+    p->cull = (m->key.flags & TGFX_MF_CULL_BACK) ? GPU_CULL_BACK_CCW : GPU_CULL_NONE;
 }
 
 /* Do two blocks of `nwords` 32-bit words differ in any bit? The shadow tests of the native apply:
@@ -2171,8 +2168,7 @@ void tgfx_mat_invalidate(void) { s_st.valid = 0; s_applied_nstages = -1; }
  * sentinels are overwritten with the real plan values on the next c3d_mat_apply. */
 void tgfx_mat_invalidate_depth(void) { s_st.dtest = -1; s_st.dzoff = -1.0f; }
 
-/* Cull-only invalidation. setupPipeline() sets C3D_CullFace(GPU_CULL_NONE) directly every frame; the
- * native plans also cull NONE, so the next native draw re-asserts the same value. */
+/* Cull-only invalidation: setupPipeline() sets C3D_CullFace(GPU_CULL_NONE) directly every frame. */
 void tgfx_mat_invalidate_cull(void) { s_st.cull = -1; }
 
 /* Alpha-test-only invalidation: the depth-clear quad writes C3D_AlphaTest(false) directly, so the shadow's
@@ -4929,6 +4925,12 @@ static void c3d_dyn_submit(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
 {
     int mi, vpx, vpy, vpw, vph;
     const int *sc;
+    TGfxMaterial nocull;
+    if (mat->key.flags & TGFX_MF_CULL_BACK) {   /* the GL arm never culls a dynamic draw */
+        nocull = *mat;
+        nocull.key.flags &= ~TGFX_MF_CULL_BACK;
+        mat = &nocull;
+    }
     /* Same request as the world path, same reason: the per-draw fog factor (plan mode 2) is a function
      * of this draw's vertices and mp. */
     s_frame_draw++;          /* keep the frame's draw ordinal unique across both transports */
