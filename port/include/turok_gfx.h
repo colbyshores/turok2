@@ -729,6 +729,7 @@ uint32_t tgfx_native_stage_dyn_state(const TGfxVtxDyn *v, int nv, const TGfxMate
                                      int prim, const TGfxDrawState *st);
 uint32_t tgfx_native_stage_tint_state(const uint8_t rgba[4], const TGfxDrawState *st);
 void tgfx_native_stage_enable(int on);   /* 0: drop every draw staged from now on (default 1) */
+int  tgfx_native_staging(void);          /* 1: draws staged now are kept */
 void     tgfx_native_replay(uint32_t idx, const float *mp);       /* called by the interpreter */
 void     tgfx_native_replay_all(void);   /* DL=0 finale: replay the staged list in order, no walk */
 void     tgfx_native_frame_open(void);   /* DL=0 PC frame-open (tgfx_frame.c; gfx_pc replacement) */

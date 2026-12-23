@@ -2122,6 +2122,7 @@ static uint32_t        s_native_count;
  * switches staging off for such frames (T2_DRAW_FROM on the PC, capture_only on the 3DS). */
 static int s_stage_off;
 void tgfx_native_stage_enable(int on) { s_stage_off = !on; }
+int tgfx_native_staging(void) { return !s_stage_off; }
 
 static int native_draws_ensure(int need) {
     int nc;

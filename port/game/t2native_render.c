@@ -247,8 +247,7 @@ static void t2_env_init(void)
 }
 
 static int t2_hud_tex_lookup(int kind, const void *img, const void *mask, int w, int h, TGfxTex *out_tex, TGfxTex *out_mask);
-static int t2_tex_is_hud_cached(TGfxTex t);
-static void t2_tex_drop_ref(int keep_if_hash, unsigned long long keep_hash);
+static void t2_geo_retire_push(void *tok);
 /* geometry-cache lifetime + decoder census (defined with the slot table below) */
 static void t2_geo_retire_sweep(void);
 static int  t2_geo_reload_detected(int *why);
@@ -294,10 +293,6 @@ void T2R_FrameBegin(void)
         (gFrameCount % (u32) s_cfg.geo_force_reload) == 0) t2_geo_flush("force");
     t2_census_frame();
     t2_gl_make_current_here();
-    /* The previous frame's last material texture: R.tex owns one reference and the memset below
-     * drops it — route it through the retire guard (deferred release after the replay; skipped
-     * frames accumulate safely until the next drawn frame's flush). */
-    t2_tex_drop_ref(0, 0);
     memset(&R, 0, sizeof R);   /* also clears R.deferred (deferred-alpha staging flag) */
     R.deferred = 0;
     R.render_id = -1;
@@ -719,50 +714,137 @@ static void t2_decode_texture(void **resource, int frame_idx, int palette_idx, u
     *out_h = h;
 }
 
+/* ---------- material textures: one slot per (cache block, frame, palette) ----------
+ * As the mesh slots: a texture lives as long as the cache block it was decoded from (T2R_CacheBlockFreed), so it is
+ * decoded and uploaded once, not on every use. The slot owns the handle; R.tex only names it. The image stays evictable:
+ * under memory pressure the 3DS backend may drop it, tgfx_tex_alive then says so and the next use uploads it again. */
+typedef struct {
+    const void *header;     /* the texture's data in the cache block */
+    int frame, palette;
+    int w, h;
+    TGfxTex tex;
+    void *owner;            /* HAL owner token */
+    int next;               /* hash chain, -1 ends it */
+} T2TexSlot;
+#define T2_TEX_BUCKETS 1024
+static T2TexSlot *s_tex_slots;
+static int s_tex_count, s_tex_cap, s_tex_chained;
+static int s_tex_bucket[T2_TEX_BUCKETS];
+
+static int t2_tex_bucket(const void *header, int frame, int palette)
+{
+    uintptr_t k = ((uintptr_t) header >> 3) * 31u + (unsigned) frame * 7u + (unsigned) palette;
+    return (int) ((k ^ (k >> 10) ^ (k >> 20)) % T2_TEX_BUCKETS);
+}
+
+static void t2_tex_chain(int i)
+{
+    int b = t2_tex_bucket(s_tex_slots[i].header, s_tex_slots[i].frame, s_tex_slots[i].palette);
+    s_tex_slots[i].next = s_tex_bucket[b];
+    s_tex_bucket[b] = i;
+}
+
+static T2TexSlot *t2_tex_find(const void *header, int frame, int palette)
+{
+    int i;
+    if (!s_tex_chained) {   /* first use, or slots were removed */
+        for (i = 0; i < T2_TEX_BUCKETS; i++) s_tex_bucket[i] = -1;
+        for (i = 0; i < s_tex_count; i++) t2_tex_chain(i);
+        s_tex_chained = 1;
+    }
+    for (i = s_tex_bucket[t2_tex_bucket(header, frame, palette)]; i >= 0; i = s_tex_slots[i].next)
+        if (s_tex_slots[i].header == header && s_tex_slots[i].frame == frame && s_tex_slots[i].palette == palette)
+            return &s_tex_slots[i];
+    return NULL;
+}
+
+static T2TexSlot *t2_tex_slot_add(const void *header, int frame, int palette)
+{
+    T2TexSlot *sl;
+    if (s_tex_count == s_tex_cap) {
+        int nc = s_tex_cap ? s_tex_cap * 2 : 256;
+        T2TexSlot *ns = (T2TexSlot *) realloc(s_tex_slots, (size_t) nc * sizeof *ns);
+        if (ns == NULL) return NULL;
+        s_tex_slots = ns; s_tex_cap = nc;
+    }
+    sl = &s_tex_slots[s_tex_count];
+    memset(sl, 0, sizeof *sl);
+    sl->owner = malloc(1);
+    if (sl->owner == NULL) return NULL;
+    sl->header = header; sl->frame = frame; sl->palette = palette;
+    t2_tex_chain(s_tex_count++);
+    return sl;
+}
+
+/* Drops the slots whose data lies in [lo, hi); hi NULL: all. Draws of this frame still replay: the HAL frees after it. */
+static void t2_tex_drop_slots(const char *lo, const char *hi)
+{
+    int i = 0;
+    while (i < s_tex_count) {
+        const char *p = (const char *) s_tex_slots[i].header;
+        if (hi != NULL && (p < lo || p >= hi)) { i++; continue; }
+        tgfx_owner_release(s_tex_slots[i].owner);
+        t2_geo_retire_push(s_tex_slots[i].owner);
+        s_tex_slots[i] = s_tex_slots[--s_tex_count];
+        s_tex_chained = 0;
+    }
+}
+
+/* The size a texture is drawn at. Baseline Fast3D's gDPLoadBlock clamp for CI4+IA16 (todo-13): EVERY fmt-3 bank with
+ * w*h > 2048 loses its bottom rows down to h_eff = min(h, 2048/w) - 64x64->32 (the floor), 128x32->16, 32x128->64. The UV
+ * scale, the upload and the content hash all use the clamped height. */
+static void t2_tex_size(void *header, int *w, int *h)
+{
+    const unsigned char *info = (const unsigned char *) CISet__GetBlock(header, 0);
+    *w = 1 << info[2]; *h = 1 << info[3];
+    if (info[0] == 4) { *w = 32; *h = 32; }
+    if (info[0] == 5) { *w = 64; *h = 64; }
+    if (info[0] == 3) {
+        int h_eff = t2_ia16_clamped_height(*w, *h);
+        if (h_eff > 0 && h_eff < *h) *h = h_eff;
+    }
+}
+
+static TGfxTex t2_material_texture(void **node, int frame, int palette, int *w, int *h)
+{
+    void *header = *node;
+    T2TexSlot *sl = t2_tex_find(header, frame, palette);
+    unsigned char *rgba = NULL;
+    int dw, dh;
+    unsigned long long hash;
+    TGfxTex tex;
+    t2_tex_size(header, w, h);
+    if (sl != NULL && tgfx_tex_alive(sl->tex)) {
+#ifdef T2_TEX_VERIFY    /* test build: the block must still hold what the slot was decoded from */
+        t2_decode_texture(node, frame, palette, &rgba, &dw, &dh);
+        hash = t2_hash_bytes(rgba, (unsigned int) (*w * *h * 4)) ^ ((unsigned long long) *w << 32) ^ (unsigned long long) *h;
+        free(rgba);
+        if (hash != tgfx_tex_hash(sl->tex)) { fprintf(stderr, "[texverify] stale %p\n", header); abort(); }
+#endif
+        return sl->tex;
+    }
+    if (!tgfx_native_staging()) return TGFX_NULL;      /* this frame is not shown */
+    t2_decode_texture(node, frame, palette, &rgba, &dw, &dh);
+    if (rgba == NULL) { *w = *h = 0; return TGFX_NULL; }
+    hash = t2_hash_bytes(rgba, (unsigned int) (*w * *h * 4));
+    hash ^= ((unsigned long long) *w << 32) ^ (unsigned long long) *h;
+    if (sl == NULL) sl = t2_tex_slot_add(header, frame, palette);
+    tex = TGFX_NULL;
+    if (sl != NULL) {
+        tgfx_owner_begin(sl->owner);
+        g_tgfx_tex_evictable = 1;
+        tex = sl->tex = tgfx_tex_create(*w, *h, TGFX_TF_RGBA32, rgba, hash);
+        tgfx_owner_end();
+    }
+    free(rgba);
+    return tex;
+}
+
 void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int scaleT, int wrapS, int wrapT, int mode)
 {
-    unsigned char *rgba = NULL;
     int w = 0, h = 0;
-    unsigned long long hash;
     (void) mode;
-    t2_decode_texture((void **) node, frame, palette, &rgba, &w, &h);
-    if (rgba != NULL) {
-        /* Baseline Fast3D gDPLoadBlock 2047 clamp for CI4+IA16 (todo-13): EVERY fmt-3 bank with w*h > 2048 loses its bottom rows down to
-         * h_eff = min(h, 2048/w) — 64x64->32 (the floor), 128x32->16, 32x128->64 (census indices
-         * 28/1665 and 1806). The old quirk fired only at exactly 64x64. h_eff feeds R.tex_h and the
-         * content hash below, so the UV scale divisor (R.tex_scale_t), the upload and the dedup
-         * key all use the clamped height, not just the floor's 64x64 case. */
-        void *hdr = *((void **) node);
-        unsigned char *fi = hdr ? (unsigned char *) CISet__GetBlock(hdr, 0) : NULL;
-        if (fi != NULL && fi[0] == 3) {
-            int h_eff = t2_ia16_clamped_height(w, h);
-            if (h_eff > 0 && h_eff < h) h = h_eff;
-        }
-    }
-    if (rgba != NULL) {
-        hash = t2_hash_bytes(rgba, (unsigned int) (w * h * 4));
-        hash ^= ((unsigned long long) w << 32) ^ (unsigned long long) h;
-        /* Drop the reference R.tex carries BEFORE installing the new texture — at ANY dimensions.
-         * The old code only dropped inside the same-size branch, so a different-size replacement
-         * silently lost the old material handle (a leak). Keep-hash semantics: an ownerless
-         * material create that dedups to R.tex's own handle REUSES that reference (a dedup hit
-         * for an unowned create does not bump refs), so the same-hash handle must NOT be retired
-         * — it is the very reference the new R.tex names. The hash folds in w/h, so a
-         * different-dimension load can never match keep_hash and always retires the old handle.
-         * Inside the guard (render-api §5.8 / turok-hal P6): HUD-cached handles are skipped (the
-         * s_hudtex slot owns them; releasing here would free a texture the slot still hands out)
-         * and dead handles are skipped; live material handles are RETIRED, never released —
-         * dynamic skinned parts stage the handle without a reference and replay at frame end, so
-         * freeing mid-build is a use-after-release (frame 13201's gray weapon parts). */
-        t2_tex_drop_ref(1, hash);
-        R.tex = tgfx_tex_create(w, h, TGFX_TF_RGBA32, rgba, hash);
-        free(rgba);
-    } else {
-        /* decode failure / no data: the previous R.tex reference is dropped here too (it used to
-         * leak — no release path existed for this branch). */
-        t2_tex_drop_ref(0, 0);
-        R.tex = TGFX_NULL;
-    }
+    R.tex = t2_material_texture((void **) node, frame, palette, &w, &h);
     R.tex_w = w;
     R.tex_h = h;
     R.tex_clamp_s = (wrapS & T2_TX_CLAMP) ? 1 : 0;
@@ -781,7 +863,6 @@ void T2R_TextureLoadResource(void *node, int frame, int palette, int scaleS, int
 
 void T2R_TextureOff(void)
 {
-    t2_tex_drop_ref(0, 0);
     R.tex_on = 0;
     R.tex = TGFX_NULL;
     R.tex_w = R.tex_h = 0;
@@ -1279,13 +1360,15 @@ static void t2_geo_flush(const char *why)
     }
     for (i = 0; i < s_geo_count; i++) t2_geo_release_slot(i);
     s_geo_count = 0;
+    t2_tex_drop_slots(NULL, NULL);
 }
 
 void T2R_CacheBlockFreed(const void *data, int size)
 {
     const char *lo = (const char *) data, *hi = lo + size;
     int i = 0;
-    if (data == NULL) return;
+    if (data == NULL || size <= 0) return;
+    t2_tex_drop_slots(lo, hi);
     while (i < s_geo_count) {
         const char *p = (const char *) s_geo_slots[i].part;
         if (p < lo || p >= hi) { i++; continue; }
@@ -1906,7 +1989,7 @@ void T2R_StagePart(void *part_desc, const void *matrix, int segment, const void 
     TGfxMaterial mat;
     TGfxDrawState st;
     (void) pass;
-    if (part == NULL || part->packed_len == 0) return;
+    if (part == NULL || part->packed_len == 0 || !tgfx_native_staging()) return;
     if (lights != NULL) T2R_Lights1(lights);
     if (segment == 0) {
         T2R_LoadMatrix(matrix);
@@ -1977,7 +2060,6 @@ void T2R_DrawModelFlat(int alpha, void **resource, void *matrix, int segment, vo
         gCurrentRenderMode = -1;
         gCurrentCombineMode = -1;
     }
-    t2_tex_drop_ref(0, 0);   /* the flat model draws untextured: drop the previous R.tex ref */
     R.tex_on = 0; R.tex = TGFX_NULL;
     T2R_SetPrimColor(0, 0, 0, 0, alpha);
     /* Baseline HEAD Render_DrawModelFlat (Render.c:1310/1314) clears only 0x00270404
@@ -2057,7 +2139,6 @@ void T2R_BeginDeferredAlpha(void)
     /* Bind the shared alpha-mask into the material tile (tile 0 == R.tex). Set tex_w/h before the
      * scale call so R.tex_scale_s/t are derived from 32x32 with q = 2048/65536 = 0.03125. */
     if (t2_hud_tex_lookup(0, sDeferredAlphaTexture, NULL, 32, 32, &t, &m)) {
-        t2_tex_drop_ref(0, 0);   /* drop the previous material's ref; the mask itself is slot-owned */
         R.tex = t; R.tex_on = 1; R.tex_w = 32; R.tex_h = 32;
         R.tex_clamp_s = R.tex_clamp_t = 0;
         R.tex_mirror_s = R.tex_mirror_t = 0;
@@ -2109,7 +2190,6 @@ void T2R_DrawShadowQuad(void *matrix, int pass, int alpha)
     T2R_SetPrimColor(0, 255, 255, 255, alpha);
     if (matrix != NULL) T2R_LoadMatrix(matrix);
     if (t2_hud_tex_lookup(2, gShadowTexture, NULL, 16, 16, &t, &m)) {
-        t2_tex_drop_ref(0, 0);   /* the shadow texture is slot-owned; drop the previous ref */
         R.tex = t; R.tex_on = 1; R.tex_w = 16; R.tex_h = 16;
         R.tex_clamp_s = R.tex_clamp_t = 1;
         R.tex_mirror_s = R.tex_mirror_t = 0;
@@ -2265,37 +2345,6 @@ typedef struct {
 static T2HudTexSlot *s_hudtex;
 static int s_hudtex_n, s_hudtex_cap;
 
-/* Is `t` a GPU handle owned by a live HUD cache slot (tex or masktex)? Such handles are
- * referenced non-owningly by R.tex (deferred-alpha mask, shadow, HUD tiles); the slot owns their
- * lifetime, so the material-load release path must never drop them. */
-static int t2_tex_is_hud_cached(TGfxTex t)
-{
-    int i;
-    if (t == TGFX_NULL) return 0;
-    for (i = 0; i < s_hudtex_n; i++) {
-        if (s_hudtex[i].tex == t || s_hudtex[i].masktex == t) return 1;
-    }
-    return 0;
-}
-
-/* Drop the reference R.tex currently carries — the ONE guard every R.tex overwrite/drop site
- * routes through (replacement, T2R_TextureOff, the rgba==NULL decode failure, T2R_DrawModelFlat's
- * texture clear, the mask/shadow/decal overwrites in T2R_BeginDeferredAlpha/T2R_DrawShadowQuad/
- * T2R_DecalBegin, and the final R.tex before the T2R_FrameBegin memset). R.tex holds an OWNED
- * reference for a material texture and a NON-OWNING reference for a HUD-cached handle (slot owns
- * those), so HUD-cached handles are skipped (retiring one would eat the slot's reference), dead
- * handles are skipped (already retired/released this frame), and a live material handle is
- * RETIRED — released by the end-of-frame flush after the replay, never mid-frame (render-api
- * §5.8). keep_if_hash: the replacement in T2R_TextureLoadResource passes 1 with the new content
- * hash — an unowned same-hash create dedups to the SAME handle and REUSES its reference (dedup
- * hits do not bump refs for ownerless creates), so that handle must not be retired; the hash
- * folds in w/h, so the keep can only ever match a same-dimension same-content texture. */
-static void t2_tex_drop_ref(int keep_if_hash, unsigned long long keep_hash)
-{
-    if (R.tex == TGFX_NULL || t2_tex_is_hud_cached(R.tex) || !tgfx_tex_alive(R.tex)) return;
-    if (keep_if_hash && tgfx_tex_hash(R.tex) == keep_hash) return;
-    tgfx_tex_retire(R.tex);
-}
 static TGfxTex s_white_tex = TGFX_NULL;
 
 static TGfxTex t2_white_tex(void)
@@ -2527,7 +2576,6 @@ void T2R_DecalBegin(void)
     T2R_SetGeometryMode(0, 0x00210004u);
     T2R_SetPrimColor(0, 255, 255, 255, 200);
     if (t2_hud_tex_lookup(2, gShadowTexture, NULL, 16, 16, &t, &m)) {
-        t2_tex_drop_ref(0, 0);   /* the decal texture is slot-owned; drop the previous ref */
         R.tex = t; R.tex_on = 1; R.tex_w = 16; R.tex_h = 16;
         R.tex_clamp_s = R.tex_clamp_t = 1;
         R.tex_mirror_s = R.tex_mirror_t = 0;
@@ -3337,6 +3385,17 @@ int T2R_DecoderSelftest(void)
             T2R_CacheBlockFreed(block + 32, 1);
             DC_CHECK(s_geo_count == n0, "freed neighbour: %d slots left, want %d", s_geo_count, n0);
             T2R_CacheBlockFreed(NULL, 32);
+        }
+        n0 = s_tex_count;                           /* the same for textures */
+        if (t2_tex_find(block, 0, 0) == NULL) {
+            DC_CHECK(t2_tex_slot_add(block, 0, 0) && t2_tex_slot_add(block, 1, 0) && t2_tex_slot_add(block + 32, 0, 0), "tex slot add");
+            DC_CHECK(t2_tex_find(block, 1, 0) != t2_tex_find(block, 0, 0), "frames have slots of their own");
+            T2R_CacheBlockFreed(block, 32);
+            DC_CHECK(s_tex_count == n0 + 1, "freed block: %d texture slots left, want %d", s_tex_count, n0 + 1);
+            DC_CHECK(t2_tex_find(block, 0, 0) == NULL && t2_tex_find(block, 1, 0) == NULL, "its textures are forgotten");
+            DC_CHECK(t2_tex_find(block + 32, 0, 0) != NULL, "the neighbour's texture stays");
+            T2R_CacheBlockFreed(block + 32, 1);
+            DC_CHECK(s_tex_count == n0, "freed neighbour: %d texture slots left, want %d", s_tex_count, n0);
         }
     }
 #undef DC_CHECK
