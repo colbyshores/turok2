@@ -3099,7 +3099,7 @@ void CGameObjectInstance__GetDeathModels(Func0021EBE4Obj *obj, s32 offset, s32 *
     *outB = ((s8 *) def)[offset + 0x10];
 }
 
-void CGameObjectInstance__DrawModelWithLights(CGameObjectInstance *arg0, s32 arg1, s32 arg2, CLights1 *src) {
+void CGameObjectInstance__DrawModelWithLights(CGameObjectInstance *arg0, sptr arg1, sptr arg2, CLights1 *src) {
     arg0->m_Lights[gEvenOdd] = *src;
     CGameObjectInstance__DrawModel(arg0, arg1, arg2);
 }

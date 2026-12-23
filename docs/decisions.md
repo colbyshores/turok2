@@ -1984,3 +1984,25 @@ texture the life of its cache block, as D-29-1 did for meshes. 2,332 uploads in 
 | todo-26 hardware scripts | ../turok, which has them from PD |
 | texture slots (D-40-1) | PDN render-api 5.8 |
 
+## 2026-12-23: split screen, played for real (closes todo-16's NOT_TESTED)
+
+**D-16-L1 — multiplayer had never run in the 64-bit port, so the fixes below are to the port, not to the renderer.** All of them
+crash or corrupt memory in the GBI baseline too:
+- The "none" label lost its terminator in the generated data, because an address-only label sits inside the string. The menu then printed
+  over the texts behind it. `gendata.py` now takes a string's own size when it is larger.
+- The character menu's model record had only its N64 address. It is generated now and translated in `Menu_Construct`.
+- Pointers cut to 32 bits: `MenuModel_DrawSelected/Unselected`, `CharacterMenu_SelectCharacter`, `NameEntryMenu_Confirm`.
+- N64 offsets into `Menu` and `CPlayer`: `StatsMenu_SaveProfile`, `StatsMenu_Done`, `FinalScoreMenu_Poll`; the pause menu's resolution
+  text was written next to its field.
+
+**`port/gen` and `port/gen-arm` must be regenerated**, after a build has rewritten the `hostified/` files. With old data the character
+menu reads address 0.
+
+**D-16-L2 — the renderer needed no change.** Compared with a copy of the baseline that has the same fixes and the same input script: the
+game state is identical in every frame (two and four players; blood lust and team blood past the end of the 10 minutes, frag tag, which
+has no time limit by default, for 44,000 frames). Pictures at 640x480 against the baseline's next drawn frame: two players 0.20-0.29, four players 0.24-0.29, the same in
+both halves of the picture; 0.59 on the join screens (text edges). The 3DS with an Old 3DS's memory against the PC at 400x240: 0.10-0.13, at most 3 pixels off by more than 16. It used 18.8 MB
+of its 27 MB main heap, and 8.3 MB of 27.6 MB linear.
+**Known differences from the baseline:** a fired bolt is lighter in its first frame (cause not looked for), and a weapon stays visible close to a
+wall (D-31-1).
+**NOT_TESTED:** multiplayer sound, real controllers 2 to 4 (the 3DS has none), the save of a multiplayer profile to a pak.

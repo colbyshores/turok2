@@ -939,6 +939,10 @@ class Generator:
                 return None, ext
             if d[2][0] == 'r' and s.why == 'C' and not self.is_bss(s):
                 ext = self.split_table_extent(s, ext, n, d[2])
+            if n == 1 and not self.is_bss(s):
+                # an address-only label may sit inside a string: "none" lost its terminator to D_800C0E90,
+                # and the multiplayer menu printed on over the texts behind it
+                ext = max(ext, self.elf.syms[s.name][1])
             cnt = max(1, ext // n)
             d = ['a', cnt, d[2]]
         elif d[0] in ('s', 'p'):

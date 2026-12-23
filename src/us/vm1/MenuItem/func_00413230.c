@@ -696,6 +696,11 @@ extern void func_00416C0C_4143DC(void *p) __asm__("Menu_StartFlash");
  * extras after them, the colours, then the desc's init and the items' select
  * callbacks flagged 0x04000000. */
 #ifdef TARGET_PORT
+/* The model record of a type-3 item (only the character menu has one). Its desc holds the address in an s32, so
+ * nothing emitted it, and joining a multiplayer match crashed in MenuItem_Layout. Referenced here, gendata emits it
+ * in host order and relocs.c maps its N64 address. */
+extern MenuModelPart D_0043876C;
+MenuModelPart *const t2_sMenuModelParts[] = { &D_0043876C };
 /* The port: the window's param is pointer-wide (Menu.param shares its slot with Menu.submenu, the desc
  * that "go back" items reopen: MenuPool_OpenChildMenu passes the parent's desc). A desc's own param is
  * still the N64 word gendata kept: an address in RDRAM becomes the host pointer. Stored as an s32
@@ -756,7 +761,9 @@ void Menu_Construct(Menu *p, void *a1, MenuDesc *t, s32 a3, struct CPlayer *a4, 
 #ifdef TARGET_PORT
     /* the desc keeps a text or table address as its N64 word (s32 data, gendata keeps
      * integers): the item gets the host pointer (port/gen/relocs.c) */
-    if ((u32)new_var2 >= 0x80000000u && (u32)new_var2 < 0x80800000u) {
+    if (tp->type == 3) { /* the model record's address in the menu module (0x004xxxxx) */
+        it->part = (MenuModelPart *)t2_n64_to_host((u32)new_var2);
+    } else if ((u32)new_var2 >= 0x80000000u && (u32)new_var2 < 0x80800000u) {
         it->text = (char *)t2_n64_to_host((u32)new_var2);
     } else {
         it->data = new_var2;
@@ -1860,9 +1867,9 @@ void MenuItem_SetBindingValue(MenuItem *item,float value) {
 }
 
 /* ---------------- MenuModel_DrawUnselected ---------------- */
-s32 CGameObjectInstance__DrawModelWithLights(sptr, s32, s32, sptr);
+s32 CGameObjectInstance__DrawModelWithLights(sptr, sptr, sptr, sptr);
 
-void MenuModel_DrawUnselected(s32 arg0, s32 arg1, s32 arg2) {
+void MenuModel_DrawUnselected(sptr arg0, sptr arg1, sptr arg2) {
     CGameObjectInstance__DrawModelWithLights(arg0, arg1, arg2, (sptr) &gDefaultLights);
 }
 
@@ -1873,7 +1880,7 @@ void MenuModel_DrawUnselected(s32 arg0, s32 arg1, s32 arg2) {
 extern void CGameObjectInstance__DrawModelImmediate(void *a, sptr b, sptr c);
 /* The selected model item's draw callback (MenuItem_DrawModel): drawn with the
  * lights of gDefaultLights and a fade by sMenuModelFade. */
-void MenuModel_DrawSelected(CGameObjectInstance *a, s32 b, s32 c) {
+void MenuModel_DrawSelected(CGameObjectInstance *a, sptr b, sptr c) {
  gBlendState = 3;
  a->m_Lights[gEvenOdd] = gDefaultLights;
  gBlendState_m_Color[0] = 255.0f;

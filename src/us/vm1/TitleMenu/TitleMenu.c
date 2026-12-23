@@ -458,7 +458,7 @@ DEFERRED s32 PauseMenu_ResolutionText(void *arg0)
   }
   new_var = var_v0;
   *((s32 *) (((s8 *) arg0) + 8)) = new_var;
-  *((s32 *) (((s8 *) arg0) + 0x14)) = Video_GetResolutionText();
+  ((MenuItem *) arg0)->text = (char *) Video_GetResolutionText();
   return 0;
 }
 

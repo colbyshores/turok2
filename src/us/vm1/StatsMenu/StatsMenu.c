@@ -20,45 +20,20 @@
  * The same code in Turok 2; symbols renamed to Turok 2's by tools/import_ref.py. */
 #include "common.h"
 
-typedef struct {
-    /* 0x000 */ u8 pad0[0xA50];
-    /* 0xA50 */ void *controller;
-} C960Player;
-typedef struct {
-    /* 0x00 */ u8 pad0[0x1C];
-    /* 0x1C */ C960Player *player;
-} C960Arg;
 extern void Pak_ClearDamagedContinued(void);
 
-s32 StatsMenu_SaveProfile(s32 arg0, C960Arg *arg1) {
-    C960Player *player;
+s32 StatsMenu_SaveProfile(s32 arg0, Menu *arg1) {
+    CPlayer *player;
 
     player = arg1->player;
     CPlayerPool__GetIndex(&gEngineApp_m_Game.m_PlayerList, player);
     Pak_ClearDamagedContinued();
-    MenuPool_OpenMenu(gEngineApp_m_Game.m_MenuPool, &gPakSaveProfileMenuDesc, player, player->controller, 0);
+    MenuPool_OpenMenu(gEngineApp_m_Game.m_MenuPool, &gPakSaveProfileMenuDesc, (sptr) player, (sptr) player->m_ContState.m_pContState, 0);
     return 1;
 }
 
-struct Leaf;
-struct Leaf {
-    char pad[0x3D];
-    u8 flag;
-};
-struct Middle;
-struct Middle {
-    char pad[0x518]; /* player options pointer (0x5D8 in Rage Wars) */
-    struct Leaf *leaf;
-};
-struct RootRecAt1C;
-struct RootRecAt1C {
-    char pad[0x1C];
-    struct Middle *middle;
-};
-s32 StatsMenu_Done(void *unused, struct RootRecAt1C *root);
-
-s32 StatsMenu_Done(void *unused, struct RootRecAt1C *root) {
-    root->middle->leaf->flag = 1;
+s32 StatsMenu_Done(void *unused, Menu *menu) {
+    menu->player->m_pOptions->unk_0x3D = 1;
     return 1;
 }
 

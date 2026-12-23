@@ -533,7 +533,7 @@ s32 FinalScoreMenu_Poll(void) {
     if ((120.0f) <= time) {
         base = (RenderCounters *) &gEngineApp_m_Settings.match;
         base->teams = 0;
-        CPlayerPool__EndMatch((void *) ((char *) base - 0x1440));
+        CPlayerPool__EndMatch(&gEngineApp_m_Game.m_PlayerList);
         return 1;
     }
     return 0;
@@ -741,7 +741,7 @@ extern void MenuItem_SetModel(sptr menu, s32 id, s32 arg);
 extern void Sound__Play2D(s32 sound);
 
 /* Team selection item: left/right cycles the team, A confirms. */
-s32 CharacterMenu_SelectCharacter(s32 menu, Menu *c, s32 pool) {
+s32 CharacterMenu_SelectCharacter(sptr menu, Menu *c, sptr pool) {
     CPlayer *player = c->player;
     CPlayerOptions *options = player->m_pOptions;
 

@@ -3,7 +3,8 @@
 For whoever builds or tests the 3DS version, person or agent. The PC build is in [QUICKSTART.md](QUICKSTART.md).
 
 **State (2026-12-22): emulator only.** The game boots in Mandarine, plays the intro, starts a new game and matches the PC
-picture. It has not run on a console yet. Not tested at all: sound, live controls, stereo 3-D, split screen.
+picture, also in split screen with two and four players. It has not run on a console yet. Not tested at all: sound, live
+controls, stereo 3-D.
 
 ## 1. Build
 
@@ -41,6 +42,17 @@ The guest's logs are in `<data>/mandarine-emu/sdmc/3ds/turok2/`: `boot.log` and 
 - **Compare with the PC** at the same size and without sound, which draws from the game's random numbers:
   `T2_WINDOW_SIZE=400x240 T2_LEGACY_NOSOUND=1`, and `--cfg "env T2_LEGACY_NOSOUND=1"` on the 3DS. The 3DS capture is
   the raw screen: rotate it 90 degrees.
+
+**Split screen.** A script names a controller with `2:`, `3:` or `4:`, and a controller it names is connected. The same script works on
+the PC (`--input`) and here (`--cfg "input ..."`, up to 250 characters per line, repeatable).
+
+| match | script |
+|---|---|
+| start blood lust | `START@4400 DD@4470 A@4500 A@4600 A@4800` (frag tag: add `DD@4560`; team blood: `DD@4540 DD@4570 A@4620` for `A@4600`) |
+| player 1 joins | `A@5000 A@5100 A@5200` |
+| player 2, 3, 4 | `2:START@5000 2:A@5120 2:A@5220 2:A@5320`, `3:START@5050 3:A@5150 3:A@5250 3:A@5350`, `4:START@5080 4:A@5180 4:A@5280 4:A@5380` |
+
+Everybody plays from about frame 5450. `T2_GIVE_WEAPONS=1` gives all of them every weapon.
 
 Settings go in `sdmc:/3ds/turok2/turok2.cfg`, one `key value` per line; the list is `port/src/t2_config_3ds.c`.
 

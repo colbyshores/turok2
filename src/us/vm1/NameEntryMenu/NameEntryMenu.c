@@ -177,7 +177,7 @@ extern void MenuItem_DrawText(void *menu, MenuItemLayout *item, void *arg2, Menu
 #ifndef TARGET_PORT
 void NameEntryMenu_DrawName(void *menu, MenuItemLayout *item, void *arg2, Menu *win);
 s32 NameEntryMenu_DeleteChar(s32 menu, Menu *c);
-s32 NameEntryMenu_Confirm(s32 menu, Menu *c, s32 pool);
+s32 NameEntryMenu_Confirm(sptr menu, Menu *c, sptr pool);
 s32 NameEntryMenu_IsMatchOver(void);
 s32 Menu_Draw();
 
@@ -275,7 +275,7 @@ extern void MenuItem_SelectSubmenu(sptr menu, Menu *c, sptr pool);
 /* Name entry: confirm. Copies the name (blanks for unused characters) into the setup slot;
 
  * an empty name resets the player's options. */
-s32 NameEntryMenu_Confirm(s32 menu, Menu *c, s32 pool) {
+s32 NameEntryMenu_Confirm(sptr menu, Menu *c, sptr pool) {
     CPlayer *player = c->player;
     sptr i = CPlayerPool__GetIndex(&gEngineApp_m_Game.m_PlayerList, player);
     u8 *src = gNameEntries[i].name;
