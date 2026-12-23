@@ -1,223 +1,141 @@
-# turok2-decomp
+# Turok 2: Seeds of Evil — PC and Nintendo 3DS port
 
-[![status](https://img.shields.io/badge/status-readable%20code%20complete%2C%20native%20port%20(phase%207%20closed)-blue)](#roadmap)
-[![next](https://img.shields.io/badge/goal-native%20PC%20source%20port-8A2BE2)](#roadmap)
-[![ROM](https://img.shields.io/badge/ROM-rebuilds%20byte--exact-brightgreen)](docs/MATCHING.md)
-[![total matched](https://img.shields.io/badge/total%20matched-100%25-brightgreen)](tools/progress.py)
-[![engine matched](https://img.shields.io/badge/engine%20matched-100%25-brightgreen)](tools/progress.py)
-[![VM modules matched](https://img.shields.io/badge/VM%20modules%20matched-100%25-brightgreen)](tools/progress.py)
-[![readable](https://img.shields.io/badge/readable%20C-99.91%25-blue)](tools/progress.py)
-[![asm decoded](https://img.shields.io/badge/asm%20decoded-95.2%25-brightgreen)](docs/VRAM-LAYOUT.md)
-[![functions](https://img.shields.io/badge/functions-13%2C275-brightgreen)](docs/VRAM-LAYOUT.md)
-[![functions named](https://img.shields.io/badge/C%20functions%20named-92%25-blue)](docs/NAMES.md)
-[![globals named](https://img.shields.io/badge/globals%20named-1%2C204-blue)](docs/NAMES.md#round-g2-the-globals)
-[![RSP ucode](https://img.shields.io/badge/RSP%20ucode-stock%20F3DEX-success)](docs/MICROCODE.md)
-[![built with](https://img.shields.io/badge/built%20with-Claude%20Opus%205-D97757)](https://claude.com/claude-code)
-[![license](https://img.shields.io/badge/license-CC0--1.0-lightgrey)](LICENSE)
+A native port of **Turok 2: Seeds of Evil** (Nintendo 64, US 1.0) to PC and to the Nintendo 3DS. It compiles the game's own
+decompiled C for the host and draws it with a **state-driven native renderer**. There are no F3DEX display lists, no display-list
+interpreter and no GBI headers in this tree. The game stages draw calls through a small graphics layer (`port/include/turok_gfx.h`),
+and an OpenGL backend (PC) or a Citro3D/PICA200 backend (3DS) draws them.
 
-Work-in-progress **matching decompilation** of **Turok 2: Seeds of Evil** (Nintendo 64, US 1.0): C source that compiles back to the exact original ROM.
+> **Source only. No game data is included.** You need your own Turok 2 cartridge dump (`baserom.us.z64`, SHA1
+> `fb0400f21e3f043939ab56500c7b12a3231006f1`). The build reads the ROM and never commits anything from it.
 
-> **Status: all the C is matched.** The ROM rebuilds byte-exact from C (`make verify` passes the SHA1): 2,531 engine functions and 1,311 functions of the paged VM modules, built with SN64 GCC 2.8.1 (`cc1 -O2 -mno-fix4300`) + `asn64`. 52 files are marked FAKEMATCH, each documented (round 21's audit found 58 unmarked fakes and de-faked 25 functions, round 22 de-faked 5 more, rewrote 9 and marked 6 the audit had missed; [docs/MATCHING.md](docs/MATCHING.md)), and 99.83% is readable C with named fields. The badges count C-origin code; the 9 KB of hand-written asm (libultra's `.s` files, SN64's boot and TLB code, the RNC unpacker, the exception stubs) is tracked apart ([docs/ASM_ORIGIN.md](docs/ASM_ORIGIN.md)).
->
-> **Native PC port (Phase 7, closed):** the same C runs as a 64-bit program on libultraship, on Linux and macOS. A new game plays through to the good ending, frame for frame the same on both hosts, and a self-contained Mac app is ready for its first session in a real window. See [docs/port/STATUS.md](docs/port/STATUS.md) and [docs/port/QUICKSTART.md](docs/port/QUICKSTART.md).
+## Where this comes from
 
-## Screenshots
+This repository is a fork of **[mgrz18/turok2-decomp](https://github.com/mgrz18/turok2-decomp)**, the matching decompilation of
+Turok 2 (C that compiles back to the exact N64 ROM) and the native-port groundwork built on it. The matching decomp and the first
+native port of the same C come from that project's history. This fork replaces the GBI renderer with the state-driven one and adds the
+3DS target.
 
-The native PC port (Phase 7) running the game's own decompiled C on libultraship, captured from the port's framebuffer:
+- The branch point is `0e190001`, tagged `pre-native-baseline`. It is the last commit that still had display lists.
+- **Branches.** `main` is this port. **`n64-matching`** keeps the old `main` as it was: the byte-exact ROM build (`make verify`),
+  the display-list renderer and the original README. Matching work continues there. The port does not build the N64 ROM.
+  Use `git log pre-native-baseline..main` for what this fork changed.
+
+Other projects this port builds on or checks itself against:
+
+- **[Drahsid/turok3](https://github.com/Drahsid/turok3)** and **[Drahsid/LibTEngine](https://github.com/Drahsid/LibTEngine)** — Turok 3 decomp and the
+  reverse-engineered structs of the shared engine.
+- **[AbuN64/ragewars-decomp](https://github.com/AbuN64/ragewars-decomp)** (CC0) — Turok: Rage Wars, the same engine a year later. It is the
+  reference for settling ambiguities in Turok 2's renderer. Its code may be reused; ideas and measured constants only from
+  GPL projects.
+- **[colbyshores/turok](https://github.com/colbyshores/turok)** (Turok: Dinosaur Hunter, PC/3DS port) — the origin of the state-driven
+  renderer design. Fixes found here for it are listed in [docs/upstream-to-turok.md](docs/upstream-to-turok.md).
+- **[libultraship](https://github.com/Kenix3/libultraship)** (Harbour Masters) — window, audio, input, resource archives and the
+  Controller Pak layer. This port does not use its renderer.
+- **[decompals/ultralib](https://github.com/decompals/ultralib)** — the libultra sources of the N64 build (submodule under `lib/`; not
+  needed for the port).
+- Tools: [ethteck/splat](https://github.com/ethteck/splat), [m2c](https://github.com/matt-kempster/m2c),
+  [decomp-permuter](https://github.com/simonlindholm/decomp-permuter) (all used by the matching branch). See [CREDITS.md](CREDITS.md).
+
+## Status (2026-12-23)
 
 | | |
-|:-:|:-:|
-| <img src="docs/media/pc_title.png" alt="Title screen on the PC port" width="400"> | <img src="docs/media/pc_legal.png" alt="Legal screen on the PC port" width="400"> |
-| Title screen (mode 7, frame 4214) | Legal screen (mode 1) |
-| <img src="docs/media/pc_expansion_pak.png" alt="Expansion Pak screen with the 3D pak model" width="400"> | <img src="docs/media/pc_pak_menu.png" alt="Controller Pak menu" width="400"> |
-| Expansion Pak screen, a 3D model drawn by Fast3D (mode 3) | Controller Pak menu (mode 0) |
+|---|---|
+| PC (Linux, Mesa, 64-bit) | A new game plays through every level and boss to the good ending with every frame drawn. Pictures match the GBI baseline in 144 scene comparisons. |
+| 3DS, in the Mandarine emulator | Boots, plays the intro, starts a new game, split screen with 2 and 4 players. Memory checked with an Old 3DS's 64 MB. |
+| **3DS, real console** | **Not run yet.** Speed on an Old 3DS is untested, and a speed pass has not started. |
+| Not tested | Sound and music correctness, live controls, stereo 3-D, a real monitor/GPU, Wayland, high-DPI, physical gamepads, multiplayer saves. |
+| Not working | macOS (its window cannot open with this renderer yet). Windows has not been tried. |
 
-Assets decoded from the ROM by `tools/assets/` (Phase 6), with no game data in the repository:
+The full list is in [docs/STATUS.md](docs/STATUS.md) ("Open"), the reasons for every choice in [docs/decisions.md](docs/decisions.md), and the
+differences from the Turok 1 renderer API in [docs/render-api-deltas.md](docs/render-api-deltas.md).
 
-| | | |
-|:-:|:-:|:-:|
-| <img src="docs/media/asset_model_posed.png" alt="Animated model posed with its skeleton" width="220"> | <img src="docs/media/asset_model_textured.png" alt="Static model with textures" width="220"> | <img src="docs/media/asset_textures.png" alt="Texture sample" width="260"> |
-| Animated model, posed with its skeleton | Static model, textured | Textures (CI4/CI8 with palettes) |
+## Build the PC version (Linux)
 
-<p align="center"><img src="docs/media/asset_level_map.png" alt="Top-down map of a level" width="640"><br>A level's collision regions and actor placements, top down</p>
+Checked on a fresh clone (clang 18, Linux, with SDL2 and the libraries below installed): the build, then `tools/port/gates.sh`, all passed.
 
-Screenshots of copyrighted game content, shown to document the project's progress. The images are generated from a ROM the user provides; the ROM itself is never included.
+**You need:** `git`, `cmake`, `ninja`, **clang** (clang 18 or newer; GCC cannot compile the game C), Python 3, and the development
+packages of SDL2, GLEW, libzip, libpng, tinyxml2, nlohmann-json and zlib/lzma/zstd (Debian: `libsdl2-dev libglew-dev libzip-dev
+libpng-dev libtinyxml2-dev nlohmann-json3-dev`). `cmake` downloads libultraship and ImGui from GitHub on the first configure. About 2 GB
+of disk. The N64 toolchain is not needed.
 
-## Why
+```sh
+git clone https://github.com/colbyshores/turok2-3DS && cd turok2-3DS
+python3 -m venv .venv && .venv/bin/pip install pyelftools 'clang==18.*'   # clang==N must match your libclang's major version
+cp /path/to/your/rom.z64 baserom.us.z64
 
-This decomp is a stepping stone. The end goals are:
+# 1. The game data archive from your ROM (~10 s)
+.venv/bin/python tools/assets/mkarchive.py baserom.us.z64 -o out/turok2.o2r -j 4
 
-1. **A native PC port built from the decompiled source** (macOS on Apple Silicon first, then Windows and Linux), in the same class as the source ports of Ocarina of Time, Majora's Mask, Star Fox 64, Mario Kart 64 and Super Mario 64: the game's own C compiled for the host, with the N64 hardware layer (graphics, audio, input) replaced, assets extracted at runtime from the user's ROM, and modern enhancements (widescreen, high frame rate, mouse-look, mods).
-2. Reusing the work to port **Armorines: Project S.W.A.R.M.**, which Acclaim Studios London built on the Turok 2 engine.
-3. Stretch goal: Android.
+# 2. Configure, then build the game library (the generated data needs it)
+cmake -S port -B out/rel -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+      -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
+ninja -C out/rel turok2_game t2runtime t2audio
 
-If you only want to play Turok 2, an emulator is 100× less work and totally fine. This project exists for native ports, modding (HD textures, real widescreen, 60 FPS), and preservation.
+# 3. Generate the host-layout game data from the ROM (~1 min; add --libclang /path/to/libclang-18.so.1 if it is not found)
+.venv/bin/python -I tools/port/gendata.py --build out/rel --cache out/decls_rel.json -j 8
 
-## Engine
-
-**Turok engine** (Iguana Entertainment / Acclaim Studios Austin) — descended from Turok 1's, and reused by Turok 3, Turok: Rage Wars, and by Acclaim Studios London for Armorines.
-
-## Required input
-
-- `baserom.us.z64` — ROM dump from your own cartridge. **Not committed**, never will be.
-  - Expected SHA1: `fb0400f21e3f043939ab56500c7b12a3231006f1`
-  - Internal name: `Turok 2: Seeds of Ev`, cartridge ID `NT2E`, 32 MB.
-
-## Setup (Apple Silicon macOS)
-
-On an x86_64 Linux host the same steps run without containers: install
-`binutils-mips-linux-gnu`, `cpp`, `dos2unix` and the i386 C runtime
-(`libc6:i386`), and `cc1` runs natively, far faster than emulated.
-
-```bash
-# 0. The libultra sources the build compiles: decompals/ultralib, a pinned
-#    submodule (clone with --recursive, or:)
-git submodule update --init
-
-# 1. Clone reference projects (gitignored, not part of this repo)
-mkdir -p references && cd references
-git clone --recursive https://github.com/Drahsid/turok3.git
-git clone https://github.com/Drahsid/LibTEngine.git
-cd ..
-
-# 2. Pull SN64 toolchain + LibTEngine headers into the working tree
-./scripts/setup-from-references.sh
-
-# 3. Disasm the ROM. splat is pure Python and runs natively on arm64 in ~7s —
-#    no container needed for this step.
-python3 -m venv .venv && ./.venv/bin/pip install -r tools/requirements.txt
-make setup PYTHON=./.venv/bin/python
-
-# 4. The recovered function entry points (versions/symbols_from_scan.us.txt,
-#    undefined_funcs_extra.us.txt) are committed; re-derive them only when
-#    changing the seeding: ./.venv/bin/python tools/function_seed.py --write
-
-# 5. Build the linux/amd64 container. Only the assemble/link path needs it:
-#    cc1 is an i386 ELF and asn64.exe is Win32.
-docker build --platform=linux/amd64 -t turok2-build .
-
-# 6. Assemble and link
-docker run --platform=linux/amd64 --rm -v "$PWD":/work turok2-build \
-    bash -c "make rom C_FILES="
-
+# 4. Build the executable
+cmake out/rel && ninja -C out/rel turok2        # -> out/rel/app/turok2
 ```
 
-The game C is in one directory per recovered object file: `src/us/code/<module>/` (`.code`),
-`src/us/vm1/<module>/` and `src/us/vm2/<module>/` (the paged VM module and its stale copy), and
-`src/port_libultra/` (libultra C only the port compiles); `python3 tools/srcfiles.py func_0027ECF0`
-prints a file's path ([docs/MODULES.md](docs/MODULES.md)).
+Run it (`--archive` and `--rom` are optional if both files are in `~/.local/share/turok2` or next to the executable):
 
-Progress is measured with `./.venv/bin/python tools/metrics.py`, which reports decode
-and symbol coverage rather than matched-function counts.
+```sh
+out/rel/app/turok2 --archive out/turok2.o2r --rom baserom.us.z64 --game --draw
+```
 
-## Standing on the shoulders of
+`port/gen/` and `port/gen-arm/` come from your ROM, are in `.gitignore` and must never be committed. Run step 3 again whenever a struct
+inside a global changes. More detail, options and the macOS notes (not current): [docs/port/QUICKSTART.md](docs/port/QUICKSTART.md),
+[docs/port/BUILD.md](docs/port/BUILD.md). Turok 2's saves, config and logs go to the same data folder.
 
-- **[Drahsid/turok3](https://github.com/Drahsid/turok3)** — in-progress decomp of Turok 3 (same engine). Foundation for the official Turok 3 Remastered.
-- **[AbuN64/ragewars-decomp](https://github.com/AbuN64/ragewars-decomp)** — matching decomp of Turok: Rage Wars, the same engine a year later. Hundreds of Turok 2 functions compile from its C unchanged; those files carry its C, cut down to the one function and with Turok 2's symbol names (`tools/xmatch_ref.py`, `tools/import_ref.py`), and say so in their header. Hundreds more are *near* copies: the same code over structs laid out differently (Turok 2's level actor is 0x288 bytes, Rage Wars' 0x2E8) or with other constants; those were retyped by hand to Turok 2's layouts.
-- **[thejunkman9000/Turok-Rage-Wars-Decomp](https://github.com/thejunkman9000/Turok-Rage-Wars-Decomp)** — another Rage Wars decomp, with a native PC port; Turok 2 functions taken from its C the same way say so in their header.
-- **[Drahsid/LibTEngine](https://github.com/Drahsid/LibTEngine)** — reverse-engineered structs and function signatures for the Turok 2 / Turok 3 engine. Major head start.
-- **[libultraship](https://github.com/Kenix3/libultraship)** (Harbour Masters) — the platform layer (renderer, audio, input, resource archives) behind Ship of Harkinian, 2 Ship 2 Harkinian, Starship, SpaghettiKart and Ghostship; this port uses its audio, input, config and archives, not its renderer.
-- **[Mr-Wiseguy/N64Recomp](https://github.com/Mr-Wiseguy/N64Recomp)** + **[RT64](https://github.com/rt64/rt64)** — static recompilation; tried early here (see the shelved track below).
-- **[ethteck/splat](https://github.com/ethteck/splat)** — disassembler / segment splitter.
-- **[matt-kempster/m2c](https://github.com/matt-kempster/m2c)** — MIPS → C decompiler for matching.
-- **[simonlindholm/decomp-permuter](https://github.com/simonlindholm/decomp-permuter)** — randomized C rewrites for near-matches (`tools/permuter/`).
-- **[Ghidra](https://github.com/NationalSecurityAgency/ghidra)** — analysis and readable decompilation for understanding systems (HUD, camera, player) before they are matched. Every name, prototype, struct and comment lives in the repo (`versions/names.us.txt`, `tools/ghidra/annotations.json`, `include/structs/`) and is re-applied to the Ghidra project by `tools/ghidra/`, so the project is a disposable working copy.
+### Check your build
 
-## Roadmap
+```sh
+tools/port/gates.sh out/rel out/turok2.o2r baserom.us.z64
+```
 
-The goal is a **native PC port built from the decompiled source**. The order is
-deliberate: a byte-exact decomp first, then code that is readable end to end,
-then assets and a 64-bit build, then the port. Each step is what makes the next
-one possible.
+It builds, then in about ten seconds checks that no display list or interpreter is left, that no picture-changing switch is left,
+that the data image is aligned as the N64's, runs the self-tests and compares five scenes with their golden pictures. It opens its own
+Xvfb displays and never a real one. It needs `Xvfb` and `LD_LIBRARY_PATH` pointing at your libraries if clang is not a system
+install. The goldens hold for Mesa's software renderer; other GL drivers can differ by a pixel without being wrong.
 
-### Phase 1 — Bootstrap (complete)
-- [x] Confirm ROM dump (SHA1 verified)
-- [x] Toolchain working (SN64 binaries; splat runs natively on arm64)
-- [x] First splat pass produces asm + linker script
-- [x] Entry point confirmed at `0x80000400` (`romMain`)
+## Build the 3DS version
 
-### Phase 2 — Microcode triage (complete)
-- [x] Dump RSP `ucode_text` / `ucode_data` and diff against stock
-- [x] **Verdict: stock `F3DEX.NoN fifo 2.05` + `aspMain`.** No custom RSP code, so
-      a stock F3DEX renderer (such as Fast3D) can draw the game's display lists
+You need [devkitPro](https://devkitpro.org) with devkitARM, libctru, citro3d and the 3ds-portlibs, plus the ARM-layout game data
+`port/gen-arm/`, which is made from your ROM by `tools/port/gendata.py` with the arguments listed at the top of the 3DS section in
+`port/cmake/game3ds.cmake`. (Your ROM and the x86 steps above come first, since gendata reads the PC build's symbols.)
 
-### Phase 3 — Segmentation and symbols (complete)
-- [x] Recover the memory map: code in useg (TLB-mapped), data and libultra in KSEG0
-- [x] 95.2% of the ROM decoded, 13,275 functions delimited
-- [x] ELF links and the ROM rebuilds byte-exact from asm: `make verify` passes the SHA1
-- [x] Locate the `virtual` segment's real start: ROM 0x14A000 = vaddr 0x400000, from `VM_Initialize`'s page region; `gVirtualRomStart`, module 1 is `gVirtualModule1Size` = 0x3CAE0 bytes ([SEGMENTS.md](docs/SEGMENTS.md#the-virtual-segments-real-start-round-21))
+```sh
+export PATH=/opt/devkitpro/devkitARM/bin:$PATH
+cmake -G Ninja -S port -B build_3ds -DT2_BUILD_3DS=ON \
+      -DCMAKE_TOOLCHAIN_FILE=$PWD/port/cmake/toolchains/devkitarm-3ds.cmake
+ninja -C build_3ds          # -> build_3ds/turok2.3dsx (about 1.2 MB)
+```
 
-### Phase 4 — Matching decomp (complete)
-- [x] Compiler identified: SN64 GCC 2.8.1 `cc1 -O2`
-- [x] Per-function check against the ROM (`tools/match_func.py`) and a progress metric (`tools/progress.py`)
-- [x] Bulk matching from m2c drafts, hand matching, decomp-permuter batches
-- [x] Functions own their `.rdata` slice from C: switch tables and float pools
-- [x] **All C-origin code matched**: 2,531 engine functions + 1,311 VM-module functions, `make verify` passes
-- [x] 99.83% readable C (named struct fields, no m2c offset macros)
+Copy to the SD card: `3ds/turok2/baserom.us.z64`, `3ds/turok2/turok2.o2r` (the archive from step 1) and `3ds/netload_stub.3dsx`;
+the `.3dsx` itself is sent or launched as described in the 3DS guide. Settings are `3ds/turok2/turok2.cfg`.
 
-### Phase 5 — Readable code (complete)
-What a source port needs: code a person can read and change without breaking it. State after round 30 ([docs/port/STATUS.md](docs/port/STATUS.md#round-30-merge-phase-5-complete-s2-s1-the-five-md5-only-views-typed-the-references-re-baselined)).
-- [x] Shared struct headers in `include/structs/` (offsets checked with `tools/check_structs.py`)
-- [x] The host reads every engine struct by its members where the N64 offsets differ: round 23 fixed `ImpactEvent_ApplyBlast`, `Rumble_SetLink`, `GameObject_GetFloorKind`, `PlayerSetupMenu_NameLabel`, `OptionsMenu_ResolutionText`; raw/BAD is the 10 known look-alikes; round 30 typed the last five views the port's md5 depended on (the translucent sort, `CMemEntry__Unlock`, the camera texts, EnemyAI's looping sound, `StatsMenu_ShowTagsRow_2`); the default run's det md5 is `ebd08b15` on Linux and the Mac alike (END 2, 0 lives; round 31: an archive whose byte-swap plan predates the headers is now refused, [STATUS.md](docs/port/STATUS.md#round-31-mac-and-linux-split-on-a-stale-archive-t2swap-carries-its-spec-the-references-re-baselined))
-- [x] Hoist the repeated local structs: 7 of 508 local names in 2+ files after round 30 (74 of 576 after round 29). Round 30 hoisted the VM twins and the shared records into `include/structs/` and replaced the views by the real structs, the last five at the merge (they fix host misreads). Documented: the 7 left are different objects under one generic name (`Entry`, `AnimHeader`, `Attachment`, `S`, `ShadowActor`, and libultra's `Reader`/`TimedNode`); the one view among them, CParticle's FAKEMATCH `ShadowActor`, changes the N64 code when typed ([docs/STRUCTS_TODO.md](docs/STRUCTS_TODO.md#round-30-part-s1-the-repeated-names-to-the-end-done))
-- [x] Name the functions: 4,025 game C functions, 3,937 named. Documented: the 88 `func_` left are stubs, getters and tests of unknown structs with no evidence for a name, and five whose real name changes the code (`cosf`, `sinf`, `sqrtf`, `memcpy` are GCC builtins; `main`) ([docs/NAMES.md](docs/NAMES.md#left-as-func_-round-21))
-- [x] Name the globals: 1,782 data names; 3 distinct `D_` tokens in src/include `.c`/`.h` (52 at the start of round 30; 88 at the start of round 25, 142 before round 24), 0 in the hand-written asm. Round 30 s2 named the asm-label data defined in place, the engine/VM `.data` variables, the write-only scheduler/VM words, the absolute symbols, the 16 unnamed `CCollisionInfo` slots of `gCollisionSetupTable`, and wrote the table interiors as members. The 3 left are float literals of one VM twin read by the other twin (`D_800A5EB0`, `D_800C1064`, `D_800C1348`): a name would turn the owner's literal into a variable and move its `.rodata` ([docs/NAMES.md](docs/NAMES.md#round-30-part-s2-the-last-d_)); 35 names (50 lines) have no header, each documented as not a game global or a view the code needs ([docs/GLOBALS.md](docs/GLOBALS.md#round-30-part-s2-the-last-d_-declarations))
-- [x] Float and string pools written as C literals: 471 of 1,076 `D_` gone, each file owning its `.rodata` slice ([docs/MATCHING.md](docs/MATCHING.md))
-- [x] One declaration with the real type for every global: 48 headers in `include/globals/`; local `extern`s 5,269 -> 255 lines. Documented: 224 are commented local views the matching code needs, 28 names have no header (field symbols, one-file views, non-game symbols), 0 redeclare a header global silently ([docs/GLOBALS.md](docs/GLOBALS.md))
-- [x] FAKEMATCH: 52 files marked, 30 de-faked in rounds 21-22. Documented: each says why the fake works and what it misses by without it; what is left needs the permuter or changes the ROM ([docs/MATCHING.md](docs/MATCHING.md#the-fakematch-second-pass-round-22))
-- [x] One body for the N64 and the host where the host's compiles to the same N64 code: 496 `TARGET_PORT` alternatives dropped (`tools/unify_host_bodies.py`)
-- [x] Recover the original source-file boundaries: 341 modules ([docs/MODULES.md](docs/MODULES.md); round 27: `CInstancePool` is three objects; round 26: 19 more where `.rodata` linker padding shows an object boundary `.text` cannot, `tools/modules.py` evidence `rodata pad`); every game C file is in its module's directory (`src/us/{code,vm1,vm2}/<module>/`, `tools/srcfiles.py`), the port's libultra copies in `src/port_libultra/`
-- [x] One C file per module: **every module is one C file**, byte-exact: 150 merged (`tools/merge_module.py`: 14 in round 23, 44 in round 24, 31 in round 25, 13 in round 26, 22 in round 27, 12 in round 28, 14 in round 29: `SndVoice`, `VM`, `vm1/Pak`, both `PakMenu`, `AI`, `EnemyAI`, `CMtxF`, `CStaticObject`, `Trail`, `CParticle`, `CGameObjectInstance`, the engine/VM object `CScene` + `vm1/SceneLoad` with its `DEFERRED` tail, `vm2/SceneLoad`), the other 19 game modules one function each; `CCamera`, `CPlayer` and `CScene` are engine/VM objects with a `.text_vm` section; the port's replacements in merged files are under `#ifndef TARGET_PORT`; `tools/asm_diff.py` compares a merged file function by function with the one-function files it replaced ([docs/MODULES.md](docs/MODULES.md#round-29-merge-the-state-after-parts-r1-r4-and-the-cscene-object)). None needed a ROM change
-- [x] libultra from [decompals/ultralib](https://github.com/decompals/ultralib) 2.0I `libgultra_rom`, a pinned submodule: 120 of 173 modules built from its sources; the other 53 stay the game's C, each with its reason ([docs/LIBULTRA.md](docs/LIBULTRA.md))
+The build steps for the 3DS were checked in the working checkout, not from a fresh clone. Testing in the Mandarine emulator
+(`tools/t2_emu_check.sh`), the memory limits of an Old 3DS, and the order for a first run on a console are in
+[docs/port/3DS.md](docs/port/3DS.md). Scripts that push to a console (`tools/hw_*.sh`) refuse to run unless the owner has created
+`run-data/HARDWARE_ALLOWED`.
 
-### Phase 6 — Assets
-- [x] Map every asset in the ROM: models, textures, levels, animations, sounds, music, text. 100% of the asset region (0x1E0000-0x1FF7AEC, 31.5 MB) classified, 99.7% exported to files: 2705 models, 1839 textures + 114 graphic sets, 490 skeletons / 1857 animations, 165 levels, 197 cinemas, 2 sound banks (866 waves), 1319 effects, 19 sequences, 140 streams. See [docs/assets/README.md](docs/assets/README.md)
-- [x] Extractor that builds a resource archive from the user's ROM (the port ships no game data): `tools/assets/mkarchive.py baserom.us.z64 -o turok2.o2r` checks the ROM (z64/v64/n64, SHA1) and writes a libultraship `.o2r`: 26,124 load units as standard Blob resources keyed by ROM address (`t2/u/XXXXXXXX`), RNC pre-decompressed, 33.9 MB, deterministic, ~8 s; `tools/assets/archive_check.py` verifies every entry against the ROM ([docs/assets/ARCHIVE.md](docs/assets/ARCHIVE.md)). Byte order for little-endian hosts: `tools/assets/swap_spec.json`, 99.5% of unit bytes typed ([docs/assets/BYTEORDER.md](docs/assets/BYTEORDER.md)). Torch module for distribution: next
-- [x] The port loads every asset through the archive instead of fixed ROM offsets (`port/assets/t2asset.c`, [docs/assets/PORT.md](docs/assets/PORT.md)); the matching build keeps its ROM offsets
+## Repository map
 
-### Phase 7 — Native build (closed)
-The round-by-round history is in [docs/port/STATUS.md](docs/port/STATUS.md).
-- [x] Builds with a modern compiler alongside the matching build: `port/` (CMake + Ninja, clang), 64-bit, without changing the matching build (`tools/asm_diff.py`: 0 differences) ([docs/port/BUILD.md](docs/port/BUILD.md))
-- [x] Game data from the user's ROM: typed host-layout C generated by `tools/port/gendata.py` and the `.o2r` archive; a fresh clone builds with only the ROM ([docs/port/DATA.md](docs/port/DATA.md))
-- [x] Platform layer on libultraship 2.0: audio, controllers and an N64-compatible Controller Pak ([docs/port/LIBULTRASHIP.md](docs/port/LIBULTRASHIP.md))
-- [x] The whole game playable: a new game through levels 1-6, every boss, to the good ending, with the N64's random stream and the same result on Linux and macOS ([docs/port/PLAYTHROUGH.md](docs/port/PLAYTHROUGH.md))
-- [x] Checked against the N64: attract demos 1 and 3 identical to the N64's RAM; render and audio compared scene by scene ([docs/port/FIDELITY.md](docs/port/FIDELITY.md))
-- [x] A self-contained `Turok2.app` for macOS ([docs/port/QUICKSTART.md](docs/port/QUICKSTART.md))
-- [ ] 64-bit clean everywhere: the known pointer-width classes are fixed and guarded by checkers (`n64viewcheck.py`, `outptr.py`, `abicheck.py`); some sites remain ([docs/port/64BIT.md](docs/port/64BIT.md))
-- [ ] First session in a real window with a person and a gamepad ([docs/port/FIRSTRUN.md](docs/port/FIRSTRUN.md))
-
-### Phase 8 — Enhancements
-- [ ] Widescreen, high frame rate, mouse-look and keyboard
-- [ ] Mod support (texture packs, settings menu)
-- [ ] Windows and Linux builds; Armorines on the same base
-
-### Shelved: recompilation track
-N64Recomp was run early against the ELF and produced full C output (31.4 MB,
-5,525 functions, with the jump-table fix in
-[mgrz18/N64Recomp@mac-port](https://github.com/mgrz18/N64Recomp/tree/mac-port)).
-It is not the goal: a recomp keeps the game an N64 program in translation, while
-a source port makes it a PC program that can be changed freely. It also stalls on
-the TLB (below).
-
-## The TLB question
-
-Turok 2 runs its code TLB-mapped: the boot stub programs a 2 MB page mapping vaddr
-`0x00200000` to paddr `0x0`, and the `virtual` modules are paged in on demand by
-`VMASM.S` / `VMEMORY.C`.
-
-N64Recomp does not support TLB. A source port does not need it: with the whole
-game in C, the paged modules are linked as ordinary code and the pager goes away.
-That is how the TLB-using N64 games that run natively got there (GoldenEye
-rebuilds a TLB-free ROM from its decomp, Perfect Dark ships as a decomp-based
-port), and it is the route this project takes.
-
-## Built with
-
-Developed with **[Claude Code](https://claude.com/claude-code)** (Opus 5) under human
-direction — reverse engineering, splat configuration, tooling, and most of the prose here.
+| path | what |
+|---|---|
+| `src/`, `include/` | the game's decompiled C (one directory per original module); builds for the host with clang |
+| `port/game/t2native_render.c` | the game's side of the renderer (`T2R_*` calls) |
+| `port/include/turok_gfx.h`, `port/src/tgfx_*.c`, `port/src/gl/` | the graphics layer, the OpenGL replay and the Citro3D replay |
+| `port/` | everything else of the port: platform layer, audio, assets, CMake, generated data |
+| `tools/port/` | gates, data generation, checks; `tools/assets/` is the ROM extractor |
+| `docs/` | `STATUS.md`, `decisions.md`, `render-api-deltas.md`, `upstream-to-turok.md`, `port/` guides |
+| `AGENTS.md` | rules for people and agents working here (never use the owner's display, no hardware pushes without permission) |
 
 ## Legal
 
-The ROM is not distributed here. Provide your own dump from a cartridge you own. Original game code and assets are property of the Turok IP rights holders.
+The ROM and game assets are not distributed here. Provide a dump of a cartridge you own. Original game code and assets are property
+of the Turok IP rights holders. The reverse-engineered work in this repository (symbol names, struct definitions, scripts, build
+files) is released under [**CC0-1.0**](LICENSE).
 
-The reverse-engineered work in this repository (symbol names, struct definitions, splat configs, Makefiles, scripts) is released under [**CC0-1.0**](LICENSE) — public domain. See `LICENSE` for the full text.
+Developed with [Claude Code](https://claude.com/claude-code) under human direction.
