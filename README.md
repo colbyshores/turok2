@@ -20,15 +20,8 @@ native port of the same C come from that project's history. This fork replaces t
   the display-list renderer and the original README. Matching work continues there. The port does not build the N64 ROM.
   Use `git log pre-native-baseline..main` for what this fork changed.
 
-Other projects this port builds on or checks itself against:
+Libraries and tools this port builds on:
 
-- **[Drahsid/turok3](https://github.com/Drahsid/turok3)** and **[Drahsid/LibTEngine](https://github.com/Drahsid/LibTEngine)** — Turok 3 decomp and the
-  reverse-engineered structs of the shared engine.
-- **[AbuN64/ragewars-decomp](https://github.com/AbuN64/ragewars-decomp)** (CC0) — Turok: Rage Wars, the same engine a year later. It is the
-  reference for settling ambiguities in Turok 2's renderer. Its code may be reused; ideas and measured constants only from
-  GPL projects.
-- **[colbyshores/turok](https://github.com/colbyshores/turok)** (Turok: Dinosaur Hunter, PC/3DS port) — the origin of the state-driven
-  renderer design. Fixes found here for it are listed in [docs/upstream-to-turok.md](docs/upstream-to-turok.md).
 - **[libultraship](https://github.com/Kenix3/libultraship)** (Harbour Masters) — window, audio, input, resource archives and the
   Controller Pak layer. This port does not use its renderer.
 - **[decompals/ultralib](https://github.com/decompals/ultralib)** — the libultra sources of the N64 build (submodule under `lib/`; not
