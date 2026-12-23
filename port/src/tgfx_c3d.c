@@ -241,6 +241,7 @@ typedef struct {
     /* Class, last use and image bytes are the slot's TGFX_RK_TEX residency record (tgfx_resid.h). */
     uint32_t held;       /* == s_tex_hold while the frame owner already holds it (c3d_tex_hold) */
     int     pw, ph;
+    int     mips;        /* mip levels below level 0 (c3d_tex_mips); 0 = none built */
     float   us, vs;
 } C3dTex;
 
@@ -1094,7 +1095,7 @@ static int c3d_tex_upload(C3dTex *t, const uint32_t *src)
      * setting this AFTER C3D_TexInit (before the upload the param block does not exist). */
     C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
     C3D_TexSetWrap(&t->tex, GPU_REPEAT, GPU_REPEAT);
-    t->pw = pw; t->ph = ph;
+    t->pw = pw; t->ph = ph; t->mips = 0;
     t->us = (float) t->w / (float) pw;
     t->vs = (float) t->h / (float) ph;
     t->ok = 1;
@@ -3551,6 +3552,24 @@ static const char s_frame_tex_owner_token;
  * zeroed when it is created, and 0 is never the current value. */
 static uint32_t s_tex_hold = 1;
 
+/* Does the GL arm sample this material through a mip chain (gl/05_material.inc, tgfx_bind_material)? */
+static int c3d_mat_mips(const TGfxMaterial *m) { return !(m->key.flags & (TGFX_MF_NO_MIP | TGFX_MF_TEX_POINT)); }
+/* Give `t` a mip chain, at the first draw that wants one: most draws set NO_MIP and the chain costs a
+ * third more linear memory. Without the memory the texture keeps level 0. */
+static void c3d_tex_mips(C3dTex *t)
+{
+    C3D_Tex full;
+    if (t->mips || !t->ok || t->w != t->pw || t->h != t->ph || C3D_TexCalcMaxLevel(t->pw, t->ph) < 1) return;
+    if (!c3d_tex_retire_reserve() || !C3D_TexInitMipmap(&full, (u16) t->pw, (u16) t->ph, GPU_RGBA8)) return;
+    memcpy(full.data, t->tex.data, t->tex.size);
+    C3D_TexGenerateMipmap(&full, GPU_TEXFACE_2D);
+    C3D_TexFlush(&full);
+    c3d_tex_retire(t);
+    t->tex = full;
+    t->mips = full.maxLevel;
+    tgfx_resid_set_bytes(TGFX_RK_TEX, c3d_tex_slot(t), TGFX_HEAP_GPU, C3D_TexCalcTotalSize(full.size, full.maxLevel));
+    tgfx_c3d_texbind_invalidate();
+}
 /* A queued draw names texture `h`: keep it resident and alive until the frame's cmds have executed.
  * Only a handle naming a live backend slot is held. */
 static void c3d_tex_hold(TGfxTex h)
@@ -3707,7 +3726,10 @@ static int c3d_native_stage_mat(C3dPlanMemo *pm, const TGfxMaterial *m, const vo
     /* Hold this draw's textures until the queued cmds have executed (see C3D_FRAME_TEX_OWNER): a
      * texture whose creating owner is evicted between staging and execution would otherwise be freed
      * and the draw would sample nothing. */
-    if (m->tex > TGFX_NULL) c3d_tex_hold(m->tex);
+    if (m->tex > TGFX_NULL) {
+        c3d_tex_hold(m->tex);
+        if (c3d_mat_mips(m) && (int) m->tex <= s_ntex) c3d_tex_mips(&s_textures[(int) m->tex - 1]);
+    }
     if ((m->key.flags & TGFX_MF_TEX1) && m->tex1 > TGFX_NULL) c3d_tex_hold(m->tex1);
     return s_nat_mat_count;
 }
@@ -3735,7 +3757,7 @@ void tgfx_c3d_native_draw_2d(int on) { s_nd2d = on ? 1 : 0; }
  * #94 A/B); the saving is the skipped TexBind command traffic plus the
  * unconditional TexSetWrap/TexSetFilter writes this replaces. */
 static const void *s_bind0_tex;
-static int s_bind0_ws, s_bind0_wt, s_bind0_f;
+static int s_bind0_ws, s_bind0_wt, s_bind0_f, s_bind0_mips;
 void tgfx_c3d_texbind_invalidate(void) { s_bind0_tex = NULL; }
 
 /* Explicit vertex-program ownership, shared by this backend and the replay in
@@ -3812,7 +3834,8 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
         GPU_TEXTURE_FILTER_PARAM fbind = (nm->mat.key.flags & TGFX_MF_TEX_POINT)
                                      ? (GPU_TEXTURE_FILTER_PARAM) GPU_NEAREST
                                      : (GPU_TEXTURE_FILTER_PARAM) GPU_LINEAR;
-        int bind_stale = (gtex != s_bind0_tex || pl->wrap_s != s_bind0_ws
+        const int mips = c3d_mat_mips(&nm->mat) ? s_textures[ti].mips : 0;
+        int bind_stale = (gtex != s_bind0_tex || pl->wrap_s != s_bind0_ws || mips != s_bind0_mips
                           || pl->wrap_t != s_bind0_wt || (int) fbind != s_bind0_f);
         if (bind_stale) {
         /* ★ 3DS-6 (iter 130) — re-assert THIS draw's wrap BEFORE the bind, because the parameter lives on
@@ -3842,10 +3865,12 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
                                          ? (GPU_TEXTURE_FILTER_PARAM) GPU_NEAREST
                                          : (GPU_TEXTURE_FILTER_PARAM) GPU_LINEAR;
             C3D_TexSetFilter((C3D_Tex *) gtex, f, f);
+            C3D_TexSetFilterMipmap((C3D_Tex *) gtex, GPU_LINEAR);
+            ((C3D_Tex *) gtex)->maxLevel = (u8) mips;
         }
         C3D_TexBind(0, (C3D_Tex *) gtex);
         s_bind0_tex = gtex; s_bind0_ws = pl->wrap_s; s_bind0_wt = pl->wrap_t;
-        s_bind0_f = (int) fbind;
+        s_bind0_f = (int) fbind; s_bind0_mips = mips;
         }
     }
     /* ★ 3DS-7c — UNIT 1, the second TILE. Until now this backend bound unit 0 only, so a material that
