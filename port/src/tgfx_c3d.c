@@ -1915,7 +1915,6 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
                           C3dMatPlan *p)
 {
     int cyc, i, ncyc = two_cyc ? 2 : 1;
-    int at_ref_019 = 0;   /* S11: this render id's cutout is the REFERENCE's 0.19, not the HW 0xC0 */
     /* ★ The material's own second-tile flag, resolved ONCE (see c3d_plan_stage). */
     const int have_tex1 = (m->key.flags & TGFX_MF_TEX1) ? 1 : 0;
 
@@ -2042,32 +2041,12 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
             p->blend = 1; p->depth_write = 0; break;
         case TGFX_RM_FOG_SHADE_A_XLU_SURF_ZUPD:
             p->blend = 1; p->depth_write = 1; break;
+        /* The cutouts. The GL shader keeps `alpha > 0.19` and makes the survivors opaque, so its blend
+         * multiplies by 1; blend off plus the same threshold gives those pixels. */
         case TGFX_RM_FOG_SHADE_A_TEX_EDGE: case TGFX_RM_TEX_EDGE:
-            p->blend = 1; p->depth_write = 1; p->at_en = 1; break;
-        /* ★ todo-23 F3 — T2_28 (game 28, TEX_EDGE cutout without depth, pinned word 0x507048) joins the
-         * GL arm's EDGE_ND group (gl/05_material.inc:64-67) on the SEMANTIC TUPLE ONLY: (blend, depth_write,
-         * at_en) = (1,0,1), the same tuple as TGFX_RM_TEX_EDGE_NODEPTH. The tuple match is what this case
-         * claims; the CUTOUT RULE is NOT claimed equal:
-         *   - C3D TEX_EDGE_NODEPTH uses at_ref = 0xC0 (a fixed alpha cutoff: discard below 0xC0, and the
-         *     SURVIVING alpha is left as-is — no force to opaque).
-         *   - GL's texedge rule is `alpha > 0.19 -> alpha = 1.0 else discard` (it FORCES survivors opaque,
-         *     gl/05_material.inc:68-70). The PICA backend cannot reproduce that force on this id (see the
-         *     TEX_EDGE_NODEPTH note below), so the two arms' cutouts differ beyond the tuple.
-         * This is a foliage-style blend-on cutout, NOT the blend-off S11 automap preset
-         * TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH (id 27), whose 0x30 / 0.19 decision stays pinned and is NOT
-         * reopened (todo-11). Device-verify / NOT_TESTED: the exact cutoff and the no-force delta are
-         * hardware claims Mandarine cannot falsify (see the 3DS-5c zero-coverage note). */
-        case TGFX_RM_TEX_EDGE_NODEPTH: case TGFX_RM_T2_28:
-            p->blend = 1; p->depth_write = 0; p->at_en = 1; break;
-        /* ★ S11 (3DS-7d) — the automap's line quads: the reference's texedge rule is a COVERAGE test
-         * that leaves the survivors OPAQUE (`alpha > 0.19 -> alpha = 1.0`, so the blend it leaves on
-         * multiplies by 1). Two facts stop TEX_EDGE_NODEPTH from being that on this backend: its cutout
-         * is the HW-confirmed 0xC0 foliage rule (not 0.19), and it cannot also force the TEV alpha to 1
-         * — so a dim map region (map.c authors opac down to 75) would be DISCARDED, i.e. missing.
-         * The preset is therefore "cutout at the reference's own 0.19, then write it opaque": blend
-         * off + a 0x30 threshold. 0.19*255 = 48.45, so `alpha > 48` is `alpha > 0.19` exactly. */
-        case TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH:
-            p->blend = 0; p->depth_write = 0; p->at_en = 1; at_ref_019 = 1; break;
+            p->blend = 0; p->depth_write = 1; p->at_en = 1; break;
+        case TGFX_RM_TEX_EDGE_NODEPTH: case TGFX_RM_T2_28: case TGFX_RM_TEX_EDGE_OPAQUE_NODEPTH:
+            p->blend = 0; p->depth_write = 0; p->at_en = 1; break;
         case TGFX_RM_NOOP: case TGFX_RM_VISCVG:
             p->blend = 0; p->depth_write = 0; break;
         default:
@@ -2089,34 +2068,11 @@ static void c3d_plan_build(const TGfxMaterial *m, const unsigned char sel[16], i
      * from the geometry mode), so when the native arm learns modulate it must clear `zero_cov` for
      * those draws and teach the selftest assertion the case. */
     p->zero_cov = (p->blend && !p->at_en) ? 1 : 0;
-    /* ★★★ 3DS-6 (iter 160) — THE ALPHA CUTOFF IS A NUMBER, and that number is the reference's.
-     * `at_ref` used to be a 0/1 FLAG whose only meaning was "enable the test at DEFAULT ref 0", so a
-     * `TGFX_RM_TEX_EDGE` draw discarded only `alpha == 0`. The Fast3D arm this path is measured against
-     * does something quite different on the same draws
-     * (`port/fast3d/gfx_citro3d.cpp:2431`, `:2425`):
-     *     cmd->alphaTest = prg->cc.opt_texture_edge || prg->cc.opt_alpha_threshold;
-     *     cmd->alphaRef  = prg->cc.opt_texture_edge ? 0xC0 : 0x08;
-     * i.e. a texedge draw discards `alpha <= 0xC0` — the project's HW-confirmed foliage anti-rim fix
-     * (CLAUDE.md §10, "3DS FOLIAGE BLUE RIM": raise the cutout so the bilinear faded-alpha edge the
-     * combiner tints toward ENV/PRIM is dropped instead of blended in). The native arm kept every
-     * fragment with `alpha > 0`, i.e. if it ever replaced Fast3D for foliage the faded leaf edge would
-     * come back as a rim ON THE CONSOLE — a class Mandarine's HLE blend cannot show, which is why this
-     * rule is carried for hardware rather than for the emulator.
-     * ★ HONEST SCOPE (iter 160, measured): this was ALSO tried as the explanation of 3DS-6's foliage
-     * stripe and it is NOT — the device A/B moved 72 of 96 000 px for `mae` unchanged, and the census
-     * shows why (`natatc cut=3 of 32`): the cutoff's population is 3 draws. The change is kept for the
-     * hardware rule, not for a parity win. See
-     * docs/gbi-free/findings/3ds6-the-texedge-cutoff-is-not-the-stripe-and-its-population-is-three-draws.md.
-     * The two inputs the reference branches on map 1:1 onto the two facts this planner already has, so
-     * the cutoff is resolved here for the same reason every other plan field is (replay must be pure
-     * playback):
-     *     TGFX_RM_*_TEX_EDGE / _NODEPTH  (opt_texture_edge)  -> 0xC0
-     *     TGFX_MF_ALPHA_MASK             (opt_alpha_threshold)-> 0x08
-     *     zero-coverage discard (3DS-5c, no coverage at all)-> 0x00
-     * `at_en` is the ENABLE and `at_ref` the threshold, so the dedup keys on both. */
-    if (p->at_en)                               p->at_ref = at_ref_019 ? 0x30 : 0xC0;
-    else if (p->zero_cov)                       p->at_ref = 0x00;
-    else if (m->key.flags & TGFX_MF_ALPHA_MASK) p->at_ref = 0x08;
+    /* The GL shader's thresholds for GPU_GREATER: 0.19 * 255 = 48.45 for a cutout, and `< 8/256` for
+     * ALPHA_MASK. Turok 1 cut foliage at 0xC0 against a blue rim seen on the console with blending on;
+     * here 0xC0 thins the leaves (the rim is not checked on a console). */
+    if (p->at_en)                               p->at_ref = 0x30;
+    else if (m->key.flags & TGFX_MF_ALPHA_MASK) p->at_ref = 0x07;
     else                                        p->at_ref = 0x00;
     if (p->zero_cov || (m->key.flags & TGFX_MF_ALPHA_MASK)) p->at_en = 1;
     /* ★ 3DS-6 (iter 129) — the fog factor's channel, decided with every fact in hand (see
