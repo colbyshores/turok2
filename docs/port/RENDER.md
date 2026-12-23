@@ -1,5 +1,10 @@
 # The 3D scene on the host (Phase 7 round 5, t3)
 
+These are the notes of each round, written when libultraship's Fast3D drew the game. Since T30 the
+native renderer is the only one: `T2_DLDUMP*`, `T2_DLCHECK`, `T2_SHOT_RGB16`, `--offscreen-gl`,
+`--offscreen-metal` and the Metal renderer named below no longer exist. `T2_SHOT*` and
+`T2_DRAW_FROM` still do.
+
 Round 4 left both intro cinemas black: they ran to their end, but their display lists had no
 `G_VTX`. This round follows the scene's draw path (`CEngineApp__DrawWorld` -> `CScene__Update` ->
 `CCameraPool__Draw` -> `CCamera__DrawScene` -> `CScene__DrawGeometry` / `CScene__DrawRegisteredInstances`
@@ -37,7 +42,7 @@ all 3,938 files after each commit.
 - 1501-1801 (mode 4, Acclaim logo): black but for a dark grey backdrop quad (the logo is an
   animated instance, section 3).
 
-`T2_DLDUMP_VTX=1` (with `T2_DLDUMP_AT=<frame>`) now also prints the first vertices of every
+`T2_DLDUMP_VTX=1` (with `T2_DLDUMP_AT=<frame>`) then also printed the first vertices of every
 `G_VTX` (segments followed through `G_MW_SEGMENT`) and every `G_MTX` as s15.16 values: that is how
 the camera clear (R10) was found (sane vertices and matrices, a fill over them at the end).
 

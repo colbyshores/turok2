@@ -124,7 +124,7 @@ With `T2_APP_ARCHIVE` / `T2_APP_ROM` the two files go into `Contents/Resources` 
 signature (it stays valid) and play mode uses them before the Application Support folder's, so a
 double-click is all it takes (the config, logs and saves still go to Application Support).
 
-The bundle is self-contained (round 15): the executable, `t2port.o2r`, and Homebrew's dylibs
+The bundle is self-contained (round 15): the executable and Homebrew's dylibs
 copied into `Contents/Frameworks` and relinked to `@rpath`; the script stops if anything still
 points to `/opt/homebrew`. It is signed ad hoc (`codesign --deep -s -`), not notarized: see
 section 0 for the first launch. `apptest.sh` runs a copy under a path with spaces with
@@ -146,7 +146,7 @@ display and centred; then the size and place you left), plays the sound and runs
 - **Settings** go to `turok2.cfg.json` in the same folder: the window size (`Window.Width`,
   `Window.Height`; the first launch writes N x 320x240 points, the largest N that fits in 90% of
   the display, centred: 960x720 on a 14" MacBook; headless runs 640x480), fullscreen (`Window.Fullscreen.Enabled`, default off; **F11**
-  toggles it), vsync (`CVars.gVsyncEnabled`, default on), the sound backend
+  toggles it), the sound backend
   (`Window.AudioBackend`: `coreaudio`, the macOS default, `sdl` or `null`), the mouse and the
   look (below) and the controller mappings (`CVars.gControllers`). The window's size, position
   and fullscreen state are saved when you quit and come back at the next launch. Delete the
@@ -160,9 +160,12 @@ display and centred; then the size and place you left), plays the sound and runs
   | `gT2MouseInvertY` | 0 | 1: mouse up looks down |
   | `gT2StickInvertY` | 0 | 1: the gamepad's right stick / the arrow keys look inverted (in a level; menus are not inverted) |
   | `gT2ShowControlsAtStart` | 1 | the controls table in the log at each start, and the controls box once at the first launch (round 20; then `gT2ControlsShown` 1); 0: neither |
-  | `gT2Renderer` | 0 | 0: OpenGL (the renderer every check used); 1: Metal (macOS, opt-in). Sets `Window.Backend.Id` at each launch |
   | `gT2RenderScale` | 1.0 | the game frame's resolution as a multiple of the window's pixels (0.25-4): 1 = full pixel resolution on a retina display, 0.5 = half (faster), 2 = supersampled |
   | `gAdvancedResolution.Enabled` | 1 | (round 19) the game frame stays 4:3 with black bars in a window of any shape and in fullscreen; 0 fills the window (the sides then show stale pictures: not recommended) |
+
+  The port draws with one renderer, OpenGL 3.1 with the compatibility profile, without vsync. macOS
+  has no such context (its OpenGL is 2.1, or 3.2 and later core only), so since T30 removed
+  libultraship's renderers the game does not draw there.
 - **Logs** go to `logs/` in the same folder: `turok2-stdout.log`, `turok2-stderr.log` (the
   port's messages) and `turok2.log` (libultraship's). Nothing is printed in the terminal except
   where the logs are.
@@ -218,6 +221,6 @@ becomes a twin-stick layout:
 - A crash: run the same command under `lldb -o run -k "bt 25" -- OUT/rel/app/turok2 --play` and
   report the backtrace with the logs (STABILITY.md).
 - The debug switches (`T2_*` environment variables, `--input`, `--pad-test`, `--no-window`,
-  `--offscreen-gl`, `--frames`) are for the automated runs in STATUS.md, not for playing.
-  Without `--play` (or with any other argument) the executable is the test tool: it runs 3
-  frames unless `--frames N` says otherwise.
+  `--frames`) are for the automated runs in STATUS.md, not for playing.
+  Without `--play` (or with any other argument) the executable is the test tool: it checks the
+  archive, or with `--game` runs 3 frames unless `--frames N` says otherwise.

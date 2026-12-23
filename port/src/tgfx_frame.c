@@ -27,6 +27,9 @@ static struct GfxRenderingAPI     *s_rapi;
 static int s_using_internal_res;
 static int s_frame_open_done;
 
+static int s_live;
+int gfx_is_live(void) { return s_live; }
+
 void gfx_init(const struct GfxInitSettings *settings)
 {
     s_wapi = settings->wapi;
@@ -41,6 +44,7 @@ void gfx_init(const struct GfxInitSettings *settings)
     gfx_current_dimensions.aspect_ratio =
         (float) gfx_current_dimensions.width / (float) gfx_current_dimensions.height;
     gfx_current_window_dimensions.aspect_ratio = gfx_current_dimensions.aspect_ratio;
+    s_live = 1;
 }
 
 void gfx_start_frame(void)

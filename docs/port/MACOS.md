@@ -1,5 +1,8 @@
 # macOS arm64 bring-up (Phase 7 round 3, part r5)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: Fast3D, Metal and the `--offscreen-*` options
+below are gone, and the port does not draw on macOS (it needs a GL 3.1 compatibility context).
+
 The native port builds and runs on macOS arm64 (Apple M5, macOS 27, Apple clang 21, Homebrew)
 with **full 64-bit pointers**: the low-memory mode of the Linux build (LINK.md §5) cannot
 exist here (below). The whole tree compiles and links with no game-side errors, the assets and

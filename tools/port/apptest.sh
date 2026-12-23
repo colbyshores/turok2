@@ -1,10 +1,12 @@
 #!/bin/bash
+# Cannot pass at the moment: play mode draws, and the native renderer does not run on macOS (T30,
+# docs/decisions.md). The bundle checks before the run are still valid.
 # apptest.sh APP ARCHIVE ROM WORK - check that a bundle from mkapp.sh is self-contained (round 15 d4,
 # MACOS.md section 17), headless: the bundle is copied under WORK/"My Games"/"Turok 2.app" (a path
 # with spaces), /opt/homebrew and /usr/local are hidden by a sandbox profile, the environment is
 # cleared (no DYLD_*), HOME is WORK/home with the archive and the ROM in its Application Support
 # folder, and play mode starts a new game from the title with the virtual gamepad (--pad-test,
-# --offscreen-gl). Prints the dylibs loaded from outside macOS (all must be the bundle's) and the
+# --no-window). Prints the dylibs loaded from outside macOS (all must be the bundle's) and the
 # last engine modes (11 = in level 51).
 # Round 20 (i4): ARCHIVE and ROM "-" = the bundle carries them (mkapp.sh T2_APP_ARCHIVE/T2_APP_ROM):
 # nothing is put in the Application Support folder, play mode must find them in Contents/Resources.
@@ -26,7 +28,7 @@ cd "$H"
 env -i HOME="$H" sandbox-exec -p "$SB" /usr/bin/env DYLD_PRINT_LIBRARIES=1 "$EXE" --help 2>&1 |
     awk '/^dyld\[[0-9]+\]: </ && !/ \/System\// && !/ \/usr\/lib\// {sub(/^dyld\[[0-9]+\]: <[^>]*> /, ""); print "loaded: " $0}'
 start=$(date +%s)
-env -i HOME="$H" PATH=/usr/bin:/bin sandbox-exec -p "$SB" "$EXE" --play --offscreen-gl --no-pace --frames 6000 \
+env -i HOME="$H" PATH=/usr/bin:/bin sandbox-exec -p "$SB" "$EXE" --play --no-window --no-pace --frames 6000 \
     --pad-test "$H/pad.txt" > "$H/out.txt" 2> "$H/err.txt"
 rc=$?
 echo "play mode: exit $rc, $(($(date +%s) - start)) s, stdout $(wc -c < "$H/out.txt") bytes"

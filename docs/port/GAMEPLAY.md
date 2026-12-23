@@ -1,5 +1,8 @@
 # Gameplay on the host (Phase 7 round 5, t1)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: the interpreter's options and switches named
+below no longer exist.
+
 How `turok2 --game` gets from the title screen into the game: the attract demos and a new game
 started with scripted input, what had to change on the way, and the debug aids for following
 gameplay headless. Build and run as in [STATUS.md](STATUS.md) section 1; everything here is Linux

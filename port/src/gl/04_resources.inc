@@ -2,6 +2,13 @@
  * Texture and mesh objects: create, lookup, update, release, resource stats and the near-plane
  * classifier.
  * Not a header; the include order in the host file is load-bearing. */
+/* A run without a window (--game without --draw) never loads GL, but the game still asks for its
+ * textures and meshes: it gets none, and draws nothing with them. */
+static int gl_ready(void) {
+    if (!s_inited && gfx_is_live()) tgfx_init();
+    return s_inited;
+}
+
 /* ============================ textures ============================ */
 /* Bytes of a w x h RGBA8 (or R8) image with its full mip chain (glGenerateMipmap). */
 static uint32_t gl_tex_price(int w, int h, int bpp) {
@@ -17,7 +24,7 @@ TGfxTex tgfx_tex_create(int w, int h, TGfxTexFmt fmt, const void *texels, uint64
     /* This backend keeps every texture resident; the class is still recorded, for the accounting. */
     const int evictable = g_tgfx_tex_evictable;
     g_tgfx_tex_evictable = 0;
-    if (!s_inited) tgfx_init();
+    if (!gl_ready()) return TGFX_NULL;
     TGfxTex h2 = tgfx_tex_lookup(content_hash);
     if (h2 != TGFX_NULL) {
         /* dedup hit: another owner of the same GPU object */
@@ -135,7 +142,7 @@ static TGfxMesh mesh_find(uint64_t content_hash, int fmt) {
 }
 
 TGfxMesh tgfx_mesh_create(const TGfxVtxN64 *v, int nv, const uint16_t *idx, int ni, uint64_t content_hash) {
-    if (!s_inited) tgfx_init();
+    if (!gl_ready()) return TGFX_NULL;
     TGfxMesh h = mesh_find(content_hash, 0);
     if (h != TGFX_NULL) {
         /* dedup hit: another owner of the same GPU buffers */
@@ -241,7 +248,7 @@ TGfxMesh tgfx_mesh_lookup(uint64_t content_hash) {
  * release leaves, and the next create reuses it. */
 TGfxMesh tgfx_mesh_create_f(const TGfxVtxDyn *v, int nv, const uint16_t *idx, int ni,
                             uint64_t content_hash) {
-    if (!s_inited) tgfx_init();
+    if (!gl_ready()) return TGFX_NULL;
     if (!v || nv <= 0 || ni < 0 || (idx == NULL && ni > 0)) return TGFX_NULL;
     TGfxMesh h = mesh_find(content_hash, 1);
     if (h != TGFX_NULL) {

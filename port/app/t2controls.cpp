@@ -41,7 +41,7 @@ struct MouseFeed {
 
 class HeadlessWindow : public Ship::Window {
   public:
-    // The window geometry starts from the config, as Fast3dWindow's does (Window.Width/Height,
+    // The window geometry starts from the config, as T2Window's does (Window.Width/Height,
     // PositionX/Y, Fullscreen.Enabled and Fullscreen.Width/Height), and LUS's own
     // Window::SaveWindowToConfig writes it back at exit when main.cpp adds this window to the
     // Context (--pad-test): the headless check of the config round-trip (MACOS.md section 17).
@@ -131,7 +131,7 @@ class HeadlessWindow : public Ship::Window {
     }
     void SetFullscreen(bool on) override {
         if (on != mFullscreen) {
-            SaveWindowToConfig(); // as Fast3dWindow::SetFullscreen: the windowed size first
+            SaveWindowToConfig(); // as T2Window::SetFullscreen: the windowed size first
             mFullscreen = on;
             const auto c = GetConfig();
             mW = c ? c->GetInt(on ? "Window.Fullscreen.Width" : "Window.Width", on ? 1920 : 640) : mW;

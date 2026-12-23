@@ -1818,5 +1818,27 @@ tag `pre-native-baseline`) is first kept as a permanent branch with the matching
 todo 26-40 are done and the 3DS build has run on hardware, and only when the owner says so. Until then nothing from this
 branch is merged into `main`.
 
-**Gate:** `tools/check_no_gbi.sh [binary]` (comments may name N64 commands, code may not use them). Until todo-30 lands it
-still reports the interpreter's files in `port/app`.
+**Gate:** `tools/check_no_gbi.sh [binary]` (comments may name N64 commands, code may not use them). Clean, source and binary, since todo-30.
+
+## 2026-12-22: todo-30 — no display-list interpreter in the PC program
+
+**D-30-1 — one window, ours.** `port/app/t2window.cpp` is the program's window (SDL3, OpenGL) and implements
+`Ship::Window`; libultraship stays for archives, config, controllers and sound. Its Fast3D library is no longer linked, and
+`offscreen_gl.*`, `testdl.c`, the interpreter's options and its `T2_*` switches are gone. `--no-window` draws with the
+same renderer into a hidden surface, so headless captures test the code the player sees.
+
+**D-30-2 — what that costs.** The renderer needs a GL 3.1 compatibility context. macOS offers no such context, so the
+Mac app cannot open its window until the renderer runs on a core profile; the Metal and D3D11 backends went with Fast3D.
+Accepted for this branch: the targets are the Linux PC and the 3DS.
+
+**D-30-3 — a run without `--draw` needs no GL.** Texture and mesh creates return no handle until `gfx_init` has run
+(`gfx_is_live`); before, `--game --no-window` without `--draw` crashed on the first texture. Staging is off in such a run.
+
+**D-30-4 — SIGINT/SIGTERM end the game loop.** libultraship's handler calls `exit()` inside the signal handler, which
+deadlocked against the game's threads: runs outlived their `timeout` by 40 minutes. The first signal now leaves through the
+loop (exit code 128 + signal); a second one, or 5 s without an exit, ends the process.
+
+**Gate:** `tools/check_no_gbi.sh <binary>` clean. **NOT_TESTED:** a real monitor and GPU, Wayland, high-DPI, physical
+gamepads, file drop, sound with the window open, macOS, Windows.
+**Open:** `t2audio_test --archive` fails (rc 1): songs 0, 1, 2, 3 and 5 come out nearly silent in the test. The game itself
+produces sound in every second of a 1500-frame run; whether its music is right was not checked.

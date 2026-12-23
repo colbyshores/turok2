@@ -320,9 +320,8 @@ that the CMake list uses instead of the original; never a change to the matching
 
 - Keep the game's scheduler. The shim's `osSpTaskLoad` copies the OSTask; `osSpTaskStartGo` for
   a gfx task (type 1) records `data_ptr` (and the L3DEX line-list task); the platform loop, after
-  `t2os_run_until_idle`, calls `DrawAndRunGraphicsCommands` on the main thread (Fast3D's OpenGL /
-  Metal / D3D context lives there), then posts SP done and DP done at the start of the next tick.
-  The scheduler's `osViSwapBuffer` and `osDpSetNextBuffer` are no-ops (Fast3D presents).
+  `t2os_run_until_idle`, replays the frame's staged draws on the main thread, then posts SP done and DP done at the start of the next tick.
+  The scheduler's `osViSwapBuffer` and `osDpSetNextBuffer` are no-ops (the frame loop presents).
 - The two-task frame (`twoTasks`: F3DEX.NoN, then L3DEX for the automap's line list, flags 3 then
   0x23): both must land in one Fast3D frame: queue the first, and on the task with flag 0x20
   (`OS_SC_LAST_TASK`) run a wrapper list `gSPDisplayList(dl0); gSPDisplayList(dl1)`. LUS's

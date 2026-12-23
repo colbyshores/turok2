@@ -1,17 +1,18 @@
 // game.h - `turok2 --game` (game.cpp, docs/port/LINK.md).
 #pragma once
 
+#include <csignal>
 #include <memory>
 #include <string>
 
-namespace Fast {
-class Fast3dWindow;
+namespace Ship {
+class Window;
 }
 
 struct T2GameArgs {
     std::string rom;    // baserom.us.z64 for the PI DMA model (optional)
     int frames = 60;    // host frames (VI retraces) to run
-    bool draw = false;  // hand the game's display lists to Fast3D
+    bool draw = false;  // draw the game's frames (needs T2Window_Open)
     int audio = 0;      // --audio: the game's sound (docs/port/AUDIO.md) through LUS's AudioPlayer
     std::string wav;    // --wav <file>: also write the mixed output (stereo s16, the synthesizer's rate) as a WAV
     int lowMemory = 0;  // game memory below 2 GB (Linux bring-up aid)
@@ -30,5 +31,7 @@ struct T2GameArgs {
     float renderScale = 0.0f; // --render-scale (0: the gT2RenderScale setting; t2display.h)
 };
 
+extern volatile std::sig_atomic_t gT2Stop; // the signal that asked the game loop to end (0: none)
+
 // Boots the game and runs args.frames frames; window may be null (--no-window).
-int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameArgs& args);
+int T2Game_Run(const std::shared_ptr<Ship::Window>& window, const T2GameArgs& args);

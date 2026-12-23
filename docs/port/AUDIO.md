@@ -58,7 +58,7 @@ python tools/port/audio_compare.py baserom.us.z64 0 OUT/d0.raw
 # sound 0: wave ROM 60068C, 6704 samples compared, reference peak 32433, max difference 0: ok
 # sound 40: wave ROM 649764, 1088 samples, peak 30190, max difference 0: ok
 # the game path: Sound__Initialize, then sfx through the game's sound player, then a song
-OUT/build/app/t2audio_test baserom.us.z64 --frames 120 --sfx 0 --song 0 --wav OUT/t.wav
+OUT/build/app/t2audio_test baserom.us.z64 --archive OUT/turok2.o2r --frames 120 --sfx 0 --song 0 --wav OUT/t.wav
 ```
 
 `--direct` output equals `tools/assets/audio.py`'s `vadpcm_decode`, delayed by the resampler's

@@ -1,6 +1,6 @@
 /* t2audio_test: the game's synthesizer on the host, without the engine (docs/port/AUDIO.md §6).
  *
- *   t2audio_test baserom.us.z64 [--wav out.wav] [--frames N] [--sfx K] [--song S]
+ *   t2audio_test baserom.us.z64 --archive turok2.o2r [--wav out.wav] [--frames N] [--sfx K] [--song S]
  *   t2audio_test baserom.us.z64 --direct K out.raw [--wav out.wav]
  *
  * Boots t2os (T2Port_Boot with a test main thread instead of mainproc), gives the sound world
@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "t2asset.h"
 #include "common.h"
 #include "ultra_types.h"
 #include "structs/libaudio.h"
@@ -332,7 +333,7 @@ int main(int argc, char **argv) {
     T2AudioStats as;
     T2AspStats ps;
     if (argc < 2) {
-        fprintf(stderr, "usage: %s baserom.us.z64 [--wav out.wav] [--frames N] [--sfx K] [--song S]\n", argv[0]);
+        fprintf(stderr, "usage: %s baserom.us.z64 --archive turok2.o2r [--wav out.wav] [--frames N] [--sfx K] [--song S]\n", argv[0]);
         return 2;
     }
     for (i = 2; i < argc; i++) {
@@ -347,7 +348,12 @@ int main(int argc, char **argv) {
         }
         if (!strcmp(argv[i], "--wav") && i + 1 < argc)
             wav = argv[++i];
-        else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
+        else if (!strcmp(argv[i], "--archive") && i + 1 < argc) {
+            if (T2Asset_OpenArchive(argv[++i]) != 0) {     /* the game's reads (t2loader.c) */
+                fprintf(stderr, "%s: %s\n", argv[i], T2Asset_Error());
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
             sFrames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--sfx") && i + 1 < argc)
             sSfx = atoi(argv[++i]);

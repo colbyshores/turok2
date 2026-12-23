@@ -1,5 +1,8 @@
 # Port status: the closing state of Phase 7 (after round 20, merged)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: the interpreter's options and switches in
+these round notes no longer exist.
+
 **Turok 2 runs as a native 64-bit program on libultraship, from the game's own decompiled C.** It
 boots, plays its menus, demos, cinemas and sound, and a scripted run plays the whole game from a
 new game to the good ending with no invincibility and no life lost, on the N64's own random

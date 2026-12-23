@@ -80,10 +80,10 @@ stable: assigned once, never reused or renumbered.
 - **T24** C3D: integrate 3DS heap/FCRAM, owner ledger, split-screen, capture — COMPLETED (compile-and-archive only; 3DS heap/FCRAM, split-screen vp/sc, capture device behavior NOT_TESTED; link/elf/3dsx remain T25)
 - **T25** 3DS runtime: resolve libctru pthreads and Mandarine BOOT_OK capture — COMPLETED (BOOT_OK + correct frame in Mandarine; hardware, Old-3DS memory, audio, input, stereo NOT_TESTED)
 - **T26** Adapt Mandarine runbook and hardware soak/cycle/perf scripts — PENDING
-- **T27** GBI removal: convert remaining GBI emitters across all files — PENDING
-- **T28** GBI removal: delete gDList/GFX opcodes and static display-list generators — PENDING
-- **T29** GBI removal: map CCache lock lifetime to owner ledger — PENDING
-- **T30** Remove Fast3D interpreter and unlink it from native PC build — PENDING
+- **T27** GBI removal: convert remaining GBI emitters across all files — COMPLETED
+- **T28** GBI removal: delete gDList/GFX opcodes and static display-list generators — COMPLETED
+- **T29** GBI removal: map CCache lock lifetime to owner ledger — COMPLETED (split-screen NOT_TESTED)
+- **T30** Remove Fast3D interpreter and unlink it from native PC build — COMPLETED (real monitor/GPU, Wayland, gamepads, macOS, Windows NOT_TESTED)
 - **T31** Remove temporary debug toggles and update switches doc — PENDING
 - **T32** Adapt and pass verification gates: census, no_fast3d, golden captures — PENDING
 - **T33** Run headless golden captures against baseline — PENDING

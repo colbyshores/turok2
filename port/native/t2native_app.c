@@ -14,11 +14,13 @@
 extern struct GfxWindowManagerAPI gfx_sdl2_wm;
 extern struct GfxRenderingAPI gfx_opengl_api;
 
+extern void t2_window_host_events(bool on);
+extern bool t2_window_create(const struct GfxWindowInitSettings *set);
 extern void t2_gl_make_current_here(void);
 extern void t2_gl_release_current(void);
 static int s_ready = 0;
 
-int T2NativeApp_Init(int width, int height)
+int T2NativeApp_Init(const struct T2NativeAppWindow *win)
 {
     struct GfxInitSettings settings;
     if (s_ready) return 1;
@@ -26,10 +28,14 @@ int T2NativeApp_Init(int width, int height)
     settings.wapi = &gfx_sdl2_wm;
     settings.rapi = &gfx_opengl_api;
     settings.window_settings.title = "Turok 2: Seeds of Evil";
-    settings.window_settings.width = (uint32_t) (width > 0 ? width : 640);
-    settings.window_settings.height = (uint32_t) (height > 0 ? height : 480);
-    settings.window_settings.centered = true;
+    settings.window_settings.width = (uint32_t) win->width;
+    settings.window_settings.height = (uint32_t) win->height;
+    settings.window_settings.x = win->x;
+    settings.window_settings.y = win->y;
+    settings.window_settings.centered = !win->positioned;
     settings.window_settings.allow_hidpi = true;
+    t2_window_host_events(win->hostEvents != 0);
+    if (!t2_window_create(&settings.window_settings)) return 0;
     tgfx_native_init();
     gfx_init(&settings);
     tgfx_init();
@@ -74,6 +80,11 @@ int T2NativeApp_Init(int width, int height)
     return 1;
 }
 
+void *T2NativeApp_Window(void)
+{
+    return gfx_sdl2_wm.get_window_handle();
+}
+
 void T2NativeApp_FrameStart(void)
 {
     if (!s_ready) return;
@@ -89,14 +100,14 @@ void T2NativeApp_FrameDraw(void)
     tgfx_native_replay_all();
 }
 
-static int t2_write_ppm(const char *path, int w, int h)
+static int t2_write_ppm(const char *path, int w, int h, bool internal)
 {
     unsigned char *rgb = (unsigned char *) malloc((size_t) w * (size_t) h * 3);
     FILE *fp;
     int y;
     if (rgb == NULL) return 0;
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadBuffer(GL_BACK);
+    glReadBuffer(internal ? GL_COLOR_ATTACHMENT0 : GL_BACK);
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, rgb);
     fp = fopen(path, "wb");
     if (fp == NULL) { free(rgb); return 0; }
@@ -112,11 +123,15 @@ void T2NativeApp_FrameEnd(const char *shot_path)
     if (!s_ready) return;
     t2_gl_make_current_here();
     if (shot_path != NULL && *shot_path) {
-        int w = (int) gfx_current_window_dimensions.width;
-        int h = (int) gfx_current_window_dimensions.height;
+        /* The game frame before gfx_end_frame scales it to the window: the back buffer, or the
+         * internal target when the two sizes differ (tgfx_frame.c leaves it bound). */
+        int w = (int) gfx_current_dimensions.width;
+        int h = (int) gfx_current_dimensions.height;
+        GLint fbo = 0;
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &fbo);
         if (w > 0 && h > 0) {
             glFinish();
-            t2_write_ppm(shot_path, w, h);
+            t2_write_ppm(shot_path, w, h, fbo != 0);
         }
     }
     if (getenv("T2_NO_SWAP") != NULL) {

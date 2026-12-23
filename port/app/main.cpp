@@ -1,8 +1,7 @@
-// main.cpp - Turok 2 native port: host executable skeleton on libultraship (Phase 7, p3).
+// main.cpp - Turok 2 native port: the host executable on libultraship (Phase 7, p3).
 //
-// What it does today (no game code is linked yet):
 //   1. builds a LUS epoch-2 Context by hand (Logger, Config, ConsoleVariable, ThreadPool,
-//      ResourceManager, ControlDeck, Console, CrashHandler, Fast3dWindow, FileDrop, Events),
+//      ResourceManager, ControlDeck, Console, CrashHandler, the window, FileDrop, Events),
 //      registers the bridge caches (the C bridge functions game code will call) and the
 //      Blob factory;
 //   2. mounts turok2.o2r through LUS's ArchiveManager, checks the `version` file / game
@@ -10,23 +9,21 @@
 //      reads every load unit through it (optionally comparing with the miniz archive
 //      reader and the ROM reader of port/assets/t2asset.c); reads a few units through the
 //      ResourceManager as Blob resources too;
-//   3. opens the window (SDL3 + OpenGL; headless: SDL_VIDEODRIVER=offscreen or Xvfb), polls
-//      the controller deck, runs N frames of a test display list through Fast3D
-//      (DrawAndRunGraphicsCommands, F3DEX2 ucode) and reads a pixel back;
-//   4. exits with 0 when every check passed.
+//   3. exits with 0 when every check passed.
 //
-//   turok2 [--archive turok2.o2r] [--port-archive t2port.o2r] [--rom baserom.us.z64] [--frames N] [--no-window]
+//   turok2 [--archive turok2.o2r] [--rom baserom.us.z64]
 //
 // With --game (when the game is linked, T2_HAVE_GAME; docs/port/LINK.md) step 2 only mounts
-// the archive and installs the T2Asset backend, and step 3 runs the game (game.cpp) instead of
-// the test display list: [--draw] hands its display lists to Fast3D, [--verbose] logs every
-// frame and task, [--low-memory] (Linux debug) puts the game memory below 2 GB.
+// the archive and installs the T2Asset backend, and step 3 opens the window (t2window.cpp; not with
+// --no-window) and runs the game (game.cpp): [--draw] draws its frames with the native renderer,
+// [--verbose] logs every frame and task, [--low-memory] (Linux debug) puts the game memory below 2 GB.
 #include <libultraship/libultraship.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cinttypes>
 #include <climits>
+#include <csignal>
 #include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
@@ -39,11 +36,6 @@
 
 #include <SDL3/SDL.h>
 
-#include "fast/Fast3dWindow.h"
-#include "fast/debug/GfxDebugger.h"
-#include "fast/interpreter.h"
-#include "fast/backends/gfx_rendering_api.h"
-#include "fast/ucodehandlers.h"
 #include "libultraship/controller/controldeck/ControlDeck.h"
 #include "ship/config/Config.h"
 #include "ship/config/ConsoleVariable.h"
@@ -59,19 +51,20 @@
 #include "ship/resource/type/Blob.h"
 #include "ship/thread/ThreadPool.h"
 #include "ship/window/FileDrop.h"
+#include "ship/window/Window.h"
 
 #include "t2asset_lus.h"
 #ifdef T2_HAVE_GAME
 #include "game.h"
 #include "t2controls.h"
 #include "ship/audio/Audio.h"
-#include "offscreen_gl.h"
 #include "t2display.h"
 #include "t2audiodev.h"
+#include "t2native_app.h"
+#include "t2window.h"
 #endif
 extern "C" {
 #include "t2asset.h"
-extern Gfx gT2TestDL[];
 }
 
 namespace {
@@ -136,7 +129,6 @@ void PrintPass(const char* what, const Pass& p) {
 
 struct Args {
     std::string archive = "turok2.o2r";
-    std::string portArchive = T2_PORT_O2R_DEFAULT;
     std::string rom;
     int frames = 3;
     bool window = true;
@@ -150,8 +142,6 @@ struct Args {
     std::string input;
     bool skipPakCheck = false; // DEBUG-ONLY (t2debug.c)
     int startMode = -1;        // DEBUG-ONLY (t2debug.c)
-    bool offscreenGl = false;  // --offscreen-gl (macOS)
-    bool offscreenMetal = false; // --offscreen-metal (macOS, round 18 g4: LUS's Metal renderer, no window)
     float renderScale = 0.0f;  // --render-scale S (0: the gT2RenderScale setting; t2display.cpp)
     int benchFrom = -1;        // --bench [FROM] (debug, PERF.md)
     bool pace = false;         // --pace (debug, PERF.md)
@@ -169,6 +159,23 @@ struct Args {
     bool archiveGiven = false, romGiven = false, noAudio = false, noPace = false;
     std::string padTest; // --pad-test FILE (debug): scripted SDL virtual gamepad/keyboard/mouse
 };
+
+// SIGINT/SIGTERM: leave through the game loop, so that the config is saved. LUS's own handler calls
+// exit() in the signal handler, which deadlocks against the game's threads (a run then outlived its
+// `timeout`). A second signal, or 5 s without an exit, ends the process.
+static void StopHandler(int sig) {
+    if (gT2Stop) {
+        _Exit(128 + sig);
+    }
+    gT2Stop = sig;
+#ifndef _WIN32
+    alarm(5);
+#endif
+}
+static void InstallStopHandler() {
+    std::signal(SIGINT, StopHandler);
+    std::signal(SIGTERM, StopHandler);
+}
 
 // Round 15 (d5): a fatal error in play mode, where stderr goes to logs/: also to the terminal
 // that started the game (when there was one) and in a message box (when the system has one).
@@ -189,8 +196,6 @@ Args ParseArgs(int argc, char** argv) {
         if (s == "--archive" && i + 1 < argc) {
             a.archive = argv[++i];
             a.archiveGiven = true;
-        } else if (s == "--port-archive" && i + 1 < argc) {
-            a.portArchive = argv[++i];
         } else if (s == "--rom" && i + 1 < argc) {
             a.rom = argv[++i];
             a.romGiven = true;
@@ -246,22 +251,14 @@ Args ParseArgs(int argc, char** argv) {
             }
         } else if (s == "--pace") {
             a.pace = true;
-        } else if (s == "--offscreen-gl") {
-            a.offscreenGl = true; // macOS: draw with no window (offscreen_gl.cpp); implies --no-window
-            a.window = false;
-        } else if (s == "--offscreen-metal") {
-            a.offscreenGl = true; // the same, with LUS's Metal renderer (offscreen_gl.cpp)
-            a.offscreenMetal = true;
-            a.window = false;
         } else if (s == "--render-scale" && i + 1 < argc) {
             a.renderScale = (float)atof(argv[++i]); // the game frame's resolution x S (t2display.cpp)
         } else {
-            fprintf(stderr, "usage: %s [--archive turok2.o2r] [--port-archive t2port.o2r] [--rom baserom.us.z64] [--frames N] [--no-window]\n"
-                            "          [--game [--draw] [--audio] [--wav out.wav] [--verbose] [--low-memory]\n"
+            fprintf(stderr, "usage: %s [--archive turok2.o2r] [--rom baserom.us.z64]\n"
+                            "          [--game [--frames N] [--no-window] [--draw] [--audio] [--wav out.wav] [--verbose] [--low-memory]\n"
                             "                  [--no-pak | --pak-blank | --pak-dir DIR]\n"
                             "                  [--input BUTTON@FRAME[..LAST],SX=V@F..L,...|@FILE] [--skip-pak-check] [--start-mode N]]   (the last three: debug only)\n"
-                            "          [--offscreen-gl | --offscreen-metal]   (macOS: Fast3D on a CGL context / a CAMetalLayer with no window; T2_SHOT works)\n"
-                            "          [--render-scale S]   (the game frame at S x the window's pixels, offscreen S x 640x480; default the gT2RenderScale setting, 1)\n"
+                            "          [--render-scale S]   (the game frame at S x the window's pixels; default the gT2RenderScale setting, 1)\n"
                             "          [--bench [FROM]] [--pace]   (debug: frame times from VI FROM; real-time 60 Hz VI pacing)\n"
                             "          [--audio-device-change-test VI]   (test: at VI, what a change of the default output device does)\n"
                             "       %s [--play [--archive F] [--rom F] [--pak-dir D] [--no-audio] [--no-pace]]\n"
@@ -279,6 +276,7 @@ Args ParseArgs(int argc, char** argv) {
             a.frames = INT_MAX; // until the window closes
         }
     }
+    a.window = a.window && a.game; // the archive checks need none
     return a;
 }
 
@@ -338,17 +336,13 @@ int main(int argc, char** argv) {
         if (!args.romGiven) {
             args.rom = FindData("baserom.us.z64", dirs);
         }
-        if (!std::filesystem::exists(args.portArchive, ec)) {
-            args.portArchive = FindData("t2port.o2r", dirs);
-        }
         // the archive and the ROM are the player's own (QUICKSTART.md); the game needs both (the
         // ROM holds the sound banks and wave data the audio manager reads at boot)
         const struct {
             const std::string& path;
             const char* what;
         } need[] = { { args.archive, "The game data archive turok2.o2r (tools/assets/mkarchive.py, built from your ROM)" },
-                     { args.rom, "Your Turok 2 ROM baserom.us.z64 (N64, USA)" },
-                     { args.portArchive, "The port's t2port.o2r (built with the port)" } };
+                     { args.rom, "Your Turok 2 ROM baserom.us.z64 (N64, USA)" } };
         for (const auto& n : need) {
             if (n.path.empty() || !std::filesystem::is_regular_file(n.path, ec)) {
                 char msg[1024];
@@ -394,8 +388,8 @@ int main(int argc, char** argv) {
     auto config = std::make_shared<Ship::Config>(Ship::Context::GetPathRelativeToAppDirectory("turok2.cfg.json"));
     context->GetChildren().Add(config);
     // The window size: a fresh config gets the game's own output size, windowed, 640x480 (2x the
-    // N64's 320x240, what the screenshots and the interpreter's scaling assume). SDL's offscreen
-    // driver (headless runs) reports its window as fullscreen, so LUS saved
+    // N64's 320x240, the screenshots' size). SDL's offscreen driver (headless runs) reports its
+    // window as fullscreen, so LUS saved
     // Window.Fullscreen.Enabled = true at exit and the next run opened a fullscreen window at
     // the driver's size, the game drawn into its lower-left 640x480: headless runs always start
     // windowed.
@@ -443,12 +437,12 @@ int main(int argc, char** argv) {
     context->GetChildren().Add(cvars);
     CVarSetConsoleVariable(cvars);
 
-    // Only constructed when it will be initialized: ~Fast3dWindow calls the interpreter's
-    // Destroy(), which dereferences the window backend that only Init() creates.
-    std::shared_ptr<Fast::Fast3dWindow> window;
+    std::shared_ptr<Ship::Window> window;
+#ifdef T2_HAVE_GAME
     if (args.window) {
-        window = std::make_shared<Fast::Fast3dWindow>(std::vector<std::shared_ptr<Ship::GuiWindow>>{}, config, cvars);
+        window = T2Window_Make(config, cvars);
     }
+#endif
 
     auto threadPool = std::make_shared<Ship::ThreadPool>(2);
     context->GetChildren().Add(threadPool);
@@ -463,7 +457,7 @@ int main(int argc, char** argv) {
 #ifdef T2_HAVE_GAME
     if (!args.padTest.empty()) {
         if (args.window || !args.game) {
-            fprintf(stderr, "--pad-test: needs --game and --no-window or --offscreen-gl\n");
+            fprintf(stderr, "--pad-test: needs --game and --no-window\n");
             return 2;
         }
         if (!T2PadTest_Load(args.padTest)) {
@@ -479,7 +473,7 @@ int main(int argc, char** argv) {
         const char* vd = getenv("SDL_VIDEODRIVER");
         const bool realWindow = args.play && args.window && !(vd != nullptr && strcmp(vd, "offscreen") == 0);
         T2Controls_RegisterSettings(args.play || args.window, realWindow);
-        T2Display_RegisterSettings(args.play || args.window); // gT2Renderer, gT2RenderScale (t2display.cpp)
+        T2Display_RegisterSettings(args.play || args.window); // gT2RenderScale (t2display.cpp)
         printf("window: config %dx%d, fullscreen %d (Window.Width/Height, Window.Fullscreen.Enabled)\n",
                config->GetInt("Window.Width", 640), config->GetInt("Window.Height", 480),
                config->GetBool("Window.Fullscreen.Enabled", false) ? 1 : 0);
@@ -500,12 +494,9 @@ int main(int argc, char** argv) {
 
     {
         nlohmann::json rmArgs;
-        // Mount order = priority (later shadows earlier): the port archive (shaders), the
-        // game archive, then mods. validHashes stays empty: LUS would reject every archive
-        // whose `version` is not listed, and t2port.o2r is ROM independent and has none;
-        // the game archive's version is checked below instead (Ghostship does the same).
-        rmArgs["archivePaths"] =
-            std::vector<std::string>{ std::filesystem::absolute(args.portArchive).string(), archivePath };
+        // validHashes stays empty: LUS would reject an archive whose `version` is not listed;
+        // the version is checked below instead, with a message (Ghostship does the same).
+        rmArgs["archivePaths"] = std::vector<std::string>{ archivePath };
         rmArgs["validHashes"] = std::vector<uint32_t>{};
         try {
             resourceManager->Init(rmArgs);
@@ -526,6 +517,9 @@ int main(int argc, char** argv) {
     auto crashHandler = std::make_shared<Ship::CrashHandler>();
     context->GetChildren().Add(crashHandler);
     CrashHandlerSetComponent(crashHandler);
+    if (args.game) {
+        InstallStopHandler(); // after LUS's CrashHandler, whose handlers these replace
+    }
 #ifdef T2_HAVE_GAME
     // The sound device (round 14 c4): LUS's Ship::Audio picks CoreAudio on macOS (SDL elsewhere)
     // from Window.AudioBackend in the config, and falls back to SDL, then to none, when it cannot
@@ -594,7 +588,7 @@ int main(int argc, char** argv) {
         for (auto& a : *mounted) {
             printf("    %s: %s\n", a->GetPath().c_str(),
                    a->HasGameVersion() ? (a->GetGameVersion() == kGameVersionUS ? "Turok 2 US (49088A11)" : "OTHER ROM")
-                                       : "no game version (port archive)");
+                                       : "no game version");
             gameArchives += a->HasGameVersion() && a->GetGameVersion() == kGameVersionUS;
             CHECK(!a->HasGameVersion() || a->GetGameVersion() == kGameVersionUS, "%s is for another ROM",
                   a->GetPath().c_str());
@@ -711,57 +705,35 @@ int main(int argc, char** argv) {
     }
     } // !args.game: the backend stays open for the game
 
-    // ---- 3. Window, controller, Fast3D ----
-    if (args.window) {
-        context->GetChildren().Add(window);
-        WindowSetWindowComponent(window);
-        GfxSetFast3dWindow(window);
-        auto fileDrop = std::make_shared<Ship::FileDrop>(window);
-        context->GetChildren().Add(fileDrop);
-        T2Display_ChooseRenderer(config); // OpenGL unless gT2Renderer = 1 (Metal): Window.Backend.Id
-        window->Init();
-        fileDrop->Init();
-        window->SetRendererUCode(ucode_f3dex2); // "F3DEX.NoN fifo 2.05" = F3DEX2 (include/globals/ucode.h)
-        window->SetTargetFps(60);
-        window->SetMaximumFrameLatency(1);
+    // ---- 3. The window and the game ----
+#ifdef T2_HAVE_GAME
+    if (args.window || (args.game && args.draw)) {
         // Round 15 (d5): no window (no OpenGL in the video driver, e.g. SDL_VIDEODRIVER=dummy, or
-        // no display): LUS logs the error and goes on, and the game crashed at its first frame.
-        int nWindows = 0;
-        SDL_Window** windows = SDL_GetWindows(&nWindows);
-        SDL_free(windows);
-        if (nWindows == 0) {
+        // no display): say so and stop.
+        if (!T2Window_Open(args.window ? config : nullptr)) {
             char msg[512];
             snprintf(msg, sizeof msg,
                      "The window could not be created (video driver %s: %s).\n\nTurok 2 needs OpenGL "
-                     "and a display. Headless runs: SDL_VIDEODRIVER=offscreen, or --no-window.",
+                     "and a display.",
                      SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "none", SDL_GetError());
-            ReportFatal(msg);
-            fflush(stdout);
-            _Exit(1); // ~Fast3dWindow would dereference the backend that was not created
-        }
-        printf("window: backend %s, video driver %s, %ux%u\n", window->GetWindowBackendName().c_str(),
-               SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "?", window->GetWidth(),
-               window->GetHeight());
-    }
-    if (args.offscreenGl) {
-        // --render-scale (or the setting) sizes the offscreen frame: 2 = what a 2x (retina) window draws
-        const float scale = T2Display_RenderScale(args.renderScale);
-        uint32_t w = (uint32_t)(640 * scale + 0.5f), h = (uint32_t)(480 * scale + 0.5f);
-        // T2_OFFSCREEN_SIZE=WxH (debug, round 19 h4): a window's frame of any shape (a 16:9 or a
-        // tall window: the aspect handling a player's resized window gets), times the scale
-        if (const char* size = getenv("T2_OFFSCREEN_SIZE"); size != nullptr) {
-            unsigned sw = 0, sh = 0;
-            if (sscanf(size, "%ux%u", &sw, &sh) == 2 && sw >= 64 && sh >= 48 && sw <= 8192 && sh <= 8192) {
-                w = (uint32_t)(sw * scale + 0.5f);
-                h = (uint32_t)(sh * scale + 0.5f);
+            if (args.window) {
+                ReportFatal(msg);
+            } else {
+                fprintf(stderr, "turok2: %s\n", msg);
             }
-        }
-        if (!(args.offscreenMetal ? T2Offscreen_InitMetal(cvars, resourceManager, w, h)
-                                  : T2Offscreen_Init(cvars, resourceManager, w, h))) {
-            return 1;
+            fflush(stdout);
+            _Exit(1);
         }
     }
-#ifdef T2_HAVE_GAME
+    if (args.window) {
+        context->GetChildren().Add(window);
+        WindowSetWindowComponent(window);
+        auto fileDrop = std::make_shared<Ship::FileDrop>(window);
+        context->GetChildren().Add(fileDrop);
+        window->Init();
+        fileDrop->Init();
+        printf("window: video driver %s, %ux%u\n", SDL_GetCurrentVideoDriver(), window->GetWidth(), window->GetHeight());
+    }
     if (args.game) {
         T2GameArgs g;
         g.rom = args.rom;
@@ -785,74 +757,11 @@ int main(int argc, char** argv) {
         CHECK(T2Swoosh_SelfTest() == 0, "swoosh system self test");   // port/game/t2swoosh.c
     }
 #endif
-    if (args.window && !args.game) {
-
-        // Controllers through LUS's libultra replacements, as the game's own code will call
-        // them: osContInit initializes SDL gamepads and the ControlDeck,
-        // osContStartReadData is a no-op, osContGetReadData fills OSContPad from the deck.
-        OSMesgQueue contQueue;
-        OSMesg contMsg[1];
-        osCreateMesgQueue(&contQueue, contMsg, 1);
-        uint8_t contBits = 0;
-        OSContStatus contStatus[MAXCONTROLLERS] = {};
-        CHECK(osContInit(&contQueue, &contBits, contStatus) == 0, "osContInit");
-        printf("  osContInit: controller bits %02X\n", contBits);
-
-        OSContPad pads[MAXCONTROLLERS] = {};
-        int drawn = 0;
-        for (int f = 0; f < args.frames && window->IsRunning(); f++) {
-            window->HandleEvents();
-            osContStartReadData(&contQueue);
-            osContGetReadData(pads);
-            if (window->DrawAndRunGraphicsCommands(gT2TestDL, {})) {
-                drawn++;
-            }
-        }
-        printf("  frames: %d requested, %d drawn; pad 0 buttons %04X stick %d,%d\n", args.frames, drawn,
-               pads[0].button, pads[0].stick_x, pads[0].stick_y);
-        CHECK(drawn > 0, "no frame drawn");
-
-        // Read the rendered frame back: the fill rectangles must be there.
-        auto interp = window->GetInterpreterWeak().lock();
-        if (interp && interp->mRapi && drawn > 0) {
-            const uint32_t w = interp->mCurDimensions.width, h = interp->mCurDimensions.height;
-            std::vector<uint16_t> fb((size_t)w * h);
-            // Without the ImGui game viewport Fast3D draws straight into the window (fb 0);
-            // mGameFb is only the target when the game is shown inside a GUI window.
-            int fbId = 0;
-            interp->mRapi->ReadFramebufferToCPU(fbId, w, h, fb.data());
-            auto rgb = [](uint16_t c) { return ((c >> 11 & 31) << 16) | ((c >> 6 & 31) << 8) | (c >> 1 & 31); };
-            uint32_t centre = rgb(fb[(size_t)(h / 2) * w + w / 2]), corner = rgb(fb[(size_t)2 * w + 2]);
-            printf("  framebuffer #%d %ux%u (native %ux%u): centre %06X corner %06X (5-bit channels)\n", fbId, w, h,
-                   interp->mNativeDimensions.width, interp->mNativeDimensions.height, centre, corner);
-            CHECK(centre == 0x1F1600 && corner == 0x040C04, "framebuffer does not hold the test rectangles");
-            // Screenshot (PPM, top row first) next to the config, for people.
-            std::string ppm = Ship::Context::GetPathRelativeToAppDirectory("turok2_testdl.ppm");
-            if (FILE* fp = fopen(ppm.c_str(), "wb")) {
-                fprintf(fp, "P6\n%u %u\n255\n", w, h);
-                for (uint32_t y = 0; y < h; y++) {
-                    for (uint32_t x = 0; x < w; x++) {
-                        uint16_t c = fb[(size_t)(h - 1 - y) * w + x];
-                        uint8_t px[3] = { (uint8_t)((c >> 11 & 31) << 3), (uint8_t)((c >> 6 & 31) << 3),
-                                          (uint8_t)((c >> 1 & 31) << 3) };
-                        fwrite(px, 1, 3, fp);
-                    }
-                }
-                fclose(fp);
-                printf("  wrote %s\n", ppm.c_str());
-            }
-        }
-    }
-
     printf("%s (%d failed checks)\n", gFailures ? "FAILED" : "OK", gFailures);
     fflush(stdout);
     // Shutdown. The bridge setters above keep shared_ptrs in statics; without a Ship::Bridge
     // component the Context does not clear them, and destroying them during static
     // destruction (after spdlog is gone) crashes in ~CrashHandler. Clear them first.
-    if (args.window) {
-        window->Close();
-    }
-    GfxSetFast3dWindow(nullptr);
     WindowSetWindowComponent(nullptr);
     EventSystemSetEvents(nullptr);
     CrashHandlerSetComponent(nullptr);
@@ -864,6 +773,9 @@ int main(int argc, char** argv) {
     ControllerSetControlDeck(nullptr);
     ResourceSetResourceManager(nullptr);
     CVarSetConsoleVariable(nullptr);
-    context.reset();
-    return gFailures ? 1 : 0;
+    context.reset(); // saves the window's geometry
+#ifdef T2_HAVE_GAME
+    T2NativeApp_Shutdown();
+#endif
+    return gFailures ? 1 : gT2Stop ? 128 + gT2Stop : 0;
 }

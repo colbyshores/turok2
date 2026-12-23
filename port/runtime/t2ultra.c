@@ -426,13 +426,11 @@ void osSpTaskStartGo(void *task) {
         fprintf(stderr, "t2: task type %u flags %X data %p size %u\n", t->type, t->flags, (void *)t->data_ptr,
                 t->data_size);
     switch (t->type) {
-        case 1: /* M_GFXTASK: the frame's display list; RSP and RDP done at the next frame */
+        case 1: /* M_GFXTASK: times the frame (its draws are staged already); done at the next frame */
             sStats.gfxTasks++;
             sGfxTask.type = t->type;
             sGfxTask.flags = t->flags;
             sGfxTask.task = t;
-            sGfxTask.dataPtr = t->data_ptr;
-            sGfxTask.dataSize = t->data_size;
             sGfxTaskReady = 1;
             sSpCompletions++;
             sDpCompletions++;

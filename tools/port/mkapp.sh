@@ -5,11 +5,10 @@
 #   tools/port/mkapp.sh OUT/rel                 -> OUT/Turok2.app
 #   tools/port/mkapp.sh OUT/rel ~/Applications/Turok2.app
 #
-# The bundle holds the executable, t2port.o2r (the port's shaders) and every dylib the
-# executable needs that is not part of macOS (Homebrew's SDL3, GLEW, libzip, tinyxml2 and what
-# they link: liblzma, libzstd ...), copied into Contents/Frameworks and relinked to
-# @rpath (= @executable_path/../Frameworks), so the app runs on a Mac without Homebrew. The
-# whole bundle gets an ad-hoc signature (nothing is notarized: see QUICKSTART.md for the first
+# The bundle holds the executable and every dylib it needs that is not part of macOS (Homebrew's
+# SDL3, GLEW, libzip, tinyxml2 and what they link: liblzma, libzstd ...), copied into
+# Contents/Frameworks and relinked to @rpath (= @executable_path/../Frameworks), so the app runs
+# on a Mac without Homebrew. The whole bundle gets an ad-hoc signature (nothing is notarized: see QUICKSTART.md for the first
 # launch). The script fails if anything in the bundle still points outside macOS.
 #
 # The game data is yours: put turok2.o2r (tools/assets/mkarchive.py) and baserom.us.z64 in
@@ -30,13 +29,11 @@ APP=${2:-$(dirname "$B")/Turok2.app}
 VER=${T2_APP_VERSION:-0.20}
 BUILD=${T2_APP_BUILD:-20}
 [ -x "$B/app/turok2" ] || { echo "mkapp.sh: $B/app/turok2 not built" >&2; exit 1; }
-[ -f "$B/t2port.o2r" ] || { echo "mkapp.sh: $B/t2port.o2r not built" >&2; exit 1; }
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 EXE="$APP/Contents/MacOS/turok2"
 FW="$APP/Contents/Frameworks"
 cp "$B/app/turok2" "$EXE"
-cp "$B/t2port.o2r" "$APP/Contents/Resources/t2port.o2r"
 if [ -n "${T2_APP_ARCHIVE:-}${T2_APP_ROM:-}" ]; then
     [ "${T2_APP_ZIP:-0}" = 1 ] && { echo "mkapp.sh: T2_APP_ZIP with game files in the bundle: refused" >&2; exit 1; }
     [ -f "${T2_APP_ARCHIVE:-}" ] && [ -f "${T2_APP_ROM:-}" ] ||

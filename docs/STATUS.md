@@ -331,6 +331,11 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
     Jungle cutscene (skinned iguana, foliage, fog) matches the PC. Host goldens and all selftests unchanged. NOT_TESTED: hardware, Old-3DS memory, audio, input, stereo.
     See docs/decisions.md todo-25b/c.
 
+- **todo-27/28/29 — the game builds no display lists; meshes live as long as their cache block.** Goldens unchanged on the PC
+  and the 3DS. docs/decisions.md D-28-1 to D-29-1.
+- **todo-30 — the interpreter is out of the PC program; one window (`port/app/t2window.cpp`).** `tools/check_no_gbi.sh
+  <binary>` is clean. macOS cannot open the window for now (D-30-2). NOT_TESTED list: D-30.
+
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
    env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants

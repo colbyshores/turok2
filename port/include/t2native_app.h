@@ -3,7 +3,13 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-int  T2NativeApp_Init(int width, int height);
+struct T2NativeAppWindow {
+    int width, height;
+    int positioned, x, y;    /* positioned 0: the window system places it */
+    int hostEvents;          /* the caller reads the SDL events; the renderer's frame start must not */
+};
+int  T2NativeApp_Init(const struct T2NativeAppWindow *win);   /* 0: no window or no GL (SDL_GetError) */
+void *T2NativeApp_Window(void);     /* the SDL_Window, NULL before Init and after Shutdown */
 void T2NativeApp_FrameStart(void);
 void T2NativeApp_FrameDraw(void);
 void T2NativeApp_FrameEnd(const char *shot_path);

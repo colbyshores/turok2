@@ -14,8 +14,7 @@
 set(T2_LUS_GIT_TAG c6ecfdb491cc3a0d08aa04eff2f17f0bf5946297 CACHE STRING "libultraship commit (tag 2.0.0.0)")
 set(T2_LUS_SOURCE_DIR "" CACHE PATH "Local libultraship checkout (empty = FetchContent)")
 
-# Turok 2 links "F3DEX.NoN fifo 2.05" + "L3DEX fifo 2.05" (1998): the F3DEX2 family, which
-# is what the matching build compiles for (Makefile: -DF3DEX_GBI_2) and LUS's default.
+# LUS's headers need a GBI family. F3DEX2 is the game's (Makefile: -DF3DEX_GBI_2) and LUS's default.
 set(GBI_UCODE F3DEX_GBI_2 CACHE STRING "GBI ucode for LUS" FORCE)
 # No TCC scripting, no MPQ (.otr) support: the port reads one .o2r.
 set(ENABLE_SCRIPTING OFF CACHE BOOL "" FORCE)
@@ -34,4 +33,10 @@ else()
 endif()
 
 add_subdirectory(${_t2_lus_dir} ${CMAKE_BINARY_DIR}/libultraship EXCLUDE_FROM_ALL)
-set(T2_LUS_DIR ${_t2_lus_dir} CACHE INTERNAL "")
+
+# The port draws with t2_native only (T30): leave LUS's display-list interpreter, its renderers, its
+# window and the bridges to them out of the library. The headers stay: libultraship.h includes them.
+get_target_property(_t2_lus_sources libultraship SOURCES)
+list(FILTER _t2_lus_sources EXCLUDE REGEX
+    "(^|/)src/fast/|/(gfxbridge|gfxdebuggerbridge|UltraBridge|GfxDebuggerWindow)\\.cpp$")
+set_target_properties(libultraship PROPERTIES SOURCES "${_t2_lus_sources}")

@@ -120,11 +120,11 @@ To start again from a first launch: quit, then
 ## 7. Frame pacing
 
 - Walk and turn in the hub for a minute: the game runs at 30 frames a second (the N64's rate; the
-  in-engine cinemas at 15). Look for stutter, tearing (vsync is on: `CVars.gVsyncEnabled`), or the
+  in-engine cinemas at 15). Look for stutter, tearing (there is no vsync), or the
   game running slow or fast against the music.
 - At quit the log has three `pace:` lines: the late VIs (a few at level loads are normal; many more
   than in MACOS.md 19.4 is worth reporting), and `sound device buffer ... sped up / slowed N times`.
-  If it stutters, try `gVsyncEnabled` 0 for one session and send both logs.
+  If it stutters, send the log.
 
 ## 8. Sound
 
@@ -163,7 +163,7 @@ To start again from a first launch: quit, then
 
 ## Known, not bugs
 
-- No rumble. Metal is opt-in (`CVars.gT2Renderer` 1; OpenGL is the default and the checked one).
+- No rumble. OpenGL only.
 - Esc and F1 free the mouse (LUS); a click captures it again.
 - The game keeps running while the window has no focus (no input reaches it).
 - A ~50 ms hitch when the output device changes (the new device is opened on the game thread).

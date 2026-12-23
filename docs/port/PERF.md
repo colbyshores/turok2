@@ -1,5 +1,8 @@
 # Performance: what one frame costs on the host (Phase 7 round 7, part v4)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: `--offscreen-gl` and the Fast3D timings
+below are history. `--draw --no-window` renders without a visible window.
+
 This page records how much host time the port spends per frame on the Mac (Apple M5, macOS 27)
 and on the Linux box (Xeon Gold 6230N). It covers the boot and level-51 gameplay. It also
 answers whether the Mac can hold the N64's real-time pace. Two debug switches produce the

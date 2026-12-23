@@ -25,6 +25,7 @@ extern struct GfxDimensions gfx_current_window_dimensions; // The dimensions of 
 extern struct GfxDimensions
     gfx_current_dimensions; // The dimensions of the draw area the game draws to, before scaling (if applicable)
 
+int gfx_is_live(void);   /* gfx_init has run: the graphics API may be called */
 void gfx_init(const struct GfxInitSettings *settings);
 void gfx_start_frame(void);
 void gfx_end_frame(void);

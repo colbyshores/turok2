@@ -1,5 +1,8 @@
 # libultraship integration (Phase 7, part p3)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: libultraship supplies input, audio, config and
+archives, not the picture. `t2port.o2r`, the test display list and the `--offscreen-*` options below are history.
+
 Status: libultraship builds on the box, `turok2` (the host executable skeleton, `port/app/`)
 links it, opens a window through LUS's context, mounts `turok2.o2r` through LUS's
 `ArchiveManager`, reads **all 26,124 load units** through it (byte-identical to the miniz
@@ -19,7 +22,7 @@ apt-get install -y libsdl3-dev libpng-dev libglew-dev libzip-dev zipcmp zipmerge
 
 CC=clang CXX=clang++ cmake -S port -B OUT -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     [-DT2_LUS_SOURCE_DIR=/path/to/libultraship]       # default: FetchContent of the pinned commit
-ninja -C OUT turok2                                  # also builds OUT/t2port.o2r
+ninja -C OUT turok2
 python tools/assets/mkarchive.py baserom.us.z64 -o OUT/turok2.o2r -j 8
 SDL_VIDEODRIVER=offscreen OUT/app/turok2 --archive OUT/turok2.o2r [--rom baserom.us.z64] [--frames N] [--no-window]
 ```

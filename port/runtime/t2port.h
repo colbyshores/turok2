@@ -9,7 +9,8 @@
  *   while (running) {
  *       T2Port_Frame();                 completions, timers, one VI retrace, run the game
  *                                       threads until all of them are blocked
- *       dl = T2Port_TakeGfxTask(...);   the display list the scheduler started, if any
+ *       had = T2Port_TakeGfxTask(...);  whether the scheduler started a frame's task (its draws are
+ *                                       already staged through T2R_*: there is no display list)
  *   }
  *
  * Plain C, no libultraship dependency: the controller hooks are installed by the app. */
@@ -65,8 +66,6 @@ typedef struct T2PortTask {
     uint32_t type;          /* 1 gfx (M_GFXTASK), 2 audio (M_AUDTASK) */
     uint32_t flags;
     const void *task;       /* the OSTask the scheduler started */
-    const void *dataPtr;    /* task->t.data_ptr: the display list / Acmd list */
-    uint32_t dataSize;
 } T2PortTask;
 /* The gfx task started during the last T2Port_Frame (0: none). Its SP/DP completions are
  * posted at the start of the next T2Port_Frame. */

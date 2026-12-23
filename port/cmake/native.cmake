@@ -1,5 +1,5 @@
 # t2_native: the Turok 1 state-driven renderer (API, recipe data, GL backend, frame glue)
-# plus the Turok 2 host-side bridge, built alongside the legacy GBI path.
+# plus the Turok 2 host-side bridge: the only renderer of the PC build.
 set(T2_PORT ${CMAKE_CURRENT_LIST_DIR}/..)
 add_library(t2_native STATIC
     ${T2_PORT}/src/tgfx_common.c

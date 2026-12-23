@@ -1,9 +1,9 @@
 // game.cpp - `turok2 --game`: run the linked game on the port runtime (docs/port/LINK.md §4).
 //
-// main.cpp has built the LUS context, mounted the archives and (unless --no-window) opened the
-// Fast3D window. This file boots the game (T2Port_Boot: arena, ROM, t2os, the mainproc thread)
-// and pumps frames: per host frame one VI retrace, the game threads run until all are blocked,
-// then the display list the scheduler started is (with --draw) handed to Fast3D. Controllers
+// main.cpp has built the LUS context, mounted the archives and (with --draw or a window) opened the
+// renderer's window. This file boots the game (T2Port_Boot: arena, ROM, t2os, the mainproc thread)
+// and pumps frames: per host frame one VI retrace, the game threads run until all are blocked, and
+// the draws they staged are (with --draw) replayed when the scheduler ends a frame. Controllers
 // come from LUS's ControlDeck through the runtime's hooks.
 #include <libultraship/libultraship.h>
 
@@ -13,10 +13,8 @@
 #include <cstring>
 #include <memory>
 
-#include "fast/Fast3dWindow.h"
+#include "ship/window/Window.h"
 #include "t2controls.h"
-#include "fast/interpreter.h"
-#include "fast/backends/gfx_rendering_api.h"
 
 #include <cstdlib>
 #include <cmath>
@@ -68,163 +66,14 @@ void T2Port_DebugSwitches(int skipPak, int startMode);
 }
 
 #include "game.h"
-#include "offscreen_gl.h"
 #include "t2display.h"
 #include "t2audiodev.h"
 #include "t2native_app.h"
 
-// the game's screen size (render.h; Video_SetMode writes it)
-extern "C" int32_t gScreenWidth, gScreenHeight;
 extern "C" uint32_t gFrameCountGameplay; // the game clock (the --wav sidecar, round 20 i5)
 extern "C" const void* T2Game_TopMenu(int* cursor); // port/game/t2modelog.c
 
 namespace {
-
-// T2_DLDUMP=1: print the commands of the last frame's display list (following G_DL), for
-// bring-up. Words are host-sized (gfx.h GfxWord).
-// T2_DLDUMP_VTX=1 also prints the vertices of each G_VTX (the first 4; =2: all), segments from
-// G_MW_SEGMENT, the 16 words of each G_MTX (s15.16, Fast3D's host-order int32[16]) and a hash
-// of the first 256 bytes of each G_SETTIMG image (docs/port/RENDER.md, MACOS.md section 9).
-uintptr_t sDumpSegments[16];
-void DumpVtxMtx(uint8_t op, uint32_t w0, uintptr_t w1, int depth) {
-    static const bool on = getenv("T2_DLDUMP_VTX") != nullptr;
-    if (!on) {
-        return;
-    }
-    if (op == 0xDB && ((w0 >> 16) & 0xFF) == 0x06) {
-        sDumpSegments[((w0 & 0xFFFF) / 4) & 15] = w1;
-        return;
-    }
-    uintptr_t addr = w1;
-    if (addr & 1) {
-        addr = sDumpSegments[(addr >> 24) & 15] + (addr & 0x00FFFFFE);
-    }
-    if (op == 0x01) {
-        int n = (w0 >> 12) & 0xFF;
-        const int16_t* v = (const int16_t*)addr;
-        static const int maxV = getenv("T2_DLDUMP_VTX") != nullptr && atoi(getenv("T2_DLDUMP_VTX")) > 1 ? 64 : 4;
-        for (int i = 0; i < n && i < maxV; i++, v += 8) {
-            const uint8_t* c = (const uint8_t*)(v + 6);
-            printf("%*s   v%d ob %d %d %d flag %d tc %d %d cn %02X%02X%02X%02X\n", depth * 2, "", i, v[0], v[1], v[2],
-                   v[3], v[4], v[5], c[0], c[1], c[2], c[3]);
-        }
-    } else if (op == 0xFD && addr >= 0x10000 && !(addr & 1)) {
-        // G_SETTIMG: fnv1a64 of the image's first 256 bytes (texture data differences between hosts)
-        uint64_t h = 1469598103934665603ull;
-        for (int i = 0; i < 256; i++) {
-            h = (h ^ ((const uint8_t*)addr)[i]) * 1099511628211ull;
-        }
-        printf("%*s   timg %016llx hash\n", depth * 2, "", (unsigned long long)h);
-        if (atoi(getenv("T2_DLDUMP_VTX")) > 2) {
-            printf("%*s   timg bytes", depth * 2, "");
-            for (int i = 0; i < 32; i++) {
-                printf(" %02x", ((const uint8_t*)addr)[i]);
-            }
-            printf("\n");
-        }
-    } else if (op == 0xDC && addr >= 0x10000 && !(addr & 1)) {
-        // G_MOVEMEM (viewport, lights): the first 16 bytes (=2 and up)
-        if (atoi(getenv("T2_DLDUMP_VTX")) > 1) {
-            printf("%*s   mem", depth * 2, "");
-            for (int i = 0; i < 16; i++) {
-                printf(" %02x", ((const uint8_t*)addr)[i]);
-            }
-            printf("\n");
-        }
-    } else if (op == 0xDA) {
-        const int32_t* m = (const int32_t*)addr;
-        printf("%*s   mtx", depth * 2, "");
-        for (int i = 0; i < 16; i++) {
-            // the integer halves (m[0..7], pairs) and the fractions (m[8..15]): element i of row r
-            int r = i / 4, c = i % 4;
-            int32_t ip = (int16_t)(c & 1 ? m[r * 2 + c / 2] & 0xFFFF : (uint32_t)m[r * 2 + c / 2] >> 16);
-            uint32_t fp = c & 1 ? m[8 + r * 2 + c / 2] & 0xFFFF : (uint32_t)m[8 + r * 2 + c / 2] >> 16;
-            printf(" %.3f", ip + fp / 65536.0);
-        }
-        printf("\n");
-    }
-}
-
-void DumpDL(const uintptr_t* dl, int depth, int* budget) {
-    for (; *budget > 0; dl += 2) {
-        (*budget)--;
-        uint32_t w0 = (uint32_t)dl[0];
-        uint8_t op = w0 >> 24;
-        printf("%*s%02X %08X %016llX\n", depth * 2, "", op, w0, (unsigned long long)dl[1]);
-        DumpVtxMtx(op, w0, dl[1], depth);
-        if (op == 0xDE) {
-            if (dl[1] & 1) {
-                continue; // segmented: not followed
-            }
-            DumpDL((const uintptr_t*)dl[1], depth + 1, budget);
-            if ((w0 >> 16 & 0xFF) == 1) {
-                return; // branch
-            }
-        } else if (op == 0xDF) {
-            return;
-        }
-    }
-}
-
-// --offscreen-gl / T2_DLCHECK=1: a display list whose address words cannot be host pointers
-// (64-bit hosts only: a value below 4 GB that is not a segmented address is a truncated pointer,
-// harmless on Linux low memory, fatal in Fast3D on macOS). Returns the number of bad words and
-// prints the first few of each run with their position (MACOS.md section 8).
-bool AddrOk(uintptr_t w1) {
-    if (sizeof(uintptr_t) < 8 || w1 == 0) {
-        return true;
-    }
-    if ((w1 & 1) && w1 < 0x10000000u) {
-        return true; // GBI_SEGADDR: segment-relative
-    }
-    return w1 >= 0x100000000ull;
-}
-int CheckDL(const uintptr_t* dl, int depth, int* budget, int frame) {
-    int bad = 0;
-    static int reported = 0;
-    for (; *budget > 0; dl += 2) {
-        (*budget)--;
-        uint32_t w0 = (uint32_t)dl[0];
-        uint8_t op = w0 >> 24;
-        bool addr = op == 0x01 || op == 0xDA || op == 0xDC || op == 0xDE || op == 0xFD || op == 0xFE || op == 0xFF ||
-                    (op == 0xDB && ((w0 >> 16) & 0xFF) == 0x06);
-        if (addr && !AddrOk(dl[1])) {
-            bad++;
-            // one report per (command, the three commands before it), up to 60
-            static std::vector<uint64_t> seen;
-            uint64_t sig = (uint64_t)w0 << 32 ^ (uint32_t)dl[-2] * 31u ^ (uint32_t)dl[-4] * 17u ^ (uint32_t)dl[-6];
-            bool fresh = std::find(seen.begin(), seen.end(), sig) == seen.end();
-            if (fresh && reported < 60) {
-                seen.push_back(sig);
-                reported++;
-                printf("dlcheck: frame %d: %02X %08X %016llX at %p (depth %d); before:", frame, op, w0,
-                       (unsigned long long)dl[1], (const void*)dl, depth);
-                for (int k = 3; k >= 1; k--) {
-                    printf(" %08X:%llX", (uint32_t)dl[-2 * k], (unsigned long long)dl[-2 * k + 1]);
-                }
-                printf("\n");
-            }
-            if (op == 0xDE) {
-                if ((w0 >> 16 & 0xFF) == 1) {
-                    return bad;
-                }
-                continue;
-            }
-        }
-        if (op == 0xDE) {
-            if (dl[1] & 1) {
-                continue;
-            }
-            bad += CheckDL((const uintptr_t*)dl[1], depth + 1, budget, frame);
-            if ((w0 >> 16 & 0xFF) == 1) {
-                return bad;
-            }
-        } else if (op == 0xDF) {
-            return bad;
-        }
-    }
-    return bad;
-}
 
 OSMesgQueue sContQueue;
 OSMesg sContMsg[1];
@@ -455,62 +304,6 @@ void ContReadHeadless(void* pads) {
     out[4] = 0;
 }
 
-// The interpreter that draws: the window's, or --offscreen-gl's (macOS, no window).
-std::shared_ptr<Fast::Interpreter> DrawInterpreter(const std::shared_ptr<Fast::Fast3dWindow>& window) {
-    return window ? window->GetInterpreterWeak().lock() : T2Offscreen_Interpreter();
-}
-
-// Reads back the last frame Fast3D drew and writes it as a binary PPM (T2_SHOT): the window's
-// framebuffer 0, or with --offscreen-gl the interpreter's game framebuffer.
-void WriteShot(const std::shared_ptr<Fast::Fast3dWindow>& window, const char* shot) {
-    auto interp = DrawInterpreter(window);
-    if (!interp || !interp->mRapi) {
-        return;
-    }
-    const uint32_t w = interp->mCurDimensions.width, h = interp->mCurDimensions.height;
-    // 8 bits per channel (round 17 f4: T2Gl_ReadRGB8); T2_SHOT_RGB16=1 (debug) keeps the old
-    // RGBA5551 readback (the low 3 bits of each channel dropped, as in shots before round 17)
-    static const bool rgb16 = getenv("T2_SHOT_RGB16") != nullptr;
-    std::vector<uint8_t> rgb8((size_t)w * h * 3);
-    if (!rgb16 && !window && T2Offscreen_MetalRGB8(w, h, rgb8.data())) { // --offscreen-metal: top row first
-        if (FILE* fp = fopen(shot, "wb")) {
-            fprintf(fp, "P6\n%u %u\n255\n", w, h);
-            fwrite(rgb8.data(), 1, rgb8.size(), fp);
-            fclose(fp);
-            printf("game: wrote %s (%ux%u, Metal)\n", shot, w, h);
-        }
-        return;
-    }
-    if (!rgb16 && T2Gl_ReadRGB8(interp, window ? 0 : T2Offscreen_ShotFramebuffer(), w, h, rgb8.data())) {
-        if (FILE* fp = fopen(shot, "wb")) {
-            fprintf(fp, "P6\n%u %u\n255\n", w, h);
-            for (uint32_t y = 0; y < h; y++) {
-                // the same row order as below: framebuffer 0 bottom-up, the game framebuffer flipped
-                fwrite(&rgb8[(size_t)(window ? h - 1 - y : y) * w * 3], 1, (size_t)w * 3, fp);
-            }
-            fclose(fp);
-            printf("game: wrote %s (%ux%u)\n", shot, w, h);
-        }
-        return;
-    }
-    std::vector<uint16_t> fb((size_t)w * h);
-    interp->mRapi->ReadFramebufferToCPU(window ? 0 : T2Offscreen_ShotFramebuffer(), w, h, fb.data());
-    if (FILE* fp = fopen(shot, "wb")) {
-        fprintf(fp, "P6\n%u %u\n255\n", w, h);
-        for (uint32_t y = 0; y < h; y++) {
-            for (uint32_t x = 0; x < w; x++) {
-                // framebuffer 0 is bottom-up; the game framebuffer is stored flipped (invertY)
-                uint16_t c = fb[(size_t)(window ? h - 1 - y : y) * w + x];
-                uint8_t px[3] = { (uint8_t)((c >> 11 & 31) << 3), (uint8_t)((c >> 6 & 31) << 3),
-                                  (uint8_t)((c >> 1 & 31) << 3) };
-                fwrite(px, 1, 3, fp);
-            }
-        }
-        fclose(fp);
-        printf("game: wrote %s (%ux%u)\n", shot, w, h);
-    }
-}
-
 // ---- --bench / --pace (DEBUG-ONLY measurement, docs/port/PERF.md) ----
 
 using BenchClock = std::chrono::steady_clock;
@@ -578,14 +371,9 @@ void Sound__PlaySpeech(int group);
 void T2Audio_TestVolumes(void);
 }
 
-int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameArgs& args) {
-    const bool nativeGfx = getenv("T2_NATIVE_GBI") == nullptr;
-    if (nativeGfx && args.draw) {
-        const char* wenv = getenv("T2_WINDOW_SIZE");
-        int nw = 640, nh = 480;
-        if (wenv != nullptr) sscanf(wenv, "%dx%d", &nw, &nh);
-        T2NativeApp_Init(nw, nh);
-    }
+volatile std::sig_atomic_t gT2Stop = 0;
+
+int T2Game_Run(const std::shared_ptr<Ship::Window>& window, const T2GameArgs& args) {
     // Debug only (audio bring-up, docs/port/AUDIO.md section 9): T2_TEST_SFX=<id> plays the
     // game's sound <id> through Sound__Play2D at frame 30, T2_TEST_SONG=<n> starts music
     // track <n> through Music_SetTrack at frame 60 (both between frames, when every game thread
@@ -637,8 +425,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
         }
     }
 
-    int drawn = 0, skippedBad = 0;
-    const void* lastDL = nullptr;
+    int drawn = 0;
     int mode = -1;
     // T2_SHOT_EVERY=<n> (with T2_SHOT=<file.ppm>): also write <file>.<frame>.ppm every n frames
     const char* shotEnv = getenv("T2_SHOT_EVERY");
@@ -648,12 +435,9 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
     if (const char* from = getenv("T2_SHOT_FROM"); from != nullptr && shotEvery > 0 && atoi(from) > nextShot) {
         nextShot = atoi(from);
     }
-    const char* dumpAtEnv = getenv("T2_DLDUMP_AT");
-    const int dumpAt = dumpAtEnv != nullptr ? atoi(dumpAtEnv) : 0;
-    bool dumped = false;
     // --bench: per VI, the host time of the game (T2Port_Frame: the game threads and the t2os
-    // switches, minus the audio manager), the audio manager (synthesizer + ASP), the draw (dlcheck,
-    // Fast3D's interpreter and, offscreen, glFinish), the whole iteration; per drawn game frame,
+    // switches, minus the audio manager), the audio manager (synthesizer + ASP), the draw (the
+    // renderer's replay and the swap), the whole iteration; per drawn game frame,
     // the time since the previous drawn frame (the cost of one displayed frame).
     const bool bench = args.benchFrom >= 0;
     std::vector<double> bGame, bAudio, bDraw, bTotal, bGameFrame, bSwitches;
@@ -691,7 +475,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
     int devMin = 1 << 30, devMax = 0, devSlow = 0, devFast = 0; // the real device's buffer (--pace)
     std::vector<int> sinkUnderVIs;
     auto t0 = std::chrono::steady_clock::now();
-    for (int f = 0; f < args.frames && (!window || window->IsRunning()); f++) {
+    for (int f = 0; f < args.frames && !gT2Stop && (!window || window->IsRunning()); f++) {
         const auto bt0 = BenchClock::now();
         uint64_t bSynth0 = 0, bAsp0 = 0;
         T2PortStats bS0 = {};
@@ -727,14 +511,12 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
         if (scribble != nullptr) {
             T2Port_ScribbleStack((unsigned)strtoul(scribble, nullptr, 0));
         }
-        if (nativeGfx) T2NativeApp_ReleaseGL();
-        if (nativeGfx) {
-            bool stage = false;
-            for (int n = 1; n <= T2_STAGE_LEAD && !stage; n++) {
-                stage = DrawsFrame(f + n);
-            }
-            T2NativeApp_StageEnable(stage);
+        T2NativeApp_ReleaseGL();
+        bool stage = false;
+        for (int n = 1; n <= T2_STAGE_LEAD && !stage; n++) {
+            stage = args.draw && DrawsFrame(f + n);
         }
+        T2NativeApp_StageEnable(stage);
         T2Port_Frame();
         bt1 = BenchClock::now();
         static const bool menuLog = getenv("T2_MENU_LOG") != nullptr;
@@ -921,55 +703,15 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
         bt2 = BenchClock::now();
         bool drewThis = false;
         const bool hadTask = T2Port_TakeGfxTask(&task);
-        const bool got = hadTask && args.draw && task.dataPtr != nullptr;
-        if (got) {
-            lastDL = task.dataPtr;
-            // T2_DLDUMP_AT=<frame>: dump the first display list from that frame on, now, before
-            // the game runs again (no window needed: macOS has no headless GL, MACOS.md)
-            if (dumpAt > 0 && f + 1 >= dumpAt && !dumped) {
-                dumped = true;
-                int budget = getenv("T2_DLDUMP_MAX") != nullptr ? atoi(getenv("T2_DLDUMP_MAX")) : 4000;
-                printf("dl: frame %d\n", f + 1);
-                DumpDL((const uintptr_t*)lastDL, 0, &budget);
-            }
-        }
-        // Round 20 i1: a gfx task that is not the last of its frame (the automap is on: its line
-        // list follows as a second task into the same framebuffer, CEngineApp__SubmitGfxTask) is
-        // kept and drawn with the next one as a single frame. Drawn alone, each was a frame of its
-        // own: the map's frame black with nothing but the map, every other frame (flicker).
-        static const void* sHeldDL = nullptr;
-        static uintptr_t sJoinDL[6];
-        const void* drawDL = got ? task.dataPtr : nullptr;
-        if (got && task.type == 1 && !T2Sched_TaskEndsFrame(task.task)) {
-            sHeldDL = task.dataPtr;
-            drawDL = nullptr;
-        } else if (got && sHeldDL != nullptr) {
-            sJoinDL[0] = 0xDE000000u; // gSPDisplayList: the frame's main list
-            sJoinDL[1] = (uintptr_t)sHeldDL;
-            sJoinDL[2] = 0xDE000000u; // then the line list (it sets its own modes and matrices)
-            sJoinDL[3] = (uintptr_t)task.dataPtr;
-            sJoinDL[4] = 0xDF000000u; // gSPEndDisplayList
-            sJoinDL[5] = 0;
-            drawDL = sJoinDL;
-            sHeldDL = nullptr;
-        }
-        const bool drawNow = DrawsFrame(f + 1);
-        if (nativeGfx) {
-            // Two-task frame join for the native renderer, mirroring the interpreter branch below
-            // (sHeldDL / T2Sched_TaskEndsFrame). With the automap open the engine submits TWO gfx
-            // tasks into one framebuffer per game frame - the world list (flags 3) then the L3DEX
-            // line list (flags 0x23 = OS_SC_LAST_TASK): CEngineApp__SubmitGfxTask
-            // (src/us/code/CEngineApp/CEngineApp_engine.c:476-486, gated by m_bLines :744-754).
-            // Only the LAST_TASK task ends and presents the frame (KB pattern
-            // n64-scheduler-present-and-notify-only-on-the-last-task; docs/port/FIDELITY.md 13.3,
-            // docs/port/RUNTIME.md 4). The non-ending task's staged records stay in the HAL staging
-            // list - tgfx_native_end_frame, which rewinds it, runs only on the ending task - so the
-            // ending task's tgfx_native_replay_all draws world + lines as ONE frame (the staged draw
-            // record is replayed by value, PD render-api 5.12, so it survives to the ending task).
-            // Running the frame lifecycle per task (the old code) made the line task open a fresh
-            // cleared frame and replay an empty staging list: the map frame went black.
-            const bool endsFrame = !hadTask || T2Sched_TaskEndsFrame(task.task);
-            if (drawNow && (got || hadTask) && endsFrame) {
+        // With the automap open the engine submits two gfx tasks into one framebuffer per game frame:
+        // the world, then the lines (CEngineApp__SubmitGfxTask). Only the last one ends and presents
+        // the frame (docs/port/FIDELITY.md 13.3, docs/port/RUNTIME.md 4); the draws of the first stay
+        // staged until then (tgfx_native_end_frame drops them), so both come out as one frame.
+        if (args.draw && hadTask && T2Sched_TaskEndsFrame(task.task)) {
+            if (DrawsFrame(f + 1)) {
+                if (window || args.renderScale > 0.0f) { // without either: exactly T2_WINDOW_SIZE
+                    T2Display_Update(args.renderScale);
+                }
                 T2NativeApp_FrameStart();
                 T2NativeApp_FrameDraw();
                 std::string shotPath;
@@ -985,38 +727,8 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
                 T2NativeApp_FrameEnd(shotPath.empty() ? nullptr : shotPath.c_str());
                 drawn++;
                 drewThis = true;
-            } else if (args.draw && hadTask && endsFrame) {
+            } else {
                 T2NativeApp_FrameSkip();
-            }
-        } else if (drawDL != nullptr && drawNow && (window || T2Offscreen_Interpreter())) {
-            if (auto interp = DrawInterpreter(window);
-                interp && gScreenWidth > 0 && gScreenHeight > 0 &&
-                (interp->mNativeDimensions.width != (uint32_t)gScreenWidth ||
-                 interp->mNativeDimensions.height != (uint32_t)gScreenHeight)) {
-                interp->SetNativeDimensions((float)gScreenWidth, (float)gScreenHeight);
-            }
-            static const bool dlCheck = !window || getenv("T2_DLCHECK") != nullptr;
-            int badWords = 0;
-            if (dlCheck) {
-                int budget = 200000;
-                badWords = CheckDL((const uintptr_t*)drawDL, 0, &budget, f + 1);
-                if (badWords > 0) skippedBad++;
-            }
-            if (badWords == 0 && window) {
-                T2Display_UpdateWindow(window, args.renderScale);
-            }
-            if (badWords == 0 &&
-                (window ? window->DrawAndRunGraphicsCommands((Gfx*)drawDL, {}) : T2Offscreen_Draw(const_cast<void*>(drawDL)))) {
-                drawn++;
-                drewThis = true;
-                if (bench && !window) {
-                    T2Offscreen_Finish();
-                }
-                if (const char* shot = getenv("T2_SHOT"); shot != nullptr && shotEvery > 0 && f + 1 >= nextShot) {
-                    nextShot = (f + 1) / shotEvery * shotEvery + shotEvery;
-                    std::string name = std::string(shot) + "." + std::to_string(f + 1) + ".ppm";
-                    WriteShot(window, name.c_str());
-                }
             }
         }
         bt3 = BenchClock::now();
@@ -1033,7 +745,7 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             bDraw.push_back(Ms(bt3 - bt2));
             bTotal.push_back(Ms(bt3 - bt0));
             bSwitches.push_back((double)(bS1.switches - bS0.switches));
-            const bool drawnVI = drewThis || (hadTask && !(got && (window || T2Offscreen_Interpreter())));
+            const bool drawnVI = drewThis || (hadTask && !args.draw);
             if (drawnVI) {
                 if (bLastDrawn != BenchClock::time_point{}) {
                     bGameFrame.push_back(Ms(bt3 - bLastDrawn));
@@ -1096,16 +808,6 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
             }
         }
     }
-    if (getenv("T2_DLDUMP") != nullptr && lastDL != nullptr) {
-        int budget = 4000;
-        DumpDL((const uintptr_t*)lastDL, 0, &budget);
-    }
-    // Native renderer already wrote T2_SHOT on its last drawn frame.
-    if (nativeGfx) { T2NativeApp_Shutdown(); }
-    // T2_SHOT=<file.ppm>: the last frame Fast3D drew, read back (bring-up screenshots).
-    if (const char* shot = getenv("T2_SHOT"); shot != nullptr && drawn > 0 && !nativeGfx) {
-        WriteShot(window, shot);
-    }
     double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     if (wav != nullptr) {
         uint32_t rate = T2Audio_Rate() != 0 ? T2Audio_Rate() : 22050;
@@ -1130,13 +832,10 @@ int T2Game_Run(const std::shared_ptr<Fast::Fast3dWindow>& window, const T2GameAr
            "%llu PI DMAs, %llu missing-function calls\n",
            (unsigned long long)s.frames, secs, (unsigned long long)s.switches, (unsigned long long)s.gfxTasks, drawn,
            (unsigned long long)s.audioTasks, (unsigned long long)s.piDmas, (unsigned long long)s.missingCalls);
-    if (skippedBad > 0) {
-        printf("game: %d display lists not drawn: truncated host addresses (dlcheck)\n", skippedBad);
-    }
     if (bench) {
         // with --pace the totals still exclude the sleep (it comes after the iteration)
         printf("bench: VIs %d..%d (%zu measured), %s, %s\n", args.benchFrom, args.frames, bTotal.size(),
-               args.draw ? (window ? "drawn in a window" : (T2Offscreen_Interpreter() ? "drawn offscreen (glFinish per frame)" : "display lists not drawn")) : "--draw off",
+               args.draw ? "drawn" : "--draw off",
                args.audio ? "audio on" : "audio off");
         BenchLine("game (CPU, per VI)", bGame);
         BenchLine("audio (per VI)", bAudio);

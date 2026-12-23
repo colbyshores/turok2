@@ -11,10 +11,7 @@
 static SDL_Window *s_win;
 static SDL_GLContext s_ctx;
 static int s_w = 640, s_h = 480;
-
-unsigned t2_native_buttons = 0;
-int      t2_native_quit = 0;
-int      t2_native_mouse_dx = 0, t2_native_mouse_dy = 0;
+static bool s_host_events;
 
 extern "C" void *t2_gl_get_proc(const char *name)
 {
@@ -31,11 +28,17 @@ extern "C" void t2_gl_release_current(void)
     if (s_win) SDL_GL_MakeCurrent(s_win, nullptr);
 }
 
-static void wm_init(const struct GfxWindowInitSettings *set)
+/* The host program reads the SDL events (port/app/t2window.cpp): wm_handle_events leaves them alone. */
+extern "C" void t2_window_host_events(bool on)
+{
+    s_host_events = on;
+}
+
+extern "C" bool t2_window_create(const struct GfxWindowInitSettings *set)
 {
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         fprintf(stderr, "t2_window: SDL_Init(%s)\n", SDL_GetError());
-        exit(1);
+        return false;
     }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -45,22 +48,37 @@ static void wm_init(const struct GfxWindowInitSettings *set)
     s_w = set && set->width ? (int) set->width : 640;
     s_h = set && set->height ? (int) set->height : 480;
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    s_win = SDL_CreateWindow((set && set->title) ? set->title : "Turok 2", s_w, s_h, flags);
+    /* The position goes in at creation: set afterwards, a window that starts fullscreen forgets it. */
+    const char *px = getenv("T2_WINDOW_X"), *py = getenv("T2_WINDOW_Y");
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, (set && set->title) ? set->title : "Turok 2");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, s_w);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, s_h);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64) flags);
+    if ((px && py) || (set && !set->centered)) {
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, px && py ? atoi(px) : set->x);
+        SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, px && py ? atoi(py) : set->y);
+    }
+    s_win = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
     if (!s_win) {
         fprintf(stderr, "t2_window: SDL_CreateWindow: %s\n", SDL_GetError());
-        exit(1);
-    }
-    {
-        const char *px = getenv("T2_WINDOW_X"), *py = getenv("T2_WINDOW_Y");
-        if (px && py) SDL_SetWindowPosition(s_win, atoi(px), atoi(py));
+        return false;
     }
     s_ctx = SDL_GL_CreateContext(s_win);
     if (!s_ctx) {
         fprintf(stderr, "t2_window: SDL_GL_CreateContext: %s\n", SDL_GetError());
-        exit(1);
+        return false;
     }
     SDL_GL_MakeCurrent(s_win, s_ctx);
     SDL_GL_SetSwapInterval(0);
+    return true;
+}
+
+/* gfx_init has no way to report a failure, so a caller that can handle one creates the window first. */
+static void wm_init(const struct GfxWindowInitSettings *set)
+{
+    if (!s_ctx && !t2_window_create(set)) exit(1);
 }
 
 static void wm_close(void)
@@ -73,39 +91,8 @@ static void wm_close(void)
 static void wm_handle_events(void)
 {
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_EVENT_QUIT) { t2_native_quit = 1; continue; }
-        if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
-            unsigned bit = 0;
-            switch (e.key.scancode) {
-            case SDL_SCANCODE_W: bit = 1u << 0; break;
-            case SDL_SCANCODE_S: bit = 1u << 1; break;
-            case SDL_SCANCODE_A: bit = 1u << 2; break;
-            case SDL_SCANCODE_D: bit = 1u << 3; break;
-            case SDL_SCANCODE_J: bit = 1u << 4; break;
-            case SDL_SCANCODE_K: bit = 1u << 5; break;
-            case SDL_SCANCODE_LSHIFT: bit = 1u << 6; break;
-            case SDL_SCANCODE_SPACE: bit = 1u << 7; break;
-            case SDL_SCANCODE_RETURN: bit = 1u << 8; break;
-            case SDL_SCANCODE_LEFT: bit = 1u << 9; break;
-            case SDL_SCANCODE_RIGHT: bit = 1u << 10; break;
-            case SDL_SCANCODE_UP: bit = 1u << 11; break;
-            case SDL_SCANCODE_DOWN: bit = 1u << 12; break;
-            case SDL_SCANCODE_ESCAPE: t2_native_quit = 1; break;
-            default: break;
-            }
-            if (bit) {
-                if (e.type == SDL_EVENT_KEY_DOWN) t2_native_buttons |= bit;
-                else t2_native_buttons &= ~bit;
-            }
-        }
-        if (e.type == SDL_EVENT_MOUSE_MOTION) {
-            if (SDL_GetWindowRelativeMouseMode(s_win)) {
-                t2_native_mouse_dx += e.motion.xrel;
-                t2_native_mouse_dy += e.motion.yrel;
-            }
-        }
-    }
+    if (s_host_events) return;
+    while (SDL_PollEvent(&e)) {}
 }
 
 static int wm_get_display_mode(int modenum, int *w, int *h) { (void)modenum; if (w) *w = s_w; if (h) *h = s_h; return 1; }

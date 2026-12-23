@@ -1,5 +1,8 @@
 # Fidelity: the port against an N64 reference (Phase 7 round 9, x3)
 
+Since T30 (docs/decisions.md) the native renderer is the only one: the interpreter's options and switches named
+below no longer exist.
+
 This page covers the reference ("oracle") built from the user's ROM on a headless N64 emulator:
 how to run it, what it showed, and the per-scene differences. **Never commit a captured frame or
 RDRAM dump.** They are derived from the ROM, so keep them in a scratch directory.
