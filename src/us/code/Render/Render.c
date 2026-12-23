@@ -458,7 +458,6 @@ void Render_DrawModel(void **resource, void *matrix, s32 segment, char *lights, 
 #include "structs/model.h"
 #include "globals/batch.h"
 #ifdef TARGET_PORT
-int T2Port_LegacyBatchKey(void); /* port/game/t2debug.c */
 #endif
 
 
@@ -513,9 +512,8 @@ void Render_FlushModelBatch(void) {
             material = CISet__GetBlock(part, 0);
             /* byte 3 of the pass word: its low byte on the N64 (a symbol of its own at 0x800D8E13 before) */
 #ifdef TARGET_PORT
-            /* the low byte on the host too; T2_LEGACY_BATCHKEY=1 (port/game/t2debug.c) keeps the old
-             * read of byte 3 (the high byte on a little-endian host), as before round 26 */
-            key = (material->id << 8) | (T2Port_LegacyBatchKey() ? ((u8 *)&sBatchPass)[3] : (u8) sBatchPass);
+            /* the pass word's low byte, on the host too */
+            key = (material->id << 8) | (u8) sBatchPass;
 #else
             key = (material->id << 8) | ((u8 *)&sBatchPass)[3];
 #endif
@@ -643,7 +641,6 @@ void Render_DrawBatches(void) {
 
     node = sOpaqueSortFirst;
     deferred = NULL;
-    if (getenv("T2_NOTRANS") != NULL) { /* debug: skip translucent pass below */ }
     if (node != NULL) {
         do {
             item = node->head;
@@ -683,12 +680,11 @@ void Render_DrawBatches(void) {
         } while (node != NULL);
         T2R_EndDeferredAlpha();
     }
-    node = getenv("T2_NOTRANS") ? NULL : sTranslucentSortFirst;
+    node = sTranslucentSortFirst;
     if (node != NULL) {
         do {
             item = node->head;
             if (item != NULL && Render_SetupMaterial(node->material, node->pass)) {
-                if (getenv("T2_DEBUG_TRANS")) { extern int T2R_DebugCombine(void), T2R_DebugRender(void); Material *mm=node->material; fprintf(stderr, "TRANS flags=%x tex=%d pass=%d comb=%d rend=%d prim=%d,%d,%d,%d env=%d,%d,%d,%d scale=%u,%u items=%d\n", mm->flags, mm->texture, node->pass, T2R_DebugCombine(), T2R_DebugRender(), mm->prim[0],mm->prim[1],mm->prim[2],mm->prim[3], mm->env[0],mm->env[1],mm->env[2],mm->env[3], mm->scaleS, mm->scaleT, node->head?1:0); }
                 do {
                     T2R_StagePart(item->list, item->matrix, (int) item->segment, item->lights, item->textures,
                                   (int) item->scaleS, (int) item->scaleT, (int) node->pass);

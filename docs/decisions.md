@@ -1899,7 +1899,9 @@ of exact pixels against the GBI binary:
 **D-31-1 — fog factor, GL shade and CPU shade are cut to bytes as the interpreter cut them.** The three frames where the
 CPU truncation scores worse (5404, 13203, 13503; by 0.0009-0.0033) lose nothing real: the pixels that change belong to the
 weapon, and the baseline does not show the weapon there. It drops the depth clear before the weapon, so the weapon
-disappears into a near wall; we keep the clear, as the N64 does (todo-12). In 5404 exact pixels rise from 60.83% to 61.71%.
+disappears into a near wall; we keep the clear, as the N64 does (todo-12). In 5404 exact pixels rise from 60.83% to 61.71%. How often it scores better depends on
+the route: on the reviewer's 30 gameplay frames, mostly facing a wall, it was worse on 22, by at most 0.004, again mainly weapon
+pixels where the baseline has no weapon.
 The 3DS shares the CPU shade. Its shader does not truncate fog or GPU shade; there the values stay in float up to the TEV.
 
 **D-31-2 — a zero light direction gives zero.** No captured frame changes. It keeps a NaN out of the PICA.
@@ -1913,5 +1915,8 @@ the flag to follow the old GL draw). `T2_TEXGENTRUNC` was worse on 5 frames and 
 
 **D-31-4 — falsifiers without switches.** `t2_vp_harness planted` stages both views under one rect and must find view A
 empty; the zero-direction test computes the bare 0/0 next to the guard; the shade test counts the rows that rounding would fail.
+
+**D-31-5 — two more, found in review.** `T2_NOTRANS` (it skipped the translucent pass) and `T2_LEGACY_BATCHKEY` (an older sort key) were
+read by the game source, where the gate did not look. Both are gone and the gate reads `src/us` now.
 
 **Gate:** `tools/check_no_switches.sh`.

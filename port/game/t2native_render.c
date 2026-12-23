@@ -376,7 +376,6 @@ void T2R_SetCombineModeId(int id)
     t2_cc_set(id);   /* the census funnel — the only place R.combine_id takes an id */
 }
 int T2R_DebugCombine(void) { return R.combine_id; }
-int T2R_DebugRender(void) { return R.render_id; }
 
 void T2R_SetPrimColor(int m, int r, int g, int b, int a)
 {
