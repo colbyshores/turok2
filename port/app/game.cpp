@@ -209,7 +209,7 @@ void AimFifoExchange(int frame, const char* dir) {
 // while the aimed actor is asleep or far (t2bosslog.c, T2Port_FireGate), unless the stick driver
 // sets Z itself this frame (a "z" token: the driver's fire wins, round 16 merge).
 uint16_t ScriptedButtonsGated() {
-    uint16_t sb = T2Input_Buttons(sFrame);
+    uint16_t sb = T2Input_Buttons(0, sFrame);
     static const bool fireGate = getenv("T2_FIRE_GATE") != nullptr;
     if (fireGate && (sb & 0x2000) && !(sAimStick.mask & 0x2000) && !T2Port_FireGate(sFrame + 1)) {
         sb &= (uint16_t)~0x2000u;
@@ -249,9 +249,7 @@ void ContRead(void* pads) {
     auto* out = static_cast<uint8_t*>(pads);
     for (int i = 0; i < 4 && i < MAXCONTROLLERS; i++) {
         uint16_t b = (uint16_t)lus[i].button;
-        if (i == 0) {
-            b |= ScriptedButtonsGated();
-        }
+        b |= i == 0 ? ScriptedButtonsGated() : T2Input_Buttons(i, sFrame);
         // N64 byte order is not an issue here: OSContPad.button is read as a u16 by the game
         memcpy(out + i * 6, &b, 2);
         int8_t sx = (int8_t)lus[i].stick_x, sy = (int8_t)lus[i].stick_y;
@@ -262,7 +260,7 @@ void ContRead(void* pads) {
                 T2Controls_Mouse(&b, &sx, &sy); // captured mouse: look, fire, jump
             }
             memcpy(out, &b, 2);
-            T2Input_Stick(sFrame, &sx, &sy);
+            T2Input_Stick(0, sFrame, &sx, &sy);
             if (sAimStick.valid) { // T2_AIM_FIFO
                 sx = sAimStick.x;
                 sy = sAimStick.y;
@@ -272,6 +270,8 @@ void ContRead(void* pads) {
                 memcpy(out, &b, 2);
             }
             PadLog(b, sx, sy);
+        } else {
+            T2Input_Stick(i, sFrame, &sx, &sy);
         }
         out[i * 6 + 2] = (uint8_t)sx;
         out[i * 6 + 3] = (uint8_t)sy;
@@ -280,10 +280,10 @@ void ContRead(void* pads) {
 }
 
 // Without a window (--no-window: macOS has no headless GL/Metal, MACOS.md) LUS's ControlDeck
-// has no device, so the game would see no controller and no pak. Headless runs get one virtual
-// pad on port 1 instead: connected, its pak per --pak-*, buttons from --input only.
+// has no device, so the game would see no controller and no pak. Headless runs get virtual pads
+// instead: port 1, its pak per --pak-*, and every port --input names. Buttons from --input only.
 int ContInitHeadless(uint8_t* bits) {
-    *bits = 1;
+    *bits = (uint8_t)T2Input_Pads();
     return 0;
 }
 
@@ -291,7 +291,7 @@ void ContReadHeadless(void* pads) {
     auto* out = static_cast<uint8_t*>(pads);
     uint16_t b = ScriptedButtonsGated();
     int8_t sx = 0, sy = 0;
-    T2Input_Stick(sFrame, &sx, &sy);
+    T2Input_Stick(0, sFrame, &sx, &sy);
     if (sAimStick.valid) { // T2_AIM_FIFO
         sx = sAimStick.x;
         sy = sAimStick.y;
@@ -302,6 +302,17 @@ void ContReadHeadless(void* pads) {
     out[2] = (uint8_t)sx;
     out[3] = (uint8_t)sy;
     out[4] = 0;
+    for (int i = 1; i < 4; i++) {
+        if (T2Input_Pads() >> i & 1) {
+            int8_t x = 0, y = 0;
+            const uint16_t bi = T2Input_Buttons(i, sFrame);
+            T2Input_Stick(i, sFrame, &x, &y);
+            memcpy(out + i * 6, &bi, 2);
+            out[i * 6 + 2] = (uint8_t)x;
+            out[i * 6 + 3] = (uint8_t)y;
+            out[i * 6 + 4] = 0;
+        }
+    }
 }
 
 // ---- --bench / --pace (DEBUG-ONLY measurement, docs/port/PERF.md) ----

@@ -74,7 +74,7 @@ queue/channel at N64 offsets: typed on `OSPfs`.
 | `--pak-dir DIR` | the .mpk files live in DIR |
 | `--pak-blank` | a blank formatted pak in memory, never saved (tests, headless runs) |
 | `--no-pak` | no pak in any slot |
-| `--input SPEC` | **debug**: scripted input on port 1 for headless runs (section 6). `BUTTON@F` (held 4 frames), `BUTTON@F1..F2`, `SX=V@F1..F2` / `SY=V@...` (stick), `@FILE` |
+| `--input SPEC` | **debug**: scripted input on port 1 for headless runs (section 6). `BUTTON@F` (held 4 frames), `BUTTON@F1..F2`, `SX=V@F1..F2` / `SY=V@...` (stick), `@FILE`. A prefix `2:`, `3:` or `4:` names another controller, which is then connected (docs/port/3DS.md, split screen) |
 
 Env: `T2_PIF_LOG=1` logs every pak block read/write (host-order view); `T2_MENU_LOG=1` logs the
 newest open menu (desc address and cursor: resolve the address with `nm`); the run always logs

@@ -120,7 +120,7 @@ static s8 cpad_axis(int v)   /* circle pad ~±156 -> N64 stick ±80 with a deadz
 
 static int cont3dsInit(uint8_t *bits)
 {
-    *bits = 1;          /* port 0 present */
+    *bits = (uint8_t) T2Input_Pads();   /* port 1, and the ports a script names */
     return 0;
 }
 
@@ -130,6 +130,7 @@ static void cont3dsRead(void *pads)
     circlePosition cp = { 0, 0 };
     u16 b = 0;
     u8 *p = (u8 *) pads;
+    int i;
 
     if (h & KEY_A)      b |= 0x8000;
     if (h & KEY_B)      b |= 0x4000;
@@ -147,11 +148,18 @@ static void cont3dsRead(void *pads)
     if (h & KEY_CSTICK_RIGHT) b |= 0x0001;
 
     hidCircleRead(&cp);
-    b |= T2Input_Buttons(sVi);
+    b |= T2Input_Buttons(0, sVi);
     memcpy(p + 0, &b, 2);              /* ARM is little-endian, like the N64 pad field here */
     p[2] = (u8) cpad_axis(cp.dx);
     p[3] = (u8) cpad_axis(cp.dy);      /* both are + = up (../turok/port/src/input_3ds.c:122) */
-    T2Input_Stick(sVi, (signed char *) p + 2, (signed char *) p + 3);
+    T2Input_Stick(0, sVi, (signed char *) p + 2, (signed char *) p + 3);
+    for (i = 1; i < 4; i++) {
+        if (!(T2Input_Pads() >> i & 1)) continue;
+        b = T2Input_Buttons(i, sVi);
+        memcpy(p + i * 6, &b, 2);
+        p[i * 6 + 2] = p[i * 6 + 3] = p[i * 6 + 4] = 0;
+        T2Input_Stick(i, sVi, (signed char *) p + i * 6 + 2, (signed char *) p + i * 6 + 3);
+    }
 }
 
 /* The present gate for scripted runs. Textures and buffers of a scene are created while it is

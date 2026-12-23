@@ -10,21 +10,29 @@ typedef struct {
     unsigned short button;
     int axis;           /* 0 = button, 1 = stick X, 2 = stick Y */
     int value;
+    int pad;            /* controller, 0..3 */
 } Press;
 
 static Press *sScript;
 static int sCount, sCap;
+static unsigned sPads = 1;     /* bit per connected controller */
 
 static int parse_item(const char *item) {
     static const struct { const char *name; unsigned short bit; } buttons[] = {
         { "A", 0x8000 },  { "B", 0x4000 },  { "Z", 0x2000 },  { "START", 0x1000 }, { "DU", 0x0800 },
         { "DD", 0x0400 }, { "DL", 0x0200 }, { "DR", 0x0100 }, { "L", 0x0020 },     { "R", 0x0010 },
         { "CU", 0x0008 }, { "CD", 0x0004 }, { "CL", 0x0002 }, { "CR", 0x0001 } };
-    const char *at = strchr(item, '@'), *eq = strchr(item, '=');
+    const char *at, *eq;
     char *end;
     Press p;
     size_t i;
     memset(&p, 0, sizeof p);
+    if (item[0] >= '1' && item[0] <= '4' && item[1] == ':') {
+        p.pad = item[0] - '1';
+        item += 2;
+    }
+    at = strchr(item, '@');
+    eq = strchr(item, '=');
     if (at == NULL)
         return -1;
     p.frame = (int) strtol(at + 1, &end, 10);
@@ -59,6 +67,7 @@ static int parse_item(const char *item) {
         sCap = sCap ? sCap * 2 : 32;
     }
     sScript[sCount++] = p;
+    sPads |= 1u << p.pad;
     return 0;
 }
 
@@ -101,19 +110,21 @@ int T2Input_Parse(const char *spec) {
     return rc;
 }
 
-unsigned short T2Input_Buttons(int frame) {
+unsigned T2Input_Pads(void) { return sPads; }
+
+unsigned short T2Input_Buttons(int pad, int frame) {
     unsigned short b = 0;
     int i;
     for (i = 0; i < sCount; i++)
-        if (sScript[i].axis == 0 && frame >= sScript[i].frame && frame <= sScript[i].last)
+        if (sScript[i].pad == pad && sScript[i].axis == 0 && frame >= sScript[i].frame && frame <= sScript[i].last)
             b |= sScript[i].button;
     return b;
 }
 
-int T2Input_Stick(int frame, signed char *x, signed char *y) {
+int T2Input_Stick(int pad, int frame, signed char *x, signed char *y) {
     int i, any = 0;
     for (i = 0; i < sCount; i++)
-        if (sScript[i].axis != 0 && frame >= sScript[i].frame && frame <= sScript[i].last) {
+        if (sScript[i].pad == pad && sScript[i].axis != 0 && frame >= sScript[i].frame && frame <= sScript[i].last) {
             *(sScript[i].axis == 1 ? x : y) = (signed char) sScript[i].value;
             any = 1;
         }
