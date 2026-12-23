@@ -20,10 +20,7 @@
  * (gspInit's GSP shared memory, and C3D) returns NULL and gspInit dereferences it -> data abort at boot
  * (FAR=0x800).  It is the last line here for that reason; do not "tidy" it away.
  *
- * SCOPE / STATUS.  COMPILE-AND-ARCHIVE ONLY (todo-24): this object is in the `t2_native3ds` static
- * archive but NOTHING LINKS IT YET.  The link line that makes a strong `__system_allocateHeaps` override
- * take effect (and the `--wrap` linear-lock triple that feeds the counters) is a todo-25 deliverable.
- * No boot, no device, no `.3dsx` here.  Every runtime number below is NOT_TESTED until todo-25.
+ * STATUS. Runs in Mandarine, also with the Old 3DS's region (-DT2_EMU_OLD3DS=ON). NOT_TESTED on a console.
  */
 #ifdef PLATFORM_3DS
 
@@ -50,6 +47,13 @@ void __system_allocateHeaps(void)   /* strong -> overrides libctru's weak defaul
     u32 avail = osGetMemRegionFree(MEMREGION_APPLICATION) & ~0xFFFu;
     Result linRes;
     u32 tmp;
+
+#ifdef T2_EMU_OLD3DS
+    /* Emulator builds only (-DT2_EMU_OLD3DS=ON): Mandarine gives a .3dsx a 96 MB application region whatever console it
+     * emulates; the Old 3DS has 64 MB. Leaving the difference unmapped gives the split the console's `avail`. */
+    if (osGetMemRegionSize(MEMREGION_APPLICATION) > (64u << 20))
+        avail -= osGetMemRegionSize(MEMREGION_APPLICATION) - (64u << 20);
+#endif
 
     /* No osGetMemRegionAddress in this libctru; the address of this very function is the honest proxy
      * for where the image's .text actually landed (T1 sys_3ds.c:56). */

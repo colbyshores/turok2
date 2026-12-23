@@ -95,3 +95,7 @@ port/gen-arm/
 
 # Local port build dirs
 /OUT/
+
+# local permissions and evidence of hardware runs (tools/hw_guard.sh)
+run-data/
+build_3ds_hw/

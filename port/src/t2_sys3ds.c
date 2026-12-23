@@ -165,4 +165,48 @@ static volatile int s_renderFrame;
 int turokGfxRenderFrame(void) { return s_renderFrame; }
 void t2sys3dsNotePresented(void) { s_renderFrame++; }
 
+#ifdef T2_HW_AUTOQUIT
+/* ═════════════════════════════ unattended hardware runs (tools/hw_cycle.sh) ═════════════════════
+ * Only in builds configured with -DT2_HW_AUTOQUIT=<seconds>. The run ends by itself, writes the
+ * marker the host polls for, and names the netload stub as the next program, so that the console
+ * listens for the next build again. As in ../turok/port/src/sys_3ds.c: hb:ldr SetTarget and argv,
+ * then a plain exit; never an APT jump, which wedged the Old 3DS there. */
+#define T2_HW_DONE_PATH T2_BOOTLOG_DIR "/hw_done.txt"
+
+void t2sys3dsHarnessArm(void)
+{
+    remove(T2_HW_DONE_PATH);     /* a marker of an earlier run must not end this one */
+}
+
+void t2sys3dsHarnessDone(void)
+{
+    static const char path[] = "/3ds/netload_stub.3dsx";
+    static char argvbuf[0x400];
+    Handle hbldr;
+    u32 *cmd;
+    Result rc;
+    FILE *f = fopen(T2_HW_DONE_PATH, "w");
+    if (f != NULL) {
+        fprintf(f, "done tick=%llu\n", (unsigned long long) svcGetSystemTick());
+        fclose(f);
+    }
+    if (R_FAILED(svcConnectToPort(&hbldr, "hb:ldr"))) return;   /* no Luma loader: exit to the menu */
+    cmd = getThreadCommandBuffer();
+    cmd[0] = IPC_MakeHeader(2, 0, 2);
+    cmd[1] = IPC_Desc_StaticBuffer(sizeof path, 0);
+    cmd[2] = (u32) path;
+    rc = svcSendSyncRequest(hbldr);
+    if (R_SUCCEEDED(rc)) rc = (Result) cmd[1];
+    if (R_SUCCEEDED(rc)) {
+        ((u32 *) argvbuf)[0] = 1;
+        snprintf(argvbuf + 4, sizeof argvbuf - 4, "sdmc:%s", path);
+        cmd[0] = IPC_MakeHeader(3, 0, 2);
+        cmd[1] = IPC_Desc_StaticBuffer(sizeof argvbuf, 1);
+        cmd[2] = (u32) argvbuf;
+        svcSendSyncRequest(hbldr);
+    }
+    svcCloseHandle(hbldr);
+}
+#endif
+
 #endif /* PLATFORM_3DS */

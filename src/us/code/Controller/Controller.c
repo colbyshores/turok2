@@ -710,7 +710,7 @@ void Controller_ResetRumble(ControllerProfile *ctrl) {
             ctrl->rumblePak = 1;
         }
         gPakQueueState = 2;
-        osSendMesg((u8 *) &gPakQueueState + 8, 0, 0); /* same queue, addressed from the state byte */
+        osSendMesg(&gPakAccessQueue, 0, 0);
     }
 }
 
@@ -733,7 +733,7 @@ static __inline__ void rumbleReset(ControllerProfile *ctrl) {
             ctrl->rumblePak = 1;
         }
         gPakQueueState = 2;
-        osSendMesg((u8 *) &gPakQueueState + 8, 0, 0); /* same queue, addressed from the state byte */
+        osSendMesg(&gPakAccessQueue, 0, 0);
     }
 }
 

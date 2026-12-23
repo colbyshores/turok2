@@ -13,9 +13,10 @@
  * Vault pattern 30-architecture/patterns/3ds-adaptive-linear-heap-and-mappableinit-trap.md.  The
  * clamped-not-stepped SAFETY / MAIN_RSV ramps and the `main_rsv <= usable/2` continuity clamp are the
  * fixes for the two non-monotonic cliffs T1 measured (a tier cliff is the same bug class as the flat
- * constant that caused the original boot hang); the model below reproduces T1's arithmetic exactly.
+ * constant that caused the original boot hang); the model below keeps T1's arithmetic; only the
+ * main-heap reserve is this game's own.
  *
- * NOT_TESTED on device until todo-25 (this item is compile-and-archive only). */
+ * NOT_TESTED on a console. -DT2_EMU_OLD3DS=ON gives the emulator the Old 3DS's region (t2_heapsplit_3ds.c). */
 #ifndef T2_HEAP_SPLIT_MODEL_H
 #define T2_HEAP_SPLIT_MODEL_H
 
@@ -34,7 +35,7 @@ typedef struct {
 } t2_heap_split;
 
 /* Compute the split for a given free application region `avail_in` (bytes). Pure: no allocation, no
- * libctru call, no globals. Mirrors ../turok/port/src/sys_3ds.c:53-146 line for line. */
+ * libctru call, no globals. After ../turok/port/src/sys_3ds.c:53-146. */
 static inline void t2_heap_split_model(uint32_t avail_in, t2_heap_split *out)
 {
     const uint32_t MB       = 1024u * 1024u;
@@ -48,10 +49,13 @@ static inline void t2_heap_split_model(uint32_t avail_in, t2_heap_split *out)
     if (safety < (2u * MB))  safety = (2u * MB);
     if (safety > (16u * MB)) safety = (16u * MB);
 
-    /* newlib main-heap reserve: avail/8, clamped to [10MB, 16MB]. Same ramp-not-step reasoning. */
-    main_rsv_cfg = (avail / 8u) & ~0xFFFu;
-    if (main_rsv_cfg < (10u * MB)) main_rsv_cfg = (10u * MB);
-    if (main_rsv_cfg > (16u * MB)) main_rsv_cfg = (16u * MB);
+    /* newlib main-heap reserve: 3/8 of avail, clamped to [26MB, 32MB]. NOT ../turok's [10MB, 16MB]: that game keeps
+     * its heaps in a 40 MB .bss, this one in malloc (8 MB game arena, archive index and swap plans, thread stacks).
+     * Measured in Mandarine: main 19.2 MB, linear 8 MB. The Old 3DS has 64 MB minus the image: avail = 62.7 MB here
+     * (../turok's console logs: image 40,736,420 + avail 26,361,856 = 64 MB), which gives main 26 and linear 28.9. */
+    main_rsv_cfg = (avail / 8u * 3u) & ~0xFFFu;
+    if (main_rsv_cfg < (26u * MB)) main_rsv_cfg = (26u * MB);
+    if (main_rsv_cfg > (32u * MB)) main_rsv_cfg = (32u * MB);
 
     /* Fail-safe usable: never let the margin eat the region. */
     usable = (avail > safety + (2u * MB)) ? (avail - safety) : (avail / 2u);

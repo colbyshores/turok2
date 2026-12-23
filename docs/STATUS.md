@@ -336,6 +336,9 @@ Current golden (native, frame 13201, manifest recipe): sha256 4525fa3e963356563b
 - **todo-30 — the interpreter is out of the PC program; one window (`port/app/t2window.cpp`).** `tools/check_no_gbi.sh
   <binary>` is clean. macOS cannot open the window for now (D-30-2). NOT_TESTED list: D-30.
 
+- **todo-26 — the 3DS build matches the PC picture, starts a new game, and boots and plays 10800 frames with an Old 3DS's memory, all
+  in Mandarine.** Runbook docs/port/3DS.md; docs/decisions.md D-26-1 to D-26-4. NOT_TESTED: a console.
+
 ## Active investigation (resume here)
 1. Translucent floor/water mismatch: material flags=0x54c, comb=4, rend=1, prim (196,196,208,255),
    env (15,32,55,0), scale (8192,8192). Default frame diff mean ~8.52, quadrants

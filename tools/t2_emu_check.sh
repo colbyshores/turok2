@@ -51,6 +51,7 @@ CAPTURE_OUT=""
 CAPTURE_FRAME=300
 DISPLAY_NUM=""
 STALL=15
+NEW3DS=true
 MARKER="game loop live"
 
 while [ $# -gt 0 ]; do
@@ -66,6 +67,7 @@ while [ $# -gt 0 ]; do
     --cfg) CFG_LINES="$CFG_LINES$2"$'\n'; shift 2 ;;   # one turok2.cfg line, repeatable: --cfg "skip_pak 1"
     --data) DATAHOME="$2"; shift 2 ;;
     --stall) STALL="$2"; shift 2 ;;       # HANG after this many seconds without new boot.log output
+    --old3ds) NEW3DS=false; shift ;;      # the emulated console is an Old 3DS (its application memory: 64 MB)
     -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
@@ -153,6 +155,8 @@ set_cfg() {
   grep -q "^$1\\\\default=" "$_cfg" 2>/dev/null && sed -i "s|^$1\\\\default=.*|$1\\\\default=false|" "$_cfg"
 }
 set_cfg volume 0; set_cfg output_engine null; set_cfg output_type 0; set_cfg enable_realtime_audio false
+set_cfg is_new_3ds "$NEW3DS"
+set_cfg factor_3d 0      # the 3-D slider: the user's own config may have it up, and captures then show the left eye's parallax
 
 # ---- isolated offscreen display (OURS — never reuse an existing one) ----------------------------
 # ---- teardown: our process group + dead mounts only ---------------------------------------------

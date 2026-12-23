@@ -79,7 +79,7 @@ stable: assigned once, never reused or renumbered.
 - **T23** C3D: classify T2 selectors/render modes, line expansion, F3DEX2 clip — COMPLETED (compile-and-archive only; C3D selftests/device capture NOT_TESTED; link/elf/3dsx remain T24/T25)
 - **T24** C3D: integrate 3DS heap/FCRAM, owner ledger, split-screen, capture — COMPLETED (compile-and-archive only; 3DS heap/FCRAM, split-screen vp/sc, capture device behavior NOT_TESTED; link/elf/3dsx remain T25)
 - **T25** 3DS runtime: resolve libctru pthreads and Mandarine BOOT_OK capture — COMPLETED (BOOT_OK + correct frame in Mandarine; hardware, Old-3DS memory, audio, input, stereo NOT_TESTED)
-- **T26** Adapt Mandarine runbook and hardware soak/cycle/perf scripts — PENDING
+- **T26** Adapt Mandarine runbook and hardware soak/cycle/perf scripts — COMPLETED (emulator; the hardware scripts are ported but have not run: owner decides)
 - **T27** GBI removal: convert remaining GBI emitters across all files — COMPLETED
 - **T28** GBI removal: delete gDList/GFX opcodes and static display-list generators — COMPLETED
 - **T29** GBI removal: map CCache lock lifetime to owner ledger — COMPLETED (split-screen NOT_TESTED)

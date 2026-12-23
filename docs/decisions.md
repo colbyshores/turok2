@@ -1784,7 +1784,7 @@ rule that a global array of 16 bytes or more is 16-byte aligned, and the generat
 script replays on both. New `turok2.cfg` keys: `input`, `env`, `skip_pak`, `start_mode`, `draw_from`, `capture_more`,
 `capture_only`. The circle pad's Y sign was inverted (`-cp.dy`); it now matches `../turok/port/src/input_3ds.c`.
 
-**Known 3DS defect, open:** a dark dashed gap crosses the Acclaim logo (attract frames 1140-1500), absent on the PC.
+**Known 3DS defect (closed by D-26-1):** a dark dashed gap crossed the Acclaim logo (attract frames 1140-1500), absent on the PC.
 
 ## 2026-12-22: todo-27/28/29 — the game builds no display lists
 
@@ -1853,3 +1853,25 @@ clang (-O2 and -O3) read some with aligned SSE instructions: any draw with a ble
 seen at frame ~7500 of the attract sequence. Moving the arrays is no option, since the game relies on neighbours (todo 25).
 The same cause made the unit quad crash at todo 25; that one symbol stays in `ALIGN16`.
 **Gate:** `tools/port/check_align.py <build dir> <binary>` compares what clang assumes with the linked addresses.
+
+## 2026-12-23: todo-26 — the 3DS matches the PC, starts a game, and fits an Old 3DS's memory (emulator)
+
+**D-26-1 — picture parity.** Six causes, one commit each: draws after a depth clear were forced to write depth (a Turok 1
+workaround; the logo gap), the cut-out threshold (0xC0, now the PC's 0.19 with opaque survivors), no back-face culling, 2-D
+pixel-centre ties, geometry between the eye and the near plane, no mip chains. At 400x240, slider at 0, sound off, the mean
+error against the PC is at most 0.17 in the intro frames measured, 0.42 at frame 5700; it was 1.2 to 5.9.
+
+**D-26-2 — a new game crashed the 3DS.** `Controller.c` released the pak lock at "the state byte's address + 8", its N64
+neighbour. The 3DS had the two the other way round: GCC reorders file-scope variables. The lock is now named, and the data image
+is compiled with `-fno-toplevel-reorder`. A send to a bad message queue now stops with the queue and the caller.
+
+**D-26-3 — the heap split is this game's own.** ../turok's reserve (10 to 16 MB of main heap) fits a game that keeps its heaps in a
+40 MB .bss. This one needs 19 MB of main heap: with an Old 3DS's memory it stopped at boot, out of memory. The reserve is now
+26 to 32 MB. No emulator run had shown it, because Mandarine gives a .3dsx 96 MB; `-DT2_EMU_OLD3DS=ON` takes the difference
+away. The Old 3DS figure is 64 MB minus the image, which is what ../turok's console logs add up to.
+
+**D-26-4 — hardware scripts are ported and locked.** `tools/hw_*.sh` from ../turok; `hw_guard.sh` is unchanged and refuses until the
+owner creates `run-data/HARDWARE_ALLOWED`. Runbook: docs/port/3DS.md.
+
+**Open:** warp 7602 shows three floor objects only on the 3DS (about 160 pixels, cause unknown).
+**NOT_TESTED:** a console; the memory of later levels; sound, live input, stereo, split screen.

@@ -379,7 +379,17 @@ static s32 send_locked(OSMesgQueue *mq, OSMesg m, s32 flag, int jam) {
     return 0;
 }
 
+/* A queue nobody created, or one that was written over: say which, and who sent, instead of storing through a wild
+ * pointer (on the 3DS that is a silent hang). */
+static void check_queue(const OSMesgQueue *mq, const void *caller) {
+    if (mq->msgCount > 0 && (uintptr_t) mq->msg >= 0x10000 && mq->first >= 0 && mq->first < mq->msgCount) return;
+    fprintf(stderr, "t2os: send to a bad queue %p from %p: msg %p first %d valid %d count %d\n", (const void *) mq, caller,
+            (void *) mq->msg, (int) mq->first, (int) mq->validCount, (int) mq->msgCount);
+    fatal("bad message queue");
+}
+
 s32 osSendMesg(OSMesgQueue *mq, OSMesg m, s32 flag) {
+    check_queue(mq, __builtin_return_address(0));
     pthread_mutex_lock(&sLock);
     s32 r = send_locked(mq, m, flag, 0);
     pthread_mutex_unlock(&sLock);
@@ -387,6 +397,7 @@ s32 osSendMesg(OSMesgQueue *mq, OSMesg m, s32 flag) {
 }
 
 s32 osJamMesg(OSMesgQueue *mq, OSMesg m, s32 flag) {
+    check_queue(mq, __builtin_return_address(0));
     pthread_mutex_lock(&sLock);
     s32 r = send_locked(mq, m, flag, 1);
     pthread_mutex_unlock(&sLock);

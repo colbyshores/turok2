@@ -74,6 +74,10 @@ extern void t2sys3dsInitDirs(void);
 extern u64  t2sys3dsHeld(void);
 extern void t2sys3dsNotePresented(void);
 extern void plat3dsHeapProbe(const char *tag);
+#ifdef T2_HW_AUTOQUIT
+extern void t2sys3dsHarnessArm(void);
+extern void t2sys3dsHarnessDone(void);
+#endif
 /* capture writer (port/src/t2_capture_3ds.c, todo-24; trigger wired here) */
 extern int  plat3dsCaptureTopFB(const char *path);
 extern int  plat3dsCaptureBottomFB(const char *path);
@@ -173,6 +177,9 @@ int main(void)
     /* ── 1. SD dirs + CONFIG FIRST (plan §5.1 REV-4) ─────────────────────────────────────────── */
     t2sys3dsInitDirs();
     plat3dsBootLogForce("T2 3DS: main entered (pre-config)");
+#ifdef T2_HW_AUTOQUIT
+    t2sys3dsHarnessArm();
+#endif
     /* The runtime reports through stderr (t2_log_once, t2os fatal(), missing placeholders), which has
      * no device in a 3dsx: without this a fatal() is a silent exit. Unbuffered: abort() does not flush. */
     if (freopen(T2_SD_DIR "/stderr.log", "w", stderr) != NULL)
@@ -249,6 +256,9 @@ int main(void)
         int hadTask, got, endsFrame;
 
         if (cfg->frames > 0 && (int) pumps >= cfg->frames) break;
+#ifdef T2_HW_AUTOQUIT
+        if (osGetTime() - bootMs >= T2_HW_AUTOQUIT * 1000ull) break;
+#endif
         if (g_turok_quit_requested) break;   /* pause-menu quit; HOME-close exits inside
                                               * gfx_3ds_handle_events (gfx_3ds.c:220-238) */
 
@@ -322,6 +332,9 @@ int main(void)
     gfx_3ds.close();     /* C3D_Fini + gfxExit — stops the GSP event thread before exit
                           * (T1 quit-crash lesson, gfx_3ds.c:221-237); HOME-close takes the same
                           * path inside handle_events. */
+#ifdef T2_HW_AUTOQUIT
+    t2sys3dsHarnessDone();
+#endif
     return 0;
 }
 

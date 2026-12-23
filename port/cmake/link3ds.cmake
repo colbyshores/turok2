@@ -51,6 +51,17 @@ set_target_properties(turok2_3ds PROPERTIES
 # todo-25b: the real main is 3DS platform code (libctru + the HAL headers). The defines mirror
 # t2_native3ds's PUBLIC set (raw $<TARGET_FILE:> linking does not propagate them); the includes
 # are the same dirs the backend target uses.
+set(T2_HW_AUTOQUIT "" CACHE STRING "hardware harness: quit after this many seconds and return to the netload stub (never in a release)")
+if(T2_HW_AUTOQUIT)
+    target_compile_definitions(turok2_3ds PRIVATE T2_HW_AUTOQUIT=${T2_HW_AUTOQUIT})
+    target_compile_definitions(t2_native3ds PRIVATE T2_HW_AUTOQUIT=${T2_HW_AUTOQUIT})
+    message(WARNING "t2 3ds: hardware harness build, quits after ${T2_HW_AUTOQUIT} s")
+endif()
+option(T2_EMU_OLD3DS "emulator test build: give the heaps only what an Old 3DS has (never in a release)" OFF)
+if(T2_EMU_OLD3DS)
+    target_compile_definitions(t2_native3ds PRIVATE T2_EMU_OLD3DS=1)
+    message(WARNING "t2 3ds: emulator test build with Old 3DS memory")
+endif()
 target_compile_definitions(turok2_3ds PRIVATE PLATFORM_PORT=1 PLATFORM_3DS=1 __3DS__ _3DS)
 target_include_directories(turok2_3ds PRIVATE
     "${T2_PORT}/include"
