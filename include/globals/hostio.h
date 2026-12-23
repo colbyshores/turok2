@@ -20,7 +20,7 @@ extern OSMesgQueue sHostIoReplyQueue;
 extern OSThread sHostIoThread;
 extern u8 sHostIoStopped;
 extern u8 sHostIoResumeAllowed;
-extern u32 sHostIoSavedTlb[32][4];
+extern u32 sHostIoSavedTlb[32][4] DATA_ALIGN4;
 
 /* The SN host I/O (debugger link) data, 0x800B7600 and 0x800BC300-0x800BC32F. */
 
@@ -34,7 +34,7 @@ extern MemoryBoundaryInit gHostIoMemoryBounds[];
 
 extern volatile s32 sHostIoPiReady;  /* the PI manager is started, DMA allowed */
 extern s32 sHostIoState;             /* 2: the I/O thread is running */
-extern u32 sHostIoTlbPageMasks[8];   /* TLB page masks 4K..16M, 0x80000000 ends it (HostIo_ScanTlb) */
+extern u32 sHostIoTlbPageMasks[8] DATA_ALIGN4;   /* TLB page masks 4K..16M, 0x80000000 ends it (HostIo_ScanTlb) */
 
 /* Round 24 (m2): BSS words named (versions/names/data_g6.us.txt) */
 extern u8 sHostIoThreadStackEnd[4]; /* the last word of the host-I/O thread's stack */

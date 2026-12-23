@@ -64,8 +64,8 @@ extern CIntelligence gParticleIntelligence;      /* every particle */
  * display list, the warp fade table, the dynamic light buffers. */
 
 /* Actors_GetLightVolumeFalloff, by squared distance: shape 0 (sphere), shape 2 (cone). */
-extern f32 sLightSphereFalloff[65];
-extern f32 sLightConeFalloff[65];
+extern f32 sLightSphereFalloff[65] DATA_ALIGN4;
+extern f32 sLightConeFalloff[65] DATA_ALIGN4;
 
 extern s32 gLitVerticesKey;         /* GameSettings +0xC | 0x100/0x200 (cheats): ORed into the lit vertices' cache keys */
 extern s32 gLitVerticesKeyChanged;  /* set by CScene__Update when gLitVerticesKey changed */

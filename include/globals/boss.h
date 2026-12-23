@@ -67,13 +67,13 @@ extern f32 sPrimagenMode7PartScript[];
 #ifdef TARGET_PORT
 /* Sized for gendata (tools/port/gendata.py): splat labels (sMotherBossDropTablePhase1_2, sMotherBossPhase1SpawnDrops_2, sMotherBossPhaseVisBits_2,
  * sMotherBossPhaseActiveMasks_2) cut these tables before their -1 end, and the host data stopped at the label. */
-extern s16 sPrimagenTossTable[14];               /* {type, weight} pairs, -1 ends (WeightedTable_PickStatic) */
-extern s16 sPrimagenTossTableStage3[14];
+extern s16 sPrimagenTossTable[14] DATA_ALIGN4;               /* {type, weight} pairs, -1 ends (WeightedTable_PickStatic) */
+extern s16 sPrimagenTossTableStage3[14] DATA_ALIGN4;
 extern s16 sPrimagenTossTable2[4];
 extern s16 sPrimagenTossTable2Stage3[4];
 #else
-extern s16 sPrimagenTossTable[];                 /* {type, weight} pairs, -1 ends (WeightedTable_PickStatic) */
-extern s16 sPrimagenTossTableStage3[];
+extern s16 sPrimagenTossTable[] DATA_ALIGN4;                 /* {type, weight} pairs, -1 ends (WeightedTable_PickStatic) */
+extern s16 sPrimagenTossTableStage3[] DATA_ALIGN4;
 extern s16 sPrimagenTossTable2[];
 extern s16 sPrimagenTossTable2Stage3[];
 #endif

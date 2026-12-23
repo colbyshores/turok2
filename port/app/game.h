@@ -31,7 +31,7 @@ struct T2GameArgs {
     float renderScale = 0.0f; // --render-scale (0: the gT2RenderScale setting; t2display.h)
 };
 
-extern volatile std::sig_atomic_t gT2Stop; // the signal that asked the game loop to end (0: none)
+extern volatile std::sig_atomic_t gT2Stop; // the signal that asked the game loop to end (0: none); main.cpp
 
 // Boots the game and runs args.frames frames; window may be null (--no-window).
 int T2Game_Run(const std::shared_ptr<Ship::Window>& window, const T2GameArgs& args);

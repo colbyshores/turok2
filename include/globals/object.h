@@ -9,7 +9,7 @@
 
 extern CIntelligenceTypeInfo *gIntelligenceTypeInfo[13];   /* by CIntelligence m_Type */
 extern s32 gAnimEventCount;         /* events fired by CGameObjectInstance__FireAnimEvents (debug count) */
-extern f32 gSwingAmplitudes[25];    /* swing amplitude per remaining step */
+extern f32 gSwingAmplitudes[25] DATA_ALIGN4;    /* swing amplitude per remaining step */
 extern struct SineTable sWobbleSineTable;   /* the time-based wobble (rw/abu_types.h SineTable) */
 
 /* The animation decoder's statics: frame and track counts, the remap range */

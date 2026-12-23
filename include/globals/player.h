@@ -26,7 +26,7 @@ extern s32 gTagModeModel;           /* the model of a tagged player */
 /* COverlay scripts (words), started by CPlayer__LevelStart / CPlayer__DrawHud. */
 extern s32 gHealthOverlayScript[5];
 extern s32 gAmmoOverlayScript[4] DATA_ALIGN4;
-extern s32 gAmmoOverlayChangeScript[11];
+extern s32 gAmmoOverlayChangeScript[11] DATA_ALIGN4;
 extern s32 gLivesOverlayScript[4];
 extern s32 gLivesOverlayChangeScript[12];
 extern s32 gTokensOverlayScript[4];
@@ -40,14 +40,14 @@ extern CVector3 gRidingEyeOffset;   /* the eye offset riding object type 0x136 *
 extern CVector3 gRidingScale;       /* copied to m_vOnEnemyScale */
 
 /* CBarrel__LayoutEight slot layouts: group != 0, group 0, underwater; then multiplayer. */
-extern s32 sBarrelLayoutGroup1[8];
-extern s32 sBarrelLayoutGroup0[8];
-extern s32 sBarrelLayoutUnderwater[8];
-extern s32 sBarrelLayoutGroup1MP[8];
-extern s32 sBarrelLayoutGroup0MP[8];
-extern s32 sBarrelLayoutUnderwaterMP[8];
+extern s32 sBarrelLayoutGroup1[8] DATA_ALIGN4;
+extern s32 sBarrelLayoutGroup0[8] DATA_ALIGN4;
+extern s32 sBarrelLayoutUnderwater[8] DATA_ALIGN4;
+extern s32 sBarrelLayoutGroup1MP[8] DATA_ALIGN4;
+extern s32 sBarrelLayoutGroup0MP[8] DATA_ALIGN4;
+extern s32 sBarrelLayoutUnderwaterMP[8] DATA_ALIGN4;
 
-extern f32 gCharacterHealthRegen[13];   /* health regained per second, by character */
+extern f32 gCharacterHealthRegen[13] DATA_ALIGN4;   /* health regained per second, by character */
 
 extern CMoveTuning gStandMoveTuning;
 extern CMoveTuning gRidingForwardMoveTuning;

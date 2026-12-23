@@ -43,7 +43,7 @@ extern __OSThreadTail __osThreadTail;
 extern OSThread *__osRunQueue;
 extern OSThread *__osActiveQueue;
 extern OSThread *__osRunningThread;
-extern OSThread *__osFaultedThread;
+extern OSThread *__osFaultedThread DATA_ALIGN4;
 extern OSTimer *__osTimerList;
 extern OSDevMgr __osPiDevMgr;
 extern OSPiHandle *__osPiTable;

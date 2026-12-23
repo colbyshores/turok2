@@ -16,6 +16,6 @@ extern s32 CHORUS_PARAMS[10] DATA_ALIGN4;
 extern s32 FLANGE_PARAMS[10];
 extern s32 NULL_PARAMS[10] DATA_ALIGN4;
 
-extern s16 eqpower[128]; /* the equal-power pan curve (env.c) */
+extern s16 eqpower[128] DATA_ALIGN4; /* the equal-power pan curve (env.c) */
 
 #endif

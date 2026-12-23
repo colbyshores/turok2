@@ -18,10 +18,10 @@ extern CMtxF sParticleParentMtx;
 extern CMtxF sParticleRotXMtx;
 
 /* The trail texture records sTrailTextures points at: morph points of 5 f32 (round 25, data_g8) */
-extern f32 sTrailTexture0Points[10];
-extern f32 sTrailTexture1Points[10];
+extern f32 sTrailTexture0Points[10] DATA_ALIGN4;
+extern f32 sTrailTexture1Points[10] DATA_ALIGN4;
 extern f32 sTrailTexture2Points[30];
-extern f32 sTrailTexture3Points[30];
+extern f32 sTrailTexture3Points[30] DATA_ALIGN4;
 
 /* Round 30 s2: the constants CParticle__UpdateReturning and CParticle__GetDistanceScale read by
  * name (defined in place by CParticle.c with asm labels on the N64), and Sprite_FromImage's two. */

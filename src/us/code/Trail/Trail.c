@@ -1132,7 +1132,7 @@ typedef struct VInfo {
     s16 z;
 } VInfo;
 typedef struct Vec3fv { f32 x, y, z; } Vec3fv;
-extern f32 gCameraVisibleBox[6]; /* local type: the CBox read as six floats by index */
+extern f32 gCameraVisibleBox[6] DATA_ALIGN4; /* local type: the CBox read as six floats by index */
 
 /* Draws the ground decals inside the camera's box; frees those outside it. */
 void SwooshSystem_DrawDecals(CSwooshSystem *c) {

@@ -67,6 +67,8 @@ extern "C" {
 #include "t2asset.h"
 }
 
+volatile std::sig_atomic_t gT2Stop = 0; // the signal that asked for the end (game.h)
+
 namespace {
 
 constexpr uint32_t kGameVersionUS = 0x49088A11; // ROM header CRC1, the archive's `version`
@@ -160,21 +162,26 @@ struct Args {
     std::string padTest; // --pad-test FILE (debug): scripted SDL virtual gamepad/keyboard/mouse
 };
 
-// SIGINT/SIGTERM: leave through the game loop, so that the config is saved. LUS's own handler calls
-// exit() in the signal handler, which deadlocks against the game's threads (a run then outlived its
-// `timeout`). A second signal, or 5 s without an exit, ends the process.
+// SIGINT/SIGTERM: a running game leaves through its loop, so that the config is saved; anything else ends at once.
+// LUS's own handler calls exit() in the signal handler, which deadlocks against the other threads (a run then
+// outlived its `timeout`). A second signal, or 5 s without an exit, ends the process.
+static volatile std::sig_atomic_t sStopInLoop = 0;
 static void StopHandler(int sig) {
-    if (gT2Stop) {
-        _Exit(128 + sig);
+    if (gT2Stop || !sStopInLoop) {
+        _Exit(128 + (gT2Stop ? gT2Stop : sig));
     }
     gT2Stop = sig;
 #ifndef _WIN32
     alarm(5);
 #endif
 }
-static void InstallStopHandler() {
+static void InstallStopHandler(bool game) {
+    sStopInLoop = game;
     std::signal(SIGINT, StopHandler);
     std::signal(SIGTERM, StopHandler);
+#ifndef _WIN32
+    std::signal(SIGALRM, StopHandler);
+#endif
 }
 
 // Round 15 (d5): a fatal error in play mode, where stderr goes to logs/: also to the terminal
@@ -517,9 +524,7 @@ int main(int argc, char** argv) {
     auto crashHandler = std::make_shared<Ship::CrashHandler>();
     context->GetChildren().Add(crashHandler);
     CrashHandlerSetComponent(crashHandler);
-    if (args.game) {
-        InstallStopHandler(); // after LUS's CrashHandler, whose handlers these replace
-    }
+    InstallStopHandler(args.game); // after LUS's CrashHandler, whose handlers these replace
 #ifdef T2_HAVE_GAME
     // The sound device (round 14 c4): LUS's Ship::Audio picks CoreAudio on macOS (SDL elsewhere)
     // from Window.AudioBackend in the config, and falls back to SDL, then to none, when it cannot

@@ -1825,7 +1825,8 @@ branch is merged into `main`.
 **D-30-1 — one window, ours.** `port/app/t2window.cpp` is the program's window (SDL3, OpenGL) and implements
 `Ship::Window`; libultraship stays for archives, config, controllers and sound. Its Fast3D library is no longer linked, and
 `offscreen_gl.*`, `testdl.c`, the interpreter's options and its `T2_*` switches are gone. `--no-window` draws with the
-same renderer into a hidden surface, so headless captures test the code the player sees.
+same renderer into a plain 640x480 window without the player's settings, so captures test the code the player sees. It is a
+visible window and needs a display: run it on a private Xvfb, never on the user's screen.
 
 **D-30-2 — what that costs.** The renderer needs a GL 3.1 compatibility context. macOS offers no such context, so the
 Mac app cannot open its window until the renderer runs on a core profile; the Metal and D3D11 backends went with Fast3D.
@@ -1836,18 +1837,19 @@ Accepted for this branch: the targets are the Linux PC and the 3DS.
 
 **D-30-4 — SIGINT/SIGTERM end the game loop.** libultraship's handler calls `exit()` inside the signal handler, which
 deadlocked against the game's threads: runs outlived their `timeout` by 40 minutes. The first signal now leaves through the
-loop (exit code 128 + signal); a second one, or 5 s without an exit, ends the process.
+loop (exit code 128 + signal); a second one, or 5 s without an exit, ends the process without saving the config (for
+example while the first launch's controls box is open). Without `--game` the signal ends the process at once.
 
 **Gate:** `tools/check_no_gbi.sh <binary>` clean. **NOT_TESTED:** a real monitor and GPU, Wayland, high-DPI, physical
 gamepads, file drop, sound with the window open, macOS, Windows.
-**Open:** `t2audio_test --archive` fails (rc 1): songs 0, 1, 2, 3 and 5 come out nearly silent in the test. The game itself
+**Open:** `t2audio_test --archive` passes, but with `--song N` it fails (rc 1): songs 0 to 6 come out nearly silent. The game itself
 produces sound in every second of a 1500-frame run; whether its music is right was not checked.
 
 ## 2026-12-22: the data image is not 16-byte aligned, and the compiler must be told
 
 **D-30-5 — `DATA_ALIGN4` on 132 `extern` array declarations.** The x86-64 ABI lets a compiler assume that a global array of
 16 bytes or more is 16-byte aligned. The game's data keeps its N64 addresses (gendata.py), so 128 arrays were not, and
-clang -O3 read some with aligned SSE instructions: any draw with a blend state set (`gBlendState_m_Color`) crashed, first
+clang (-O2 and -O3) read some with aligned SSE instructions: any draw with a blend state set (`gBlendState_m_Color`) crashed, first
 seen at frame ~7500 of the attract sequence. Moving the arrays is no option, since the game relies on neighbours (todo 25).
 The same cause made the unit quad crash at todo 25; that one symbol stays in `ALIGN16`.
 **Gate:** `tools/port/check_align.py <build dir> <binary>` compares what clang assumes with the linked addresses.

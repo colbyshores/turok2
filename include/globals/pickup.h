@@ -18,6 +18,6 @@ extern CPickupRow14 sLifeForcePickups[2] DATA_ALIGN4;       /* handler Pickup_Gi
 extern CPickupRow10 sItemPickups[15];           /* handler Pickup_GiveItem */
 
 extern CDropPickup sDropPickups[33];            /* by the first mask (AI_DropPickupsOnce) */
-extern CDropPickup sDropPickups2[3];            /* by the second mask */
+extern CDropPickup sDropPickups2[3] DATA_ALIGN4;            /* by the second mask */
 
 #endif

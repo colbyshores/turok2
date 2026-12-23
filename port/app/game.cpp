@@ -371,8 +371,6 @@ void Sound__PlaySpeech(int group);
 void T2Audio_TestVolumes(void);
 }
 
-volatile std::sig_atomic_t gT2Stop = 0;
-
 int T2Game_Run(const std::shared_ptr<Ship::Window>& window, const T2GameArgs& args) {
     // Debug only (audio bring-up, docs/port/AUDIO.md section 9): T2_TEST_SFX=<id> plays the
     // game's sound <id> through Sound__Play2D at frame 30, T2_TEST_SONG=<n> starts music
