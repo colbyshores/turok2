@@ -2246,7 +2246,7 @@ s32 PakMenu_PollStartPressed(Menu *arg0) {
 
 extern void Controller_UpdatePakInsertion();
 
-s32 PakMenu_PollBootPak(s32 arg0) {
+s32 PakMenu_PollBootPak(Menu *menu) {
     if (gPakMenuStartPressed == 0) {
         ((void (*)(void *)) CEngineApp__UpdateControllers)(&gEngineApp);
         Controller_UpdatePakInsertion();
@@ -2259,7 +2259,7 @@ s32 PakMenu_PollBootPak(s32 arg0) {
         }
     }
     if (gPakMenuLeaving == 0) {
-        if ((gPakMenuPort != -1) && (Controller_PakChanged(gPakMenuPort) != 0) && (PakMenu_CheckPak((struct Menu *) arg0, gPakMenuPort, 0) != 0)) {
+        if ((gPakMenuPort != -1) && (Controller_PakChanged(gPakMenuPort) != 0) && (PakMenu_CheckPak(menu, gPakMenuPort, 0) != 0)) {
             gPakCheckHasPak = 0;
             gPakMenuLeaving = 1;
         }
@@ -2565,13 +2565,13 @@ void CharNoteMenu_InitDelete(void) {
     sCharNoteLoad = 0;
     gCharNoteMenuSaving = 0;
 }
-void CharNoteMenu_InitSave(struct RecordRecAtCV1 *record);
+void CharNoteMenu_InitSave(Menu *menu);
 
-void CharNoteMenu_InitSave(struct RecordRecAtCV1 *record) {
-    record->target->first &= ~0x01800000;
+void CharNoteMenu_InitSave(Menu *menu) {
+    menu->items[4].flags &= ~0x01800000;
     sCharNoteLoad = 0;
     gCharNoteMenuSaving = 1;
-    record->target->second &= ~0x01800000;
+    menu->items[5].flags &= ~0x01800000;
 }
 
 s32 CharNoteMenu_UpdateTitle(struct FieldRecAt14 *field) {
@@ -2728,13 +2728,13 @@ s32 CharNoteMenu_UpdatePrompt(MenuItem *arg0) {
     }
     return 0;
 }
-int CharNoteMenu_SelectNo(int unused, ItemRecAt24 *item);
+int CharNoteMenu_SelectNo(int unused, Menu *menu);
 
-int CharNoteMenu_SelectNo(int unused, ItemRecAt24 *item) {
+int CharNoteMenu_SelectNo(int unused, Menu *menu) {
     if (sCharNoteLoad != 0) {
-        MenuPool_OpenMenu(&gEngineApp_m_Game_m_MenuPool, (char *)&gPakLoadProfileMenuDesc, item->x, item->y, 0);
+        MenuPool_OpenMenu(&gEngineApp_m_Game_m_MenuPool, (char *)&gPakLoadProfileMenuDesc, menu->player, menu->controller, 0);
     } else {
-        MenuPool_OpenMenu(&gEngineApp_m_Game_m_MenuPool, item->label, item->x, item->y, 0);
+        MenuPool_OpenMenu(&gEngineApp_m_Game_m_MenuPool, menu->context, menu->player, menu->controller, 0);
     }
     return 1;
 }
@@ -3320,10 +3320,8 @@ s32 SavePortalMenu_Poll(Menu *event) {
     return sSavePortalDone;
 }
 
-/* Only the field read here. */
-
-void SavePortalMenu_Close(s32 arg0, CallbackArg *arg1) {
-    if ((sSavePortalDone == 0) && (gSavePortalActive != 0) && (arg1->unk10 < 2U)) {
+void SavePortalMenu_Close(Menu *menu, MenuPool *pool) {
+    if ((sSavePortalDone == 0) && (gSavePortalActive != 0) && (pool->count < 2U)) {
         sSavePortalDone = 1;
         gCameraPoolHideViews = 1;
     }

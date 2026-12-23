@@ -47,13 +47,13 @@ DEFERRED s32 SingleMenu_Load(s32 arg0, Menu *arg1) {
 #include "structs/game.h"
 
 extern void CEngineApp__SetupFadeTo(struct GameSession *object, int value);
-s32 SingleMenu_GoBack(void *arg0, Outer8043E56C *arg1);
+s32 SingleMenu_GoBack(void *arg0, struct Menu *menu);
 extern void Controller_UnwatchPak(sptr arg0);
 
-DEFERRED s32 SingleMenu_GoBack(void *arg0, Outer8043E56C *arg1) {
+DEFERRED s32 SingleMenu_GoBack(void *arg0, struct Menu *menu) {
     CEngineApp__SetupFadeTo(&gEngineApp, 8);
     gInSinglePlayerMenu = 0;
-    Controller_UnwatchPak(arg1->unk20->unk4);
+    Controller_UnwatchPak(menu->controller->port);
     return 1;
 }
 
@@ -389,10 +389,10 @@ DEFERRED s32 SoundMenu_SfxVolumeLabel(MenuItem *a) {
     return 0;
 }
 
-DEFERRED s32 SoundMenu_StepMusicTrack(s32 arg0, struct RecordRecAt20V1 *arg1) {
+DEFERRED s32 SoundMenu_StepMusicTrack(sptr arg0, Menu *menu) {
     s32 var_a0;
     var_a0 = sSoundMenuTrack;
-    if (arg1->inner->unkB0 & 0x20202) {
+    if (menu->controller->buttons & 0x20202) {
         var_a0 -= 1;
         if (var_a0 < 0) {
             var_a0 = 0x16;
@@ -400,7 +400,7 @@ DEFERRED s32 SoundMenu_StepMusicTrack(s32 arg0, struct RecordRecAt20V1 *arg1) {
             var_a0 = 0xB;
         }
     }
-    if (arg1->inner->unkB0 & 0x4D101) {
+    if (menu->controller->buttons & 0x4D101) {
         var_a0 += 1;
         if (var_a0 >= 0x17) {
             var_a0 = 0;
@@ -475,21 +475,21 @@ void Controller_ResetAllRumble(void);
 extern void RumblePool_FreeAll(RumblePool *pool);
 extern void LoopSounds_Pause(sptr);
 
-DEFERRED void PauseMenu_Init(A254Menu *menu) {
+DEFERRED void PauseMenu_Init(Menu *menu) {
     s32 i;
 
-    menu->state = 2;
+    menu->cursor = 2;
     for (i = 0; i < 4; i++) {
         sPauseRumbleOn[i] = gControllers[i].rumbleOn;
     }
     RumblePool_FreeAll(&gRumblePool);
     Controller_ResetAllRumble();
     if (gEngineApp_m_Settings.multiplayer) {
-        menu->screen->flags80 &= ~0x800000;
-        menu->screen->flagsA8 &= ~0x800000;
+        menu->items[3].flags &= ~0x800000;
+        menu->items[4].flags &= ~0x800000;
     } else {
-        menu->screen->flags80 |= 0x800000;
-        menu->screen->flagsA8 |= 0x800000;
+        menu->items[3].flags |= 0x800000;
+        menu->items[4].flags |= 0x800000;
     }
     LoopSounds_Pause(LoopSounds_Get());
 }

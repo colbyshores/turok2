@@ -296,9 +296,7 @@ extern void Controller_WatchPak(s32 arg);
 extern void Controller_UnwatchPak(sptr arg);
 
 void Menu_SetPakWatch(void *arg0, s32 arg1) {
-    s32 val;
-    MenuRecAt20V2 *menu = arg0;
-    val = menu->widget->unk4;
+    s32 val = ((Menu *) arg0)->controller->port;
     if (arg1 != 0) {
         Controller_WatchPak(val);
     } else {
