@@ -22,6 +22,8 @@ native port of the same C come from that project's history. This fork replaces t
 
 Libraries and tools this port builds on:
 
+- **[Drahsid/LibTEngine](https://github.com/Drahsid/LibTEngine)** — reverse-engineered structs, function signatures and addresses of the
+  Turok 2 / Turok 3 engine, the starting point for the decomp's names and types.
 - **[libultraship](https://github.com/Kenix3/libultraship)** (Harbour Masters) — window, audio, input, resource archives and the
   Controller Pak layer. This port does not use its renderer.
 - **[decompals/ultralib](https://github.com/decompals/ultralib)** — the libultra sources of the N64 build (submodule under `lib/`; not
