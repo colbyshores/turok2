@@ -421,7 +421,7 @@ extern void Texture_Load(void *slot, void *model, s32 frame, s32 a, s32 b, s32 c
 sptr RibbonVtxPool_Alloc(void *arg0, s32 arg1);
 
 extern void turok_n64mtx_to_float(const void *mtx, float out[16]);
-extern unsigned char gIdentityMtx[0x40];
+extern unsigned char gIdentityMtx[0x40] DATA_ALIGN4;
 
 static void trail_cpu_row(const Vtx_t *src, int count, const void *mtx, T2RVtx *out)
 {

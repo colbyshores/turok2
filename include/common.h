@@ -55,4 +55,14 @@ typedef u32 uptr;
 #define VM_TEXT __attribute__((section(".text_vm")))
 #endif
 
+/* For `extern` arrays whose storage is the N64 data image (tools/port/gendata.py keeps the original addresses, and the
+ * game relies on neighbours). x86-64 lets a compiler assume that any global array of 16 bytes or more is 16-byte
+ * aligned; the image does not promise that, and clang then emits aligned SSE loads that fault. This states the
+ * alignment there really is. tools/port/check_align.py finds a declaration that needs it. */
+#ifdef TARGET_PORT
+#define DATA_ALIGN4 __attribute__((aligned(4)))
+#else
+#define DATA_ALIGN4
+#endif
+
 #endif

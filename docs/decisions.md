@@ -1842,3 +1842,12 @@ loop (exit code 128 + signal); a second one, or 5 s without an exit, ends the pr
 gamepads, file drop, sound with the window open, macOS, Windows.
 **Open:** `t2audio_test --archive` fails (rc 1): songs 0, 1, 2, 3 and 5 come out nearly silent in the test. The game itself
 produces sound in every second of a 1500-frame run; whether its music is right was not checked.
+
+## 2026-12-22: the data image is not 16-byte aligned, and the compiler must be told
+
+**D-30-5 — `DATA_ALIGN4` on 132 `extern` array declarations.** The x86-64 ABI lets a compiler assume that a global array of
+16 bytes or more is 16-byte aligned. The game's data keeps its N64 addresses (gendata.py), so 128 arrays were not, and
+clang -O3 read some with aligned SSE instructions: any draw with a blend state set (`gBlendState_m_Color`) crashed, first
+seen at frame ~7500 of the attract sequence. Moving the arrays is no option, since the game relies on neighbours (todo 25).
+The same cause made the unit quad crash at todo 25; that one symbol stays in `ALIGN16`.
+**Gate:** `tools/port/check_align.py <build dir> <binary>` compares what clang assumes with the linked addresses.

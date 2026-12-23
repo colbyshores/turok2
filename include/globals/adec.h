@@ -17,8 +17,8 @@ typedef struct AdecHuffSeg {
 
 extern s32 sAdecFrame;                    /* the frame adecNextFrame returned (alAdecPull) */
 extern FftTables gMdctFftTables;   /* mdctFftInit */
-extern u16 gAdecBitMasks[17];             /* (1 << n) - 1 (adecReadBits) */
-extern u16 gAdecSignBits[17];             /* 1 << (n - 1) (adecReadBits) */
+extern u16 gAdecBitMasks[17] DATA_ALIGN4;             /* (1 << n) - 1 (adecReadBits) */
+extern u16 gAdecSignBits[17] DATA_ALIGN4;             /* 1 << (n - 1) (adecReadBits) */
 extern u16 gAdecBandEnds[16];             /* band ends, 4 ... 0x100 (adecDequantize) */
 extern f32 gAdecStepSizes[64];            /* quantiser steps (adecDequantize) */
 extern u16 sAdecBitsLeft;                 /* bits still unread in the current word */
@@ -31,12 +31,12 @@ extern AdecHuffSeg gAdecHuffSegments[];   /* the Huffman segment table, ended by
 
 /* The decoder's BSS, 0x80125000-0x80125C4C. */
 extern u16 sAdecBitWord;                  /* the current stream word (adecReadBits) */
-extern u16 sAdecPrevScale[16];            /* the previous scale indices (adecDecodeFrame) */
-extern f32 sMdctPreCos[128];              /* pre-twiddle cos (mdctInitTwiddles) */
-extern f32 sMdctPreSin[128];              /* pre-twiddle sin */
-extern f32 sMdctPostCosPlusSin[128];      /* post-twiddle cos + sin */
-extern f32 sMdctPostSinMinusCos[128];     /* post-twiddle sin - cos */
-extern f32 sAdecOverlap[128];             /* the IMDCT overlap */
+extern u16 sAdecPrevScale[16] DATA_ALIGN4;            /* the previous scale indices (adecDecodeFrame) */
+extern f32 sMdctPreCos[128] DATA_ALIGN4;              /* pre-twiddle cos (mdctInitTwiddles) */
+extern f32 sMdctPreSin[128] DATA_ALIGN4;              /* pre-twiddle sin */
+extern f32 sMdctPostCosPlusSin[128] DATA_ALIGN4;      /* post-twiddle cos + sin */
+extern f32 sMdctPostSinMinusCos[128] DATA_ALIGN4;     /* post-twiddle sin - cos */
+extern f32 sAdecOverlap[128] DATA_ALIGN4;             /* the IMDCT overlap */
 extern FftTables *sMdctFft;               /* mdctFftInit(0x80) (adecImdctFrame) */
 extern DecodeState sAdecState;            /* adecStreamOpen, adecNextFrame */
 extern s32 sAdecStopFlag;                 /* sAdecState.count as a symbol of its own (adecGetStopFlag) */

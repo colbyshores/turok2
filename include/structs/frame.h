@@ -62,8 +62,8 @@ typedef struct VideoMode {
     /* 0x18 */ s32 unk18;
 } VideoMode; /* size 0x1C */
 
-extern VideoMode gVideoModes[2][5];
-extern VideoMode gVideoModesPAL[5];
+extern VideoMode gVideoModes[2][5] DATA_ALIGN4;
+extern VideoMode gVideoModesPAL[5] DATA_ALIGN4;
 
 /* The graphics pool gPoolBuffers (GfxPool_Alloc / GfxPool_Clear / GfxPool_Free): the
  * cache blocks of the three colour frame buffers, the depth buffer and the audio heap (structs/cache.h CMemEntry; was GfxPool). */

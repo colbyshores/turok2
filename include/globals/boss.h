@@ -89,9 +89,9 @@ extern s32 sMotherBossPhaseVisBits[3];           /* per phase */
 extern s32 sMotherBossPhaseActiveMasks[3];
 extern s32 sMotherBossPhaseLiveMasks[3];
 #ifdef TARGET_PORT
-extern f32 sMotherBossSpotResetScript[19];       /* ScriptAnimator scripts (sized: sMotherBossModeTable_2 cuts it) */
+extern f32 sMotherBossSpotResetScript[19] DATA_ALIGN4;       /* ScriptAnimator scripts (sized: sMotherBossModeTable_2 cuts it) */
 #else
-extern f32 sMotherBossSpotResetScript[];         /* ScriptAnimator scripts */
+extern f32 sMotherBossSpotResetScript[] DATA_ALIGN4;         /* ScriptAnimator scripts */
 #endif
 extern f32 sMotherBossHurtScript[];
 extern f32 sMotherBossSpotFlashScript[];

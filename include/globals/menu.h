@@ -32,14 +32,14 @@ extern s32 gMpPlayerSpeed;          /* the multiplayer player-speed option, 0..1
 extern s32 sSoundMenuSavedTrack;    /* Music_GetTrack() saved when the sound options open */
 extern s32 sSoundMenuActive;        /* 1 while the sound options menu is open */
 extern s32 sSoundMenuTrack;         /* the music track the sound menu plays */
-extern u8 gCheatEntryText[0x64];    /* the typed cheat code */
+extern u8 gCheatEntryText[0x64] DATA_ALIGN4;    /* the typed cheat code */
 extern s32 gLoadedFont;             /* which font texture COnScreen has loaded */
 extern s32 sCreditsLine;            /* the first credits line on screen */
 
 /* Menu statics: the final score screen timer, the resolution toggle delay, the paused rumble state */
 extern f32 sFinalScoreTimer;
 extern f32 sResolutionToggleDelay;
-extern s32 sPauseRumbleOn[4];   /* the controllers' rumble state, saved while paused */
+extern s32 sPauseRumbleOn[4] DATA_ALIGN4;   /* the controllers' rumble state, saved while paused */
 extern CharacterSound gCharacterSelectSounds[];   /* by character */
 extern CharacterSound sCharacterClimbSounds[];    /* by deathmatch character: .sound is the climbing step sound (CPlayer) */
 extern MenuColorInit gMenuColorDefaults[8];       /* the colour records Menu_Construct copies into each window */

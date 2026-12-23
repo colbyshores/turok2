@@ -35,7 +35,7 @@ extern CLights1 gDefaultLights;     /* the lights of an instance drawn with lit 
 extern s32 sLoadedTexture;          /* the texture last loaded (0: none) */
 
 /* Render_DrawShadowQuad's 16x16 I8 texture. */
-extern u8 gShadowTexture[16 * 16];
+extern u8 gShadowTexture[16 * 16] DATA_ALIGN4;
 
 extern s32 gCurrentCombineMode;     /* cached Render_SetCombineMode index, -1 none */
 extern s32 gCurrentRenderMode;      /* cached Render_SetRenderMode index, -1 none */
@@ -87,7 +87,7 @@ typedef struct ViModeChoice {
     /* 0x0 */ u16 pad0;
     /* 0x2 */ u16 index;
 } ViModeChoice;
-extern ViModeChoice gViModeChoices[3][8];
+extern ViModeChoice gViModeChoices[3][8] DATA_ALIGN4;
 
 /* Round 24 (m2): BSS words named (versions/names/data_g6.us.txt) */
 

@@ -23,7 +23,7 @@ extern void *Texture_Request(s32 *texture);
 extern void Model_AdvanceMorph(sptr *arg0, f32 arg1);
 extern void turok_gfx_scissor_rect(int ulx, int uly, int lrx, int lry, int out[4]);
 extern void turok_gfx_viewport_rect(const short vscale[4], const short vtrans[4], int out[4]);
-extern unsigned char gIdentityMtx[0x40];
+extern unsigned char gIdentityMtx[0x40] DATA_ALIGN4;
 extern void turok_n64mtx_to_float(const void *mtx, float out[16]);
 extern s32 Render_SetRenderModeId(s32 id);
 extern void Render_SetupFog(void);

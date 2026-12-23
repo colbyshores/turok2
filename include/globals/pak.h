@@ -9,10 +9,10 @@
 #include "structs/cache.h"
 
 /* Per channel (4 controllers). */
-extern RumblePak gRumblePaks[4];      /* its Rumble Pak */
-extern s32 gPakState[4];              /* the pak state (3: mounted, directory read) */
-extern s32 gPakError[4];              /* the last pak error (0: none) */
-extern OSPfs gPakFileSystems[4];      /* the pak's file system */
+extern RumblePak gRumblePaks[4] DATA_ALIGN4;      /* its Rumble Pak */
+extern s32 gPakState[4] DATA_ALIGN4;              /* the pak state (3: mounted, directory read) */
+extern s32 gPakError[4] DATA_ALIGN4;              /* the last pak error (0: none) */
+extern OSPfs gPakFileSystems[4] DATA_ALIGN4;      /* the pak's file system */
 
 /* The boot-time pak check. */
 extern s32 gPakCheckHasPak;
@@ -61,7 +61,7 @@ extern OSMesgQueue gPakAccessQueue; /* the pak access lock */
 extern OSMesg gPakMesgBuf[1];       /* gPakAccessQueue's buffer */
 extern u8 gPakWatched[4];
 extern s32 gPakInserted[4];
-extern s32 gPakChanged[4];
+extern s32 gPakChanged[4] DATA_ALIGN4;
 extern s32 gPakRemoved[4];
 
 /* Controller pak note identity */

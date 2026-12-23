@@ -8,6 +8,6 @@
 #include "structs/rumble.h"
 
 extern RumblePool gRumblePool;
-extern RumbleEffect gRumbleEntries[8];
+extern RumbleEffect gRumbleEntries[8] DATA_ALIGN4;
 
 #endif

@@ -11,7 +11,7 @@ extern s32 sBatchPass;                  /* its pass */
 extern s32 sBatchInstanceCount;         /* queued instances (up to 0x20) */
 extern s32 sBatchResourceCount;         /* registered models */
 extern void **sBatchResources[0x100];   /* the registered models, unlocked by Render_FlushBatches */
-extern DrawItem sDrawItems[500];
+extern DrawItem sDrawItems[500] DATA_ALIGN4;
 extern s32 sDrawItemCount;              /* draw items used */
 extern SortNode sSortNodes[100];
 extern s32 sSortNodeCount;              /* sort nodes used */

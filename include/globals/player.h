@@ -25,7 +25,7 @@ extern s32 gTagModeModel;           /* the model of a tagged player */
 
 /* COverlay scripts (words), started by CPlayer__LevelStart / CPlayer__DrawHud. */
 extern s32 gHealthOverlayScript[5];
-extern s32 gAmmoOverlayScript[4];
+extern s32 gAmmoOverlayScript[4] DATA_ALIGN4;
 extern s32 gAmmoOverlayChangeScript[11];
 extern s32 gLivesOverlayScript[4];
 extern s32 gLivesOverlayChangeScript[12];
@@ -64,9 +64,9 @@ extern CLookTuning gSwimLookTuning;
 extern CLookTuning gPlayerState12LookTuning;
 extern CMoveTuning gPlayerState12MoveTuning;
 
-extern PlayerStateInfo gPlayerStateTable[36];   /* by CPlayer m_Mode */
+extern PlayerStateInfo gPlayerStateTable[36] DATA_ALIGN4;   /* by CPlayer m_Mode */
 
-extern s16 gLivesSpeech[11];        /* speech by number of lives */
+extern s16 gLivesSpeech[11] DATA_ALIGN4;        /* speech by number of lives */
 extern f32 gBarrelSlotScale;        /* the weapon wheel's slot scale */
 extern f32 sOrbitCameraAngle;
 extern f32 sOrbitCameraDistance;
@@ -78,7 +78,7 @@ extern s32 sWeaponFlipX;
 extern s32 sWeaponFlipY;
 extern s32 sWeaponFlipZ;
 
-extern CAIModeInfo sWeaponActorModeTable[48];   /* installed by WeaponActor_InitAI */
+extern CAIModeInfo sWeaponActorModeTable[48] DATA_ALIGN4;   /* installed by WeaponActor_InitAI */
 extern CIntelligenceTypeInfo gWeaponActorTypeInfo;  /* the type block of a player's second object */
 
 extern s16 gAmmoIcons[];            /* HUD icon by ammo type, -1 none */

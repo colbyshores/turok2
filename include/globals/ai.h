@@ -25,22 +25,22 @@ extern struct CAIModeInfo gEnemyStationaryGroundModeTable[4];
 extern struct CAIModeInfo gEnemyStationaryAirModeTable[4];
 extern struct CAIModeInfo gEnemyStationaryUnderwaterModeTable[4];
 extern struct CAIModeInfo gTurretModeTable[7];
-extern struct CAIModeInfo gGeneratorModeTable[4];
-extern struct CAIModeInfo gPlatformModeTable[6];
-extern struct CAIModeInfo gThrowableModeTable[5];
+extern struct CAIModeInfo gGeneratorModeTable[4] DATA_ALIGN4;
+extern struct CAIModeInfo gPlatformModeTable[6] DATA_ALIGN4;
+extern struct CAIModeInfo gThrowableModeTable[5] DATA_ALIGN4;
 extern struct CAIModeInfo gDoorModeTable[4];
 extern struct CAIModeInfo gDestructibleModeTable[5];
-extern struct CAIModeInfo gActionModeTable[5];
+extern struct CAIModeInfo gActionModeTable[5] DATA_ALIGN4;
 extern struct CAIModeInfo gInteractiveAnimModeTable[3];
 
 /* Generator loot pick tables (Generator_SpawnEnter), id -1 terminated */
 extern Pick sGeneratorAmmoPicks[22];
-extern Pick sGeneratorMultiAmmoPicks[9];
-extern Pick sGeneratorHealthPicks[4];
+extern Pick sGeneratorMultiAmmoPicks[9] DATA_ALIGN4;
+extern Pick sGeneratorHealthPicks[4] DATA_ALIGN4;
 extern Pick sGeneratorHealthPicksReduced[3];
-extern Pick sGeneratorMultiHealthPicks[4];
-extern Pick sGeneratorItemPicks[23];
-extern Pick sGeneratorMultiItemPicks[9];
+extern Pick sGeneratorMultiHealthPicks[4] DATA_ALIGN4;
+extern Pick sGeneratorItemPicks[23] DATA_ALIGN4;
+extern Pick sGeneratorMultiItemPicks[9] DATA_ALIGN4;
 
 /* Throwable_GetCarryPoint: the two owner joints whose midpoint is the carry point */
 extern JointPoint sThrowableCarryJointA;

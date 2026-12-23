@@ -35,7 +35,7 @@ extern CLights1 gSceneLights;     /* the scene light */
  * gBlendState: 0 none, 1 alpha, 3 fade to the colour, 6 both.
  * gBlendState_m_Color: the env colour RGB (0..255), the env alpha (fade), the prim alpha. */
 extern s32 gBlendState;
-extern f32 gBlendState_m_Color[5];
+extern f32 gBlendState_m_Color[5] DATA_ALIGN4;
 /* gBlendFade (0x800AB8C0) is &gBlendState_m_Color[3]: the C reaches it through
  * gBlendState_m_Color[3] / [4] (same code), so it has no declaration of its own. */
 

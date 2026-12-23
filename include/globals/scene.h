@@ -29,7 +29,7 @@ extern s32 gScene_m_PendingWarpID;       /* gScene.m_PendingWarpID */
 extern s32 gScene_m_PreviewState;        /* gScene.m_PreviewState */
 extern s32 gScene_m_PreviewTimer;        /* gScene.m_PreviewTimer */
 extern s32 gScene_m_PreviewOptions;      /* gScene.m_PreviewOptions */
-extern CGeomHeader gScene_m_Geom[5];     /* gScene.m_Geom */
+extern CGeomHeader gScene_m_Geom[5] DATA_ALIGN4;     /* gScene.m_Geom */
 
 /* The level (gScene, Turok 3's CScene) and the symbols the code keeps for
  * fields inside it (gScene_m_<field> is &gScene.<field>). */

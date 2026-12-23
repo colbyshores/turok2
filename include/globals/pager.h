@@ -14,9 +14,9 @@ extern PageRegion gPager_regions;         /* gPager.regions, the head of the reg
 extern OSMesgQueue gPager_completion;     /* gPager.completion */
 extern OSMesgQueue gPager_jobs;           /* gPager.jobs */
 extern OSMesgQueue gPager_pending;        /* gPager.pending */
-extern u8 gPager_readerStack[0x200];     /* gPager.readerStack; its OSThread is 0x230 below */
-extern PageMapping gPager_slots[24];     /* gPager.slots */
-extern PageEntry gPager_entries[24];     /* gPager.entries */
+extern u8 gPager_readerStack[0x200] DATA_ALIGN4;     /* gPager.readerStack; its OSThread is 0x230 below */
+extern PageMapping gPager_slots[24] DATA_ALIGN4;     /* gPager.slots */
+extern PageEntry gPager_entries[24] DATA_ALIGN4;     /* gPager.entries */
 extern s16 gPager_expanded;               /* gPager.expanded */
 extern u8 gVMPages[];                     /* the page frames, 0x1000 bytes each */
 

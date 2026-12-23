@@ -82,6 +82,6 @@ typedef struct ControllerProfile {
 
 extern ControllerProfile gControllers[4];
 extern ControllerProfile gMergedController;   /* the four merged */
-extern OSContStatus gContStatus[4];   /* what osContInit / osContGetQuery report per port (errno bit 3: nothing plugged in) */
+extern OSContStatus gContStatus[4] DATA_ALIGN4;   /* what osContInit / osContGetQuery report per port (errno bit 3: nothing plugged in) */
 
 #endif
