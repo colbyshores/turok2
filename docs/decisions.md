@@ -1921,3 +1921,20 @@ empty; the zero-direction test computes the bare 0/0 next to the guard; the shad
 read by the game source, where the gate did not look. Both are gone and the gate reads `src/us` now.
 
 **Gate:** `tools/check_no_switches.sh`.
+
+## 2026-12-23: todo-33 — the whole game against the old build
+
+**D-33-0 — method.** One scripted run plays the game from a new game to the good ending (`fullrun.py --cheats-on 4`, 290,000 frames,
+nearly every level). `T2_DET_LOG=1` in the interpreter build (`pre-native-baseline`) and in this one: 580,000 lines, identical. So
+nothing in the game's own logic changed. Pictures: 144 moments, one every 2000 frames, each paired with the old build's next drawn frame (D-31-0).
+
+**D-33-1 — nothing is cut at the near plane, only at the eye.** Two of the 144 pairs were wrong: standing against a wall, the player
+looked through it. The meshes were cut at the near plane, 16 units from the eye; F3DEX2.NoN does not clip there and the RDP draws
+what is nearer at the nearest depth. Todo-10 had left this open ("census decides") and the census never stood at a wall. GL now cuts at
+`TGFX_EYE_W` and `GL_DEPTH_CLAMP` does the rest. The PICA has no clamp: the 3DS draws the part between the eye and the near plane as a
+second piece with its depth pinned, for meshes as for dynamic geometry (D-26-1). It is rare in play: 2 of 1,529 frames of walking
+through eight levels. Checked at the two places (levels 135 and 60): error against the old build 26.7 before, 1.8 now, and that is the weapon;
+3DS against PC 0.003 and 0.079.
+
+**What is left in the pairs** is the weapon at a wall: the old build lost it there, the N64 and this port do not (todo-12).
+

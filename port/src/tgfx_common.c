@@ -93,13 +93,9 @@ void tgfx_native_init(void)
  * regression from `z = max(z,-w)`: for w<0 that is a huge POSITIVE value, and it corrupts depth
  * and the clip crossing. The clamp is only safe AFTER a software near-clip has removed every
  * w<0 vertex — its precondition, which is this function. */
-int tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4])
+static int clip_tri(const TGfxClipPos in[3], const float d[3], TGfxClipPos out[4])
 {
-    float d[3];
     int np = 0, e;
-
-    for (e = 0; e < 3; e++)
-        d[e] = in[e].z + in[e].w * (1.0f + TGFX_NEAR_GB);
 
     for (e = 0; e < 3; e++) {
         const int e2 = (e + 1) % 3;
@@ -117,6 +113,22 @@ int tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4])
         }
     }
     return (np >= 3) ? np : 0;
+}
+
+int tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4])
+{
+    float d[3];
+    int e;
+    for (e = 0; e < 3; e++) d[e] = in[e].z + in[e].w * (1.0f + TGFX_NEAR_GB);
+    return clip_tri(in, d, out);
+}
+
+int tgfx_clip_eye_tri(const TGfxClipPos in[3], TGfxClipPos out[4])
+{
+    float d[3];
+    int e;
+    for (e = 0; e < 3; e++) d[e] = in[e].w - TGFX_EYE_W;
+    return clip_tri(in, d, out);
 }
 
 int tgfx_clip_fan_indices(int np, int idx[6])
@@ -536,10 +548,9 @@ static int tgfx_nearclip_selftest(void)
         cases++;
     }
 
-    /* V3 — THE EYE->NEAR SHELL: every vertex in front of the eye (w > 0) but inside the near distance
-     * (every D < 0). The clipper drops it (np == 0). The baselines RENDER this class at near depth
-     * (RDP z-clamp / GL_DEPTH_CLAMP), so this line documents the open D3 gap; whether it costs pixels
-     * is TUROK_CLIPCENSUS's question, and no near-pin is implemented on an unmeasured guess. */
+    /* V3 - THE EYE->NEAR SHELL: every vertex in front of the eye (w > 0) but nearer than the near plane
+     * (every D < 0). The near-plane cut drops it; the eye-plane cut keeps it whole, and with one vertex moved
+     * behind the eye it leaves a quad. The N64 draws this class at near depth (turok_gfx.h, TGFX_EYE_W). */
     {
         TGfxClipPos v[3], out[4];
         int np;
@@ -555,7 +566,13 @@ static int tgfx_nearclip_selftest(void)
                 fails++;
             }
         }
-        fprintf(stderr, "[cliptest] case %d shell-drop np=%d (D3 gap: baselines render at near depth; census decides)\n", cases, np);
+        np = tgfx_clip_eye_tri(v, out);
+        if (np != 3) { fprintf(stderr, "[cliptest] case %d V3: the eye cut returned np=%d for the shell (want 3)\n", cases, np); fails++; }
+        MKT(v[2], 300.0f, 80.0f, 5.0f, 16.0f, 1024.0f, 1.0f);
+        np = tgfx_clip_eye_tri(v, out);
+        if (np != 4) { fprintf(stderr, "[cliptest] case %d V3: the eye cut returned np=%d for one vertex behind (want 4)\n", cases, np); fails++; }
+        for (int i = 0; i < np; i++)
+            if (!(out[i].w >= TGFX_EYE_W * 0.99f)) { fprintf(stderr, "[cliptest] case %d V3: cut vertex %d has w=%.6g\n", cases, i, (double) out[i].w); fails++; }
         cases++;
     }
 
@@ -931,93 +948,17 @@ void tgfx_owner_stats(int *live, int *cap)
 
 /* Drain the queued releases. Runs at END of frame, after every stereo eye has replayed the
  * staged draws (PD: never free mid-frame, ../perfect_dark/port/fast3d/gfx_pc.cpp:8324). */
-static void retire_bit_clear(uint32_t handle);   /* retire-dedup bitset (defined with tgfx_tex_retire) */
 
 static void tgfx_owner_flush(void)
 {
     int i;
     if (s_npending == 0) return;
     for (i = 0; i < s_npending; i++) {
-        /* A drained retire entry ends the handle's pending window: clear its retire-dedup bit so a
-         * later create reusing this slot can be retired again (see tgfx_tex_retire). */
-        if (s_pending[i].kind == TGFX_RES_TEX) retire_bit_clear((uint32_t) s_pending[i].handle);
         if (s_pending[i].kind == TGFX_RES_TEX) tgfx_tex_release((TGfxTex) s_pending[i].handle);
         else                                   tgfx_mesh_release((TGfxMesh) s_pending[i].handle);
     }
     s_npending = 0;
     if (s_level_pending) { s_level_pending = 0; tgfx_resid_level(); }
-}
-
-/* The public retire list (turok_gfx.h): defer a texture release to the end-of-frame flush, reusing
- * the owner ledger's pending queue and its drain point (tgfx_native_end_frame, after the replay of
- * every staged draw). PD render-api §5.8 / lift turok-hal §4 P6: never free a texture mid-frame —
- * staged dynamic draws hold bare handles, and a handle freed during the build phase binds dead at
- * replay. Null/dead handles are skipped: own_push would queue them blindly, and a dead slot can be
- * reused by a new create before the flush, so releasing it then would free the NEW occupant.
- *
- * DUPLICATE-SAFE: a handle already pending is never queued twice. Without this, a double-retire of
- * a refs>1 handle (the same handle dropped through two paths inside one pending window — e.g. a
- * skipped-frame build that retires the handle again after a dedup re-create) would queue two
- * releases and drive refs below the remaining owners. The dedup is a byte bitset keyed by handle
- * id (t-1), grown on demand (a few KB even at 60k handles), cleared per entry as the flush drains
- * it — O(1) per retire, no scan of the pending array (which holds tens of thousands of entries
- * across a T2_DRAW_FROM skip run). A handle cannot be freed while its bit is set (only the flush
- * frees, and the flush clears the bit of every TEX entry it drains), so a set bit can never name
- * a recycled slot. On bitset OOM the dedup is skipped (old behavior: a second release of an
- * already-freed handle is a no-op in tgfx_tex_release) rather than losing the retire itself, and
- * a failed own_push (queue realloc OOM) clears the bit again so the handle is not permanently
- * stranded as "pending" with nothing pending — a later retire can still queue it.
- *
- * OWNER-RELEASE COLLISION (accepted by design): the bitset dedups RETIRE-origin pushes only —
- * tgfx_owner_release entries never consult the bit (each owner must be able to drop its own
- * reference on a shared handle), and the flush clears the bit while draining ANY tex entry, so an
- * owner-origin entry can clear a retire bit whose own retire entry is still in the same drain.
- * That is safe: the flush is atomic (tgfx_tex_release cannot re-enter tgfx_tex_retire, so no new
- * retire can slip between the early bit clear and the retire entry's release), both entries
- * release exactly once and the refcount decides when the object dies, and the invariant that
- * t2_tex_drop_ref never retires owner-owned or HUD-cached handles means a retire-origin push and
- * an owner-origin push for one handle only ever differ by the unowned material reference — at
- * most one retire bit per handle per window, which is exactly what the bit enforces. Covered by
- * ownertest check 14 (retire + owner_release of one shared handle free it exactly once). */
-static unsigned char *s_retire_bits;    /* one bit per texture handle id (t-1): release pending */
-static unsigned s_retire_bits_n;        /* bytes allocated */
-
-static void retire_bit_set(uint32_t handle)
-{
-    unsigned idx = handle - 1;
-    if (idx / 8u >= s_retire_bits_n) {
-        unsigned n = s_retire_bits_n ? s_retire_bits_n : 1024u;
-        unsigned char *nb;
-        while (idx / 8u >= n) n *= 2u;
-        nb = (unsigned char *) realloc(s_retire_bits, n);
-        if (nb == NULL) return;
-        memset(nb + s_retire_bits_n, 0, n - s_retire_bits_n);
-        s_retire_bits = nb; s_retire_bits_n = n;
-    }
-    s_retire_bits[idx / 8u] |= (unsigned char) (1u << (idx & 7u));
-}
-
-static int retire_bit_test(uint32_t handle)
-{
-    unsigned idx = handle - 1;
-    if (handle == 0 || idx / 8u >= s_retire_bits_n) return 0;
-    return (s_retire_bits[idx / 8u] & (unsigned char) (1u << (idx & 7u))) != 0;
-}
-
-static void retire_bit_clear(uint32_t handle)
-{
-    unsigned idx = handle - 1;
-    if (handle == 0 || idx / 8u >= s_retire_bits_n) return;
-    s_retire_bits[idx / 8u] &= (unsigned char) ~(1u << (idx & 7u));
-}
-
-void tgfx_tex_retire(TGfxTex t)
-{
-    if (t == TGFX_NULL || !tgfx_tex_alive(t)) return;
-    if (retire_bit_test((uint32_t) t)) return;   /* already pending: one release per pending window */
-    retire_bit_set((uint32_t) t);
-    if (!own_push(NULL, (uint32_t) t, TGFX_RES_TEX))
-        retire_bit_clear((uint32_t) t);          /* queue OOM: undo the bit, do not strand the handle */
 }
 
 /* ---- PD-revision 4 self-test (TUROK_SELFTEST=owner) ----
@@ -1094,56 +1035,7 @@ int tgfx_owner_selftest(void)
         OWN_CHECK(t1 == t0, "span: the owner outside the span left %d tex after its release", t1 - t0);
     }
 
-    /* (5) the retire list (tgfx_tex_retire): deferred, deduped, refcount-honest */
-    {
-        TGfxTex rt, ct;
-        int np0;
-        /* unowned create (the material-loader shape: s_cur_owner == NULL, refs == 1) */
-        rt = tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kTexHash ^ 7u);
-        OWN_CHECK(rt != TGFX_NULL && tgfx_tex_alive(rt), "retire: test texture not created (%d)", 0);
-        np0 = s_npending;
-        tgfx_tex_retire(TGFX_NULL);            /* null: ignored */
-        tgfx_tex_retire(rt + 99999u);          /* never-created (dead) handle: ignored, no growth */
-        tgfx_tex_retire(rt);                   /* queue one release */
-        tgfx_tex_retire(rt);                   /* double-retire while pending: must NOT queue a second */
-        OWN_CHECK(s_npending - np0 == 1, "retire: null/dead/double-retire queued %d pending entries, want 1",
-                  s_npending - np0);
-        tgfx_owner_flush();
-        OWN_CHECK(!tgfx_tex_alive(rt), "retire: the single pending release did not free the handle (%d)", 0);
-        tgfx_resource_stats(&m1, &t1);
-        OWN_CHECK(t1 == t0, "retire: after flush %d tex(es) left over (want 0)", t1 - t0);
-        /* refs>1: retire drops exactly ONE reference; the other owner keeps the object alive */
-        tgfx_owner_begin(&kOwnerA);
-        rt = tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kTexHash ^ 8u);
-        tgfx_owner_end();
-        tgfx_owner_begin(&kOwnerB);
-        (void) tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kTexHash ^ 8u);   /* dedup hit: refs -> 2 */
-        tgfx_owner_end();
-        tgfx_tex_retire(rt);
-        tgfx_owner_flush();
-        tgfx_resource_stats(&m1, &t1);
-        OWN_CHECK(t1 - t0 == 1 && tgfx_tex_alive(rt), "retire: refs>1 handle died (%d, want alive refs 2->1)", t1 - t0);
-        tgfx_owner_release(&kOwnerA);
-        tgfx_owner_release(&kOwnerB);
-        tgfx_owner_flush();
-        tgfx_resource_stats(&m1, &t1);
-        OWN_CHECK(t1 == t0, "retire: refs>1 leftovers after both owners released (%d, want 0)", t1 - t0);
-        /* (6) retire-bitset vs owner-release collision in ONE pending window: the owner-origin
-         * push must NOT be suppressed by the retire bit (per-owner releases are never deduped). */
-        ct = tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kTexHash ^ 9u);   /* unowned ref: refs 1 */
-        tgfx_owner_begin(&kOwnerA);
-        (void) tgfx_tex_create(1, 1, TGFX_TF_RGBA32, vtx, kTexHash ^ 9u); /* owner dedup hit: refs 2 */
-        tgfx_owner_end();
-        tgfx_tex_retire(ct);
-        tgfx_owner_release(&kOwnerA);   /* owner-origin push for the SAME handle, bit set */
-        tgfx_owner_flush();             /* exactly 2 releases: refs 2 -> 0, freed once */
-        OWN_CHECK(!tgfx_tex_alive(ct), "collide: retire+owner_release did not free the shared handle (%d)",
-                  tgfx_tex_alive(ct));
-        tgfx_resource_stats(&m1, &t1);
-        OWN_CHECK(t1 == t0, "collide: %d tex(es) left over (want 0)", t1 - t0);
-    }
-
-    fprintf(stderr, "[ownertest] 15 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
+    fprintf(stderr, "[ownertest] 9 checks, %d failure(s) -> %s\n", own_fail, own_fail ? "FAIL" : "PASS");
     return own_fail;
 }
 
@@ -2838,8 +2730,8 @@ void tgfx_native_end_frame(void)
  *          less, so both backends use it. x is left out when something moves x after the MP: the X
  *          aspect adjustment (identity in play) and, on the 3DS, the stereo shear, whose x planes
  *          turok_native_stereo_x_culled tests per eye at replay; a 3DS warp zoom below 1 widens x and y.
- *   near   the backends' own BEHIND drop (tgfx_mesh_near_state, z + w*(1+GB) < 0). A box that is only
- *          behind the near plane is confirmed with that same function, so the decision is theirs.
+ *   near   the backends' own BEHIND drop (tgfx_mesh_near_state, w < TGFX_EYE_W). A box that is only
+ *          behind the eye plane is confirmed with that same function, so the decision is theirs.
  * There is no far plane: the PC GL context runs with GL_DEPTH_CLAMP (gfx_opengl.cpp), so a mesh beyond
  * it is still drawn there, at the clamped depth and fully fogged. (PICA does clip it, but at the
  * benchmark warps a far test with a margin for the shader's f24 rounding culled nothing more.)
@@ -2908,7 +2800,7 @@ static int turok_native_mesh_culled(TGfxMesh m, const float *mp, const TGfxDrawS
         if (cx - cw >  ex) out |= SCULL_XP;
         if (cy + cw < -ey) out |= SCULL_YN;
         if (cy - cw >  ey) out |= SCULL_YP;
-        if (!(cz + cw * (1.0f + TGFX_NEAR_GB) >= 0.0f)) out |= SCULL_NEAR;
+        if (!(cw >= TGFX_EYE_W)) out |= SCULL_NEAR;   /* the eye plane: nearer than near is still drawn */
         planes &= out;
         if (!planes) return 0;  /* no plane has every corner so far outside it */
     }

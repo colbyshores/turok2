@@ -773,7 +773,7 @@ DEFERRED s32 Pak_TextHasInvalidChar(u8 *str, s32 len) {
         if (*str++ == '~') {
             return 1;
         }
-    } while (--len != -1);
+    } while (--len > 0);     /* the N64 tests one character past len */
     return 0;
 }
 

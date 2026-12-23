@@ -12,7 +12,7 @@ TUROK_CAPONCE_CHECK TUROK_CLIPCENSUS TUROK_DRAWSTATS TUROK_MEMW TUROK_NATIVE_DYN
 TUROK_NATIVE_MESHLOG TUROK_NATIVE_MESHLOG_FRAME TUROK_NATIVE_WATCH TUROK_NATIVE_WATCH_ALL TUROK_NATIVE_WATCH_FRAME
 TUROK_NATIVE_WATCH_SIZE TUROK_P1VERIFY TUROK_SELFTEST TUROK_STAGEHASH TUROK_STATETRACE TUROK_STATETRACE_MAXLINES
 TUROK_TEX_CENSUS
-T2_DEBUG_GL T2_NO_SWAP T2_START_WARP T2_WINDOW_X T2_WINDOW_Y TUROK_CAPTURE_DEPTH '
+T2_DEBUG_GL T2_NO_SWAP T2_START_WARP T2_TELEPORT T2_WINDOW_X T2_WINDOW_Y TUROK_CAPTURE_DEPTH '
 # gfx_sdl2.cpp and gfx_egl.cpp are the imported originals; no target compiles them.
 found="$(find src/us include port/game/t2native_render.c port/game/t2tex.c port/include port/src port/fast3d port/native -type f \
              \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.inc' \) ! -name gfx_sdl2.cpp ! -name gfx_egl.cpp -print0 |

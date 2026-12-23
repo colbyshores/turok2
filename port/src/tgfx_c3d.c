@@ -1541,7 +1541,7 @@ void tgfx_resource_stats(int *mesh_live, int *tex_live) {
 /* PD-revision 3: classify a mesh against the eye plane (see turok_gfx.h). Lives here because the
  * bounds are per-mesh backend state; the clipper itself is shared (tgfx_common.c). */
 int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
-    int i = (int)m - 1, nIn = 0, nOut = 0;
+    int i = (int)m - 1, nIn = 0, nBehind = 0;
     if (mp == NULL || i < 0 || i >= s_nmesh || !s_meshes[i].used) return TGFX_NEAR_IN;
     for (int c = 0; c < 8; c++) {
         const float p[3] = { (c & 1) ? s_meshes[i].mx[0] : s_meshes[i].mn[0],
@@ -1549,13 +1549,11 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
                              (c & 4) ? s_meshes[i].mx[2] : s_meshes[i].mn[2] };
         const float z = p[0]*mp[2] + p[1]*mp[6] + p[2]*mp[10] + mp[14];
         const float w = p[0]*mp[3] + p[1]*mp[7] + p[2]*mp[11] + mp[15];
-        if (z + w * (1.0f + TGFX_NEAR_GB) >= 0.0f) nIn++; else nOut++;
-        /* #22: both signs seen => STRADDLE regardless of the remaining corners (same expression and float
-         * order per corner; only the unused tail is skipped). */
-        if (nIn && nOut) return TGFX_NEAR_STRADDLE;
+        if (z + w * (1.0f + TGFX_NEAR_GB) >= 0.0f) nIn++;
+        else if (w < TGFX_EYE_W) nBehind++;
     }
-    if (nOut == 0) return TGFX_NEAR_IN;
-    if (nIn == 0)  return TGFX_NEAR_BEHIND;
+    if (nIn == 8) return TGFX_NEAR_IN;
+    if (nBehind == 8) return TGFX_NEAR_BEHIND;   /* the eye plane: between eye and near is still drawn */
     return TGFX_NEAR_STRADDLE;
 }
 
@@ -3424,6 +3422,7 @@ static int          s_nplans, s_capplans;
 static uint16_t     s_plan_tab[C3D_PLAN_MAX * 2];   /* open addressing over s_plans: slot + 1, 0 = empty */
 static uint32_t     s_plan_gen = 1;      /* a memo of another generation is dead */
 static C3dPlanMemo  s_dyn_pm;            /* the dynamic transport's previous plan */
+static C3dPlanMemo  s_shell_pm;          /* the same for the near shell of a mesh */
 
 static void c3d_plan_pool_reset(void)
 {
@@ -3836,7 +3835,7 @@ int tgfx_c3d_apply_native_draw(int matIdx, const float *mp, const void *tfm)
         GPU_TEXTURE_FILTER_PARAM fbind = (nm->mat.key.flags & TGFX_MF_TEX_POINT)
                                      ? (GPU_TEXTURE_FILTER_PARAM) GPU_NEAREST
                                      : (GPU_TEXTURE_FILTER_PARAM) GPU_LINEAR;
-        const int mips = c3d_mat_mips(&nm->mat) ? s_textures[ti].mips : 0;
+        const int mips = c3d_mat_mips(&nm->mat) && s_textures[ti].mips > 0 ? s_textures[ti].mips : 0;
         int bind_stale = (gtex != s_bind0_tex || pl->wrap_s != s_bind0_ws || mips != s_bind0_mips
                           || pl->wrap_t != s_bind0_wt || (int) fbind != s_bind0_f);
         if (bind_stale) {
@@ -4204,9 +4203,8 @@ static int c3d_clip_dyn_object(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v,
 }
 
 /* The part of a dynamic list between the eye and the near plane. The RDP and the PC context (GL_DEPTH_CLAMP)
- * draw it at near depth; PICA cuts it off. Cuts each triangle to D < 0 and w >= C3D_SHELL_W in object space;
+ * draw it at near depth; PICA cuts it off. Cuts each triangle to D < 0 and w >= TGFX_EYE_W in object space;
  * the caller draws the result with a matrix that puts z just behind the near plane. Returns the vertices written. */
-#define C3D_SHELL_W 0.0625f
 static int c3d_clip_dyn_shell(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, int nv, const float *mp)
 {
     int t, n = 0;
@@ -4222,7 +4220,7 @@ static int c3d_clip_dyn_shell(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, 
             for (k = 0; k < np; k++) {
                 float c[4];
                 c3d_clip_xform(c, mp, in[k].x, in[k].y, in[k].z);
-                d[k] = pass ? c[3] - C3D_SHELL_W : -(c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
+                d[k] = pass ? c[3] - TGFX_EYE_W : -(c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
             }
             for (k = 0; k < np; k++) {
                 const int k2 = (k + 1) % np;
@@ -4238,6 +4236,51 @@ static int c3d_clip_dyn_shell(TGfxVtxDyn *out, int outcap, const TGfxVtxDyn *v, 
         }
     }
     return n;
+}
+
+/* The same part of a mesh, in the mesh's own s16 format, so that lighting and texgen stay the shader's. Rounding a cut
+ * vertex to s16 can move its w by up to half a unit per axis: the eye plane moves out by that much, and no vertex ends up
+ * behind the eye. */
+static int c3d_clip_mesh_shell(TGfxVtxN64 *out, int outcap, const TGfxVtxN64 *v, int nv, const float *mp)
+{
+    const float eye = TGFX_EYE_W + 0.5f * (fabsf(mp[3]) + fabsf(mp[7]) + fabsf(mp[11]));
+    int t, n = 0;
+    for (t = 0; t + 2 < nv; t += 3) {
+        TGfxVtxN64 poly[2][5];
+        int np = 3, pass, k;
+        memcpy(poly[0], &v[t], 3 * sizeof *v);
+        for (pass = 0; pass < 2 && np >= 3; pass++) {
+            const TGfxVtxN64 *in = poly[pass & 1];
+            TGfxVtxN64 *o = poly[!(pass & 1)];
+            float d[5];
+            int m = 0;
+            for (k = 0; k < np; k++) {
+                float c[4];
+                c3d_clip_xform(c, mp, (float) in[k].x, (float) in[k].y, (float) in[k].z);
+                d[k] = pass ? c[3] - eye : -(c[2] + c[3] * (1.0f + TGFX_NEAR_GB));
+            }
+            for (k = 0; k < np; k++) {
+                const int k2 = (k + 1) % np;
+                if (d[k] >= 0.0f) o[m++] = in[k];
+                if ((d[k] >= 0.0f) != (d[k2] >= 0.0f))
+                    c3d_cut_lerp_n64(&o[m++], &in[k], &in[k2], d[k] / (d[k] - d[k2]));
+            }
+            np = m;
+        }
+        if (n + 3 * (np - 2) > outcap) break;
+        for (k = 1; k + 1 < np; k++) {
+            out[n++] = poly[0][0]; out[n++] = poly[0][k]; out[n++] = poly[0][k + 1];
+        }
+    }
+    return n;
+}
+/* The matrix that draws such a part: z = -0.9 w, not -w, because the shader's 24-bit floats cannot keep a vertex exactly on
+ * the near plane. */
+static void c3d_shell_mvp(float out[16], const float *mp)
+{
+    int k;
+    memcpy(out, mp, 16 * sizeof *out);
+    for (k = 0; k < 4; k++) out[k * 4 + 2] = -0.9f * mp[k * 4 + 3];
 }
 
 /* Plane residual of an OBJECT vertex under mp — the same expression the clipper uses, so a residual
@@ -4543,11 +4586,23 @@ void tgfx_draw_mesh_mvp(TGfxMesh m, const TGfxMaterial *mat, const float *mp,
     const TGfxVtxN64 *submit = exp;
     int nsubmit = ni, use_retained = (me->exp != NULL);
     if (straddle) {
-        int behind_tris = 0, nc, want = ni * 2 + 6;
+        int behind_tris = 0, nc, want = ni * 3 + 6;     /* the shell part: up to 5 corners a triangle */
         if (want > s_clipn64_cap) {
             TGfxVtxN64 *cp = (TGfxVtxN64 *) realloc(s_clipn64, (size_t) want * sizeof *cp);
             if (!cp) { if (!s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: clip alloc FAILED"); return; }
             s_clipn64 = cp; s_clipn64_cap = want;
+        }
+        /* the part between the eye and the near plane (D-33-1), pinned to near depth */
+        nc = c3d_clip_mesh_shell(s_clipn64, s_clipn64_cap, exp, ni, mp);
+        if (nc >= 3) {
+            float shell[16];
+            int vp4[4], smi;
+            c3d_shell_mvp(shell, mp);
+            smi = c3d_native_stage_mat(&s_shell_pm, mat, s_clipn64, TGFX3DS_VF_MESH, nc, shell);
+            c3d_pick_viewport(evp, vp4);
+            if (smi && !gfx_citro3d_native_queue(s_clipn64, TGFX3DS_VF_MESH, nc, shell, 0xFFFFFFFFu, TGFX3DS_NATF_WORLD, NULL, 1.0f, 1.0f,
+                                                 vp4[0], vp4[1], vp4[2], vp4[3], c3d_pick_scissor(esc), smi)
+                && !s_exp_bad++) plat3dsBootLog("[tgfx3ds] native mesh: QUEUE REJECTED (near shell)");
         }
         nc = c3d_clip_mesh_object(s_clipn64, s_clipn64_cap, exp, ni, mp, &behind_tris);
         /* ★ todo-23 verifier fix — COUNTER UNITS, NO OVERLAP. `btri` is credited BEFORE the survival test,
@@ -5110,7 +5165,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
      * cut in object space (c3d_clip_dyn_object) and re-submitted, and the part between the eye and the
      * near plane follows at near depth (c3d_clip_dyn_shell). */
     if (c3d_dyn_any_behind(v, nv, mp)) {
-        int behind_tris = 0, nc, ns, k, want = nv * 3;   /* the shell part: up to 5 corners a triangle */
+        int behind_tris = 0, nc, ns, want = nv * 3;   /* the shell part: up to 5 corners a triangle */
         float shell[16];
         if (want > s_clipdyn_cap) {
             TGfxVtxDyn *cp = (TGfxVtxDyn *) realloc(s_clipdyn, (size_t) want * sizeof *cp);
@@ -5128,9 +5183,7 @@ void tgfx_draw_dyn_mvp(const TGfxVtxDyn *v, int nv, const TGfxMaterial *mat,
         } else s_near_skip++;                    /* nothing past the near plane */
         ns = c3d_clip_dyn_shell(s_clipdyn, s_clipdyn_cap, v, nv, mp);
         if (ns < 3) return;
-        memcpy(shell, mp, sizeof shell);
-        /* z = -0.9 w, not -w: the shader's 24-bit floats cannot keep a vertex exactly on the plane. */
-        for (k = 0; k < 4; k++) shell[k * 4 + 2] = -0.9f * mp[k * 4 + 3];
+        c3d_shell_mvp(shell, mp);
         c3d_dyn_submit(s_clipdyn, ns, mat, shell, 0, evp, esc);
         return;
     }

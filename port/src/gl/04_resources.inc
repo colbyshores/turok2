@@ -425,7 +425,7 @@ void tgfx_resource_stats(int *mesh_live, int *tex_live) {
 /* Classify a mesh against the eye plane (see turok_gfx.h). mp is column-major, the layout the
  * draw submits, so the classification is in the draw's own clip space. */
 int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
-    int i = (int)m - 1, nIn = 0, nOut = 0;
+    int i = (int)m - 1, nIn = 0, nBehind = 0;
     if (mp == NULL || i < 0 || i >= s_nmesh || !s_meshes[i].used) return TGFX_NEAR_IN;
     for (int c = 0; c < 8; c++) {
         const float p[3] = { (c & 1) ? s_meshes[i].mx[0] : s_meshes[i].mn[0],
@@ -433,10 +433,11 @@ int tgfx_mesh_near_state(TGfxMesh m, const float *mp) {
                              (c & 4) ? s_meshes[i].mx[2] : s_meshes[i].mn[2] };
         const float z = p[0]*mp[2] + p[1]*mp[6] + p[2]*mp[10] + mp[14];
         const float w = p[0]*mp[3] + p[1]*mp[7] + p[2]*mp[11] + mp[15];
-        if (z + w * (1.0f + TGFX_NEAR_GB) >= 0.0f) nIn++; else nOut++;
+        if (z + w * (1.0f + TGFX_NEAR_GB) >= 0.0f) nIn++;
+        else if (w < TGFX_EYE_W) nBehind++;
     }
-    if (nOut == 0) return TGFX_NEAR_IN;
-    if (nIn == 0)  return TGFX_NEAR_BEHIND;
+    if (nIn == 8) return TGFX_NEAR_IN;
+    if (nBehind == 8) return TGFX_NEAR_BEHIND;   /* the eye plane: between eye and near is still drawn */
     return TGFX_NEAR_STRADDLE;
 }
 

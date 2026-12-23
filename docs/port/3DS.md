@@ -34,7 +34,8 @@ own emulator settings under `--data` and touches no process but its own. Paralle
 The guest's logs are in `<data>/mandarine-emu/sdmc/3ds/turok2/`: `boot.log` and `stderr.log` (a stop reports its reason there).
 
 - **A new game:** add `--cfg "input START@4400 A@4500 A@4700 A@4800"` and capture frame 5401 or 6001 (about two minutes).
-- **Straight into a level:** `--cfg "env T2_START_WARP=7602@1400"`, the same variable as on the PC (`port/game/t2debug.c`).
+- **Straight into a level:** `--cfg "env T2_START_WARP=7602@1400"`, the same variable as on the PC (`port/game/t2debug.c`), as is
+  `T2_TELEPORT=2300:x,y,z,rotY`.
 - **Always test memory with `-DT2_EMU_OLD3DS=ON`.** Mandarine gives homebrew a 96 MB region, also with `--old3ds`. An Old 3DS has
   64 MB. The build that looked fine in the emulator stopped at boot with "out of memory" once it got the real size.
 - **Compare with the PC** at the same size and without sound, which draws from the game's random numbers:

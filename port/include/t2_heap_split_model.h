@@ -51,7 +51,7 @@ static inline void t2_heap_split_model(uint32_t avail_in, t2_heap_split *out)
 
     /* newlib main-heap reserve: 3/8 of avail, clamped to [26MB, 32MB]. NOT ../turok's [10MB, 16MB]: that game keeps
      * its heaps in a 40 MB .bss, this one in malloc (8 MB game arena, archive index and swap plans, thread stacks).
-     * Measured in Mandarine: main 19.2 MB, linear 8 MB. The Old 3DS has 64 MB minus the image: avail = 62.7 MB here
+     * Measured in Mandarine: main 19.2 MB, linear 6 MB. The Old 3DS has 64 MB minus the image: avail = 62.7 MB here
      * (../turok's console logs: image 40,736,420 + avail 26,361,856 = 64 MB), which gives main 26 and linear 26.4 MiB. */
     main_rsv_cfg = (avail / 8u * 3u) & ~0xFFFu;
     if (main_rsv_cfg < (26u * MB)) main_rsv_cfg = (26u * MB);

@@ -487,21 +487,6 @@ int     tgfx_tex_alive(TGfxTex h);                 /* handle still resolves to a
 int     tgfx_tex_retry_throttled(uint64_t content_hash);   /* a create of this content just failed transiently: skip the decode */
 #endif
 void    tgfx_tex_release(TGfxTex t);
-/* Deferred release (the retire list): queue `t` for release at the END-of-frame flush
- * (tgfx_native_end_frame -> tgfx_owner_flush), AFTER tgfx_native_replay_all() has replayed every
- * staged draw that may still name the handle. The HAL rule this enforces: a texture is "freed only
- * after every frame that referenced them has completed on the GPU (Turok retire list)"
- * (../perfect-dark-native/docs/render-api.md §5.8) and "free a texture under the GPU only via the
- * retire list" (../perfect-dark-native/docs/lift/turok-hal.md §4 P6) — NEVER free mid-frame:
- * staged dynamic draws store bare handles without a reference, so an immediate release of a handle
- * a staged draw still names binds a dead slot at replay (the white/textureless-draw failure).
- * Null and already-dead handles are ignored (a dead slot may be reused by a new create before the
- * flush; releasing that occupant would itself be a use-after-release), and a handle already pending
- * is never queued twice (per-handle dedup bit, cleared as the flush drains), so a double-retire
- * cannot drive a shared handle's refcount below its remaining owners. The queue is unbounded
- * (grows dynamically) and drains only at end-of-frame, so builds that skip whole frames (T2_DRAW_FROM)
- * accumulate safely until the next drawn frame's flush. */
-void    tgfx_tex_retire(TGfxTex t);
 /* Residency class request for the next tgfx_tex_create (it reads and clears this). Set it to 1 only
  * when the caller passes the texels on EVERY use and re-creates whenever tgfx_tex_alive is false: the
  * texture is then `evictable` — the backend may drop its GPU image under memory pressure and the next
@@ -798,6 +783,12 @@ typedef struct { float x, y, z, w; } TGfxClipPos;
  * pdgfx_c3d.cpp's near-clip pool: position-only clipping is enough for a CPU clip of a retained
  * mesh because the PICA re-fetches attributes interpolated from the ORIGINAL vertices). */
 int  tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4]);
+/* THE EYE PLANE is where a draw really ends: F3DEX2.NoN does not clip at the near plane, and the RDP draws what lies
+ * between the eye and the near plane at the nearest depth. A wall the player stands against is there (D-33-1). GL
+ * cuts at w = TGFX_EYE_W and clamps the depth (GL_DEPTH_CLAMP). The PICA has no clamp: the C3D backend cuts at the near
+ * plane and draws the part between the two planes as a second piece, pinned to near depth. */
+#define TGFX_EYE_W 0.0625f     /* clip-space w, about the distance from the eye in world units */
+int  tgfx_clip_eye_tri(const TGfxClipPos in[3], TGfxClipPos out[4]);
 /* Fan a clipped polygon into a TRIANGLE LIST: writes 0-based indices into the polygon and
  * returns how many (3 for a triangle, 6 for a quad) — ALWAYS a multiple of 3, so the caller can
  * append the listed vertices to a flat vertex list and submit it as GL_TRIANGLES / C3D_TRI.
@@ -808,9 +799,9 @@ int  tgfx_clip_near_tri(const TGfxClipPos in[3], TGfxClipPos out[4]);
 int  tgfx_clip_fan_indices(int np, int idx[6]);
 /* Would this mesh be safe on a clipper with no near plane? Tests the mesh's object-space AABB
  * (8 corners) through `mp` (modelview*projection, i.e. what the draw would submit):
- *   0 = fully in front of the near plane  → safe to submit as-is
- *   1 = straddles                         → must be near-clipped (or left on Fast3D)
- *   2 = fully behind                      → invisible; drop without touching the GPU
+ *   0 = fully in front of the near plane  -> safe to submit as-is
+ *   1 = reaches in front of it            -> must be cut (see tgfx_clip_eye_tri)
+ *   2 = fully behind the EYE plane        -> invisible; drop without touching the GPU
  * AABB-based, so 1 is CONSERVATIVE (the mesh may straddle with no straddling triangle). */
 int  tgfx_mesh_near_state(TGfxMesh m, const float *mp);
 enum { TGFX_NEAR_IN = 0, TGFX_NEAR_STRADDLE = 1, TGFX_NEAR_BEHIND = 2 };
