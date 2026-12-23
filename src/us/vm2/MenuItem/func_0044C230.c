@@ -877,7 +877,7 @@ s32 Menu_Update_2(Menu *menu, void *arg) {
 
     quit = 0;
     if (menu->desc->poll != NULL) {
-        quit = menu->desc->poll();
+        quit = menu->desc->poll(menu);
     }
     i = menu->count;
     item = menu->items;

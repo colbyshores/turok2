@@ -116,7 +116,7 @@ typedef struct MenuDesc {
     /* 0x08 */ void (*init)(struct Menu *menu, struct MenuPool *pool);
     /* 0x0C */ s32 (*close)();
     /* 0x10 */ s32 (*update)();
-    /* 0x14 */ s32 (*poll)(void);
+    /* 0x14 */ s32 (*poll)(struct Menu *menu);   /* the N64 leaves the menu in a0 without saying so */
     /* 0x18 */ u16 cursor;          /* the window's first cursor */
     /* 0x1A */ u16 offsetX;
     union {
