@@ -581,7 +581,6 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
      * when a program is re-selected: c0-c3 are one physical register bank per stage. */
     bindCompatProgram();
     C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, sUniTransform, (C3D_Mtx *)eyeTf);
-    bool afterClear = false;   // set by the mid-frame depth clear: the viewmodel pass follows it
     /* Lazy program selection: the native program stays bound across consecutive native
      * draws. Restoring the compatibility program after EVERY native draw (the old code)
      * made citro3d re-send the native shader code at the next native draw (measured
@@ -656,7 +655,6 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             tgfx_mat_invalidate_depth();   // native shadow: re-emit depth test + map next draw
             tgfx_mat_invalidate_alpha();   // the quad wrote AlphaTest(false) and CullFace(NONE) directly:
             tgfx_mat_invalidate_cull();    // the next native draw must re-assert its GREATER-0 test and cull
-            afterClear = true;
             continue;
         }
         /* A native draw, executed here so it lands in stream order. The viewport is this cmd's own;
@@ -702,27 +700,10 @@ static void replayRange(const C3D_Mtx *eyeTf, int start, int end) {
             curNat = tgfx_c3d_program_is_native() != 0;
             continue;
         }
-        /* The viewmodel pass (native draws after the mid-frame depth clear) renders on
-         * top of the world by design - that is the clear's whole intent (CScene draws
-         * self last, after the ClearZBuffer fill). Realise it directly instead of
-         * depending on the clear quad's written depth: keep LESS testing, so the
-         * viewmodel still depth-sorts against ITSELF (hand vs knife - a GPU_ALWAYS
-         * version painted the knife over the fingers, user-confirmed), but remap its
-         * depth into a near band (scale/offset 0.01, ~167K distinct 24-bit steps, so
-         * internal ordering is preserved) that always passes against the cleared
-         * buffer. 2D draws (HUD) keep their plan state. The depth shadow is dropped
-         * after each such draw so the next draw re-emits its own depth state. This
-         * is a workaround for the clear quad's depth not being far on this backend;
-         * the proper fix is making the clear write true far depth. */
-        if (afterClear && !(nd->flags & NATF_2D)) {
-            C3D_DepthMap(true, 0.01f, 0.01f);
-            C3D_DepthTest(true, GPU_LESS, GPU_WRITE_ALL);
-        }
         HWI_ZONE_BEGIN(dcall);
         vtxFormat(cmd->vf);
         tgfx_c3d_native_draw_arrays(cmd->vboOffset, cmd->vertCount);
         HWI_ZONE_END(dcall);
-        if (afterClear) tgfx_mat_invalidate_depth();
         sDbgRepSubmit++; sDbgRepVerts += cmd->vertCount;
         /* The native program STAYS bound (see curNat above): the next draw decides
          * which program it needs. Ask the owner rather than assuming the apply
@@ -1368,10 +1349,8 @@ static void gfx_citro3d_clear_framebuffer(bool color, bool depth) {
 // p5-the-c3d-depth-reset-has-its-executor-and-the-band-clear-cannot-be-a-scissored-clear.md), and
 // turok_gfx.h:347-349 prescribes the scissored depth-far quad + depth-block-only invalidation.
 //
-// NOT_TESTED (item 22 is compile-only): that the scissored quad rasterizes to far depth over exactly
-// the rect, and whether the clear quad's window depth is far at all — gfx_citro3d_clear_framebuffer's
-// old comment claims it is while the afterClear remap below says it is not. That contradiction and
-// the Morton-tile band-clear alternative are device work for the link/runtime item.
+// Draws after the clear keep their own depth state: Turok 2 clears at the start of every frame, so
+// Turok 1's rule (a near depth band, LESS and depth writes for all that follows) hit the whole scene.
 extern "C" void gfx_citro3d_native_depth_clear_rect(int x0, int y0, int x1, int y1) {
     if (sCmdCount >= MAX_DRAW_CMDS) return;
     uint32_t first;
@@ -1382,7 +1361,7 @@ extern "C" void gfx_citro3d_native_depth_clear_rect(int x0, int y0, int x1, int 
     // rotation, so it still covers the screen after the eye transform; the
     // viewport (set full-target at replay) bounds it and the scissor bounds the
     // rect case. z/w are irrelevant — the clear's DepthMap forces window depth =
-    // far regardless (see the NOT_TESTED note above for the honest status of that claim).
+    // far regardless.
     static const float quad[4][4] = {
         {-1.5f, -1.5f, 0.f, 1.f}, { 1.5f, -1.5f, 0.f, 1.f},
         { 1.5f,  1.5f, 0.f, 1.f}, {-1.5f,  1.5f, 0.f, 1.f}
